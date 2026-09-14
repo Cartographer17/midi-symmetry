@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "midi-symmetry"
+version = "0.1.0"
+description = "Measure how much a MIDI file breaks pitch, rhythm, and form symmetry."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "midi-symmetry"}]
+keywords = ["midi", "music", "symmetry", "analysis"]
+dependencies = [
+    "mido>=1.3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+midi-symmetry = "midi_symmetry.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Cartographer17/midi-symmetry"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+midi_symmetry = ["samples/*.mid"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
