@@ -1,0 +1,13 @@
+suppressPackageStartupMessages({
+  library(shiny)
+  library(bslib)
+  library(ggplot2)
+  library(dplyr)
+  library(tibble)
+  library(tidyr)
+  library(readr)
+  library(jsonlite)
+  library(DT)
+  library(plotly)
+  library(scales)
+})

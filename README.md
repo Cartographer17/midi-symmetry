@@ -143,6 +143,22 @@ Results from the sample that was actually scored live:
 
 **N = 195 unique MSD tracks** (796 MIDI transcriptions) from an 800-file prefix of `lmd_matched.tar.gz`. Primary popularity variables: `artist_hotttnesss` and `artist_familiarity` from MSD `track_metadata.db`. `song_hotttnesss` is not in that SQLite file (it lives in per-track HDF5); N=0 for this run. This is **not** a population claim about LMD-matched (~45k) or MSD (~1M).
 
+## Explore the analysis (R Shiny)
+
+A local Shiny app teaches the corpora, the 15-score algorithms, and the popularity statistics, and plots the committed tables. It does **not** download LMD.
+
+```r
+source("shiny/install.R")          # shiny, bslib, ggplot2, dplyr, plotly, DT, …
+shiny::runApp("shiny")
+```
+
+```bash
+Rscript shiny/install.R
+Rscript -e 'shiny::runApp("shiny", launch.browser = TRUE)'
+```
+
+Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and tab guide: [`shiny/README.md`](shiny/README.md). Demo data is `analysis/popularity/` with a copy in `shiny/data/`.
+
 ## Metric definitions
 
 Times are quarter-note beats. The MIDI time signature sets bar length (default 4/4). General MIDI channel 10 (index 9) is percussion: it counts for rhythm, not for pitch-class or melody.
@@ -257,7 +273,7 @@ write_sample_dir("samples/")
 pytest
 ```
 
-Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, and a miniature LMD-matched tree (MSD ids, match_scores join, resume, skip-corrupt). The main fixture property: the symmetric sample is more symmetric (and less breaking) on the core rhythm, inversion, phrase, and repetition axes.
+Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree (MSD ids, match_scores join, resume, skip-corrupt), popularity join/FDR plumbing, and the Shiny demo-data bundle. The main fixture property: the symmetric sample is more symmetric (and less breaking) on the core rhythm, inversion, phrase, and repetition axes.
 
 ## Limitations
 

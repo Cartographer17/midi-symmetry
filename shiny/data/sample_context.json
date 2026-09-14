@@ -1,0 +1,9 @@
+{
+  "midi_attempted": 800,
+  "midi_scored": 796,
+  "midi_corrupt": 4,
+  "n_tracks": 195,
+  "archive": "lmd_matched.tar.gz prefix (not a random sample; the archive starts at L/…)",
+  "popularity_source": "MSD track_metadata.db (Echo Nest artist_hotttnesss, artist_familiarity, year)",
+  "song_hotttnesss": "Unavailable in track_metadata.db; lives in per-track MSD HDF5 (~6.2 GiB). N=0 for this sample."
+}

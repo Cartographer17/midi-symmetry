@@ -1,0 +1,44 @@
+{
+  "unit": "msd_track",
+  "n_score_rows": 195,
+  "n_unique_msd_tracks": 195,
+  "popularity_fields": {
+    "song_hotttnesss": {
+      "n_joined_rows": 195,
+      "n_with_popularity": 0,
+      "reason": "Track-level Echo Nest 'hotttnesss' (how much buzz the recording has). Closest MSD field to song popularity; often missing."
+    },
+    "artist_hotttnesss": {
+      "n_joined_rows": 195,
+      "n_with_popularity": 195,
+      "reason": "Artist-level Echo Nest hotttnesss. More complete than song_hotttnesss; measures the artist rather than the recording."
+    },
+    "artist_familiarity": {
+      "n_joined_rows": 195,
+      "n_with_popularity": 195,
+      "reason": "Artist-level Echo Nest familiarity (how well-known the artist is). Related to popularity but closer to recognition than current buzz."
+    }
+  },
+  "metric_keys": [
+    "rhythmic_rotational_symmetry",
+    "rhythmic_reflection_symmetry",
+    "pitch_transpositional_symmetry",
+    "pitch_inversion_symmetry",
+    "temporal_phrase_reflection_symmetry",
+    "repetition_self_similarity",
+    "overall_rhythmic_symmetry",
+    "overall_pitch_symmetry",
+    "rhythmic_symmetry_breaking",
+    "pitch_symmetry_breaking",
+    "combined_rhythm_pitch_breaking",
+    "average_breaking_strength",
+    "maximum_breaking_strength",
+    "variance_breaking_strength",
+    "n_major_breaking_events"
+  ],
+  "notes": {
+    "p_values": "Fisher z two-sided p-values for the correlation coefficient.",
+    "multiple_testing": "Bonferroni and Benjamini\u2013Hochberg FDR are computed within each popularity field (15 tests) and again across all field\u00d7metric tests.",
+    "partial": "partial_r_given_year is Pearson r(score, popularity | year) when year > 0."
+  }
+}
