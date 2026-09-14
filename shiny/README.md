@@ -51,3 +51,5 @@ No MIDI archives, `track_metadata.db`, or HDF5 files are needed at runtime.
 2. **Algorithms** — necklace residuals, rhythm/pitch/form, local breaking
 3. **The 15 scores** — definitions, ranges, symmetry vs breaking convention
 4. **Analysis** — Pearson/Spearman, FDR, OLS, partial r; interactive scatter, heatmap, table
+5. **Windows** — time-local table and contextual \(B_t = C_t D\)
+6. **Studies A–I** — saved descriptive/correlation/genre/PCA/cluster/event/bootstrap tables and figures

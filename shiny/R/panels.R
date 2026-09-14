@@ -192,6 +192,13 @@ algorithms_tab_ui <- function() {
             " with local ≥ 0.5. A through-composed piece that is wild everywhere is ", em("one"),
             " event, not one per window. The 0.5 cutoff is a labeled hypothesis, checked against the bundled palindrome vs through-composed fixtures.")
         )
+      ),
+      bslib::accordion_panel(
+        "Contextual breaking — B_t = C_t × D",
+        div(
+          class = "ms-prose",
+          p("A separate, first-class definition: large breaking only when prior windows have already established a pattern. Predicted window = mean of priors. C_t is how tightly those priors cluster (0 until two live priors). D_t is 1 − cosine(current, prediction). Irregular-from-the-start music keeps C_t low. See the Windows tab and analysis/CONTEXTUAL.md.")
+        )
       )
     ),
     div(

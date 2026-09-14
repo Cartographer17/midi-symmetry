@@ -93,7 +93,57 @@ load_analysis <- function(data_dir = find_data_dir()) {
     summary = summary,
     context = context,
     n_midi = nrow(joined),
-    n_tracks = nrow(tracks)
+    n_tracks = nrow(tracks),
+    windows = load_optional_csv(c(
+      file.path("..", "analysis", "features", "windows.csv"),
+      file.path("analysis", "features", "windows.csv"),
+      file.path("data", "windows_sample.csv")
+    )),
+    studies = load_studies()
+  )
+}
+
+
+find_existing <- function(candidates) {
+  for (path in candidates) {
+    if (file.exists(path)) return(normalizePath(path))
+  }
+  NULL
+}
+
+
+load_optional_csv <- function(candidates) {
+  path <- find_existing(candidates)
+  if (is.null(path)) return(NULL)
+  readr::read_csv(path, show_col_types = FALSE, na = c("", "NA", "NaN"))
+}
+
+
+load_studies <- function() {
+  root <- find_existing(c(
+    file.path("..", "analysis", "studies"),
+    file.path("analysis", "studies"),
+    file.path("data", "studies")
+  ))
+  if (is.null(root)) return(list())
+  read_if <- function(name) {
+    path <- file.path(root, name)
+    if (!file.exists(path)) return(NULL)
+    if (grepl("\\.json$", name)) jsonlite::fromJSON(path, simplifyVector = TRUE)
+    else if (grepl("\\.md$", name)) paste(readLines(path, warn = FALSE), collapse = "\n")
+    else readr::read_csv(path, show_col_types = FALSE, na = c("", "NA", "NaN"))
+  }
+  list(
+    dir = root,
+    A = read_if("A_descriptive.csv"),
+    B = read_if("B_correlations.csv"),
+    D = read_if("D_genre.csv"),
+    I = read_if("I_uncertainty.csv"),
+    F = read_if("F_pca_loadings.csv"),
+    G = read_if("G_clusters.csv"),
+    findings = read_if("FINDINGS.md"),
+    H = read_if("H_events.json"),
+    summary = read_if("summary.json")
   )
 }
 

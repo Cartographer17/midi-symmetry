@@ -114,6 +114,34 @@ def asymmetric_notes() -> list[Note]:
     return notes
 
 
+def groove_then_break_notes() -> list[Note]:
+    """Established C-major ostinato, then a through-composed tail.
+
+    The first three phrases repeat; the last phrase is irregular. Contextual
+    breaking should peak in the tail, not in the groove.
+    """
+    phrase = [60, 62, 64, 67, 64, 62, 60, 62]
+    notes: list[Note] = []
+    t = 0.0
+    for _ in range(6):
+        chunk = _held(phrase, duration=0.5, start=t)
+        notes.extend(chunk)
+        t = notes[-1].offset
+    tail = asymmetric_notes()
+    shift = t + 0.5
+    for note in tail:
+        notes.append(
+            Note(
+                pitch=note.pitch,
+                onset=note.onset + shift,
+                duration=note.duration,
+                velocity=note.velocity,
+                channel=note.channel,
+            )
+        )
+    return notes
+
+
 def write_sample_dir(directory: str | Path) -> dict[str, Path]:
     directory = Path(directory)
     return {

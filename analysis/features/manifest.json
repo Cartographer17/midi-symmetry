@@ -1,0 +1,15 @@
+{
+  "scored": 796,
+  "errors": 4,
+  "windows": "/workspace/analysis/features/windows.csv",
+  "exclusions": "/workspace/analysis/features/exclusions.csv",
+  "coverage": {
+    "genre_unmatched": 721,
+    "n_songs": 796
+  },
+  "songs": "/workspace/analysis/features/songs.csv",
+  "notes": {
+    "windows": "Equal-time form windows with contextual B_t = C_t * D(W_t, mean of priors).",
+    "exclusions": "Corrupt MIDI and unmatched genre/popularity ids; songs are still kept unless unreadable."
+  }
+}

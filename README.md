@@ -157,7 +157,24 @@ Rscript shiny/install.R
 Rscript -e 'shiny::runApp("shiny", launch.browser = TRUE)'
 ```
 
-Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and tab guide: [`shiny/README.md`](shiny/README.md). Demo data is `analysis/popularity/` with a copy in `shiny/data/`.
+Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and tab guide: [`shiny/README.md`](shiny/README.md). Demo data is `analysis/popularity/` plus `analysis/features/` and `analysis/studies/` (with copies under `shiny/data/`).
+
+## Time windows and contextual breaking
+
+Each analysis also builds an equal-time **window table** (same K as form). Columns include `rhythm_symmetry`, `pitch_symmetry`, `established_pattern_confidence` (\(C_t\)), predicted distance \(D_t\), and **contextual breaking** \(B_t = C_t \cdot D(W_t, \widehat{W}_t)\), with \(\widehat{W}_t\) = mean of prior windows. Music that is irregular from the start does not automatically look like a sequence of strong events. Recipe: [`analysis/CONTEXTUAL.md`](analysis/CONTEXTUAL.md). \(R_s\) / \(P_s\) are equal-weight means of named components (`midi_symmetry.weights`); z = (R_s, P_s, 1−R_s, 1−P_s) does not drop those parts.
+
+```bash
+midi-symmetry extract --lmd-matched "$LMD_ROOT/lmd_matched" \
+  --match-scores "$LMD_ROOT/match_scores.json" \
+  --metadata "$LMD_ROOT/track_metadata.db" \
+  --genre "$LMD_ROOT/msd_tagtraum_cd2c.cls.zip" \
+  --out-dir analysis/features
+
+midi-symmetry analyze-studies --songs analysis/features/songs.csv \
+  --windows analysis/features/windows.csv --out-dir analysis/studies
+```
+
+This VM sample: 800-file LMD-matched prefix → **796** MIDI rows, **4** unreadable (recorded), **9544** windows, **195** MSD tracks for inference. tagtraum CD2c matched 75 MIDI rows; 721 unmatched genre ids are in `exclusions.csv`, not dropped. Studies A–I (descriptive, popularity correlations, polynomial/running-mean, Kruskal–Wallis on labeled genre, z-space, PCA, k-means without genre in the fit, event timing, bootstrap/permutation; seed `20260914`) live in [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md). Taste Profile play counts (~3 GiB) and per-track `song_hotttnesss` HDF5 were not downloaded.
 
 ## Metric definitions
 
@@ -273,7 +290,7 @@ write_sample_dir("samples/")
 pytest
 ```
 
-Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree (MSD ids, match_scores join, resume, skip-corrupt), popularity join/FDR plumbing, and the Shiny demo-data bundle. The main fixture property: the symmetric sample is more symmetric (and less breaking) on the core rhythm, inversion, phrase, and repetition axes.
+Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree, popularity join/FDR plumbing, window export and contextual breaking (\(C_t=0\) until a pattern is established; groove-then-break vs irregular-from-start), extract/exclusions, studies smoke tables, and the Shiny demo-data bundle.
 
 ## Limitations
 

@@ -46,10 +46,17 @@ class MidiPerformance:
     beats_per_bar: float
     numerator: int
     denominator: int
+    tempo_us_per_beat: int = 500000
 
     @property
     def pitched_notes(self) -> tuple[Note, ...]:
         return tuple(n for n in self.notes if not n.is_drum)
+
+    @property
+    def tempo_bpm(self) -> float:
+        if self.tempo_us_per_beat <= 0:
+            return 120.0
+        return 60_000_000.0 / float(self.tempo_us_per_beat)
 
 
 def parse_midi(source: str | Path | BinaryIO) -> MidiPerformance:
@@ -65,6 +72,8 @@ def parse_midi(source: str | Path | BinaryIO) -> MidiPerformance:
         midi = mido.MidiFile(str(source))
     ticks_per_beat = midi.ticks_per_beat or 480
     numerator, denominator = 4, 4
+    tempo_us_per_beat = 500000
+    saw_tempo = False
     abs_ticks = 0
     pending: dict[tuple[int, int], list[tuple[int, int]]] = {}
     notes: list[Note] = []
@@ -74,6 +83,9 @@ def parse_midi(source: str | Path | BinaryIO) -> MidiPerformance:
         if msg.type == "time_signature":
             numerator = int(msg.numerator)
             denominator = int(msg.denominator) or 4
+        if msg.type == "set_tempo" and not saw_tempo:
+            tempo_us_per_beat = int(msg.tempo)
+            saw_tempo = True
         if msg.type == "note_on" and msg.velocity > 0:
             pending.setdefault((msg.channel, msg.note), []).append((abs_ticks, msg.velocity))
         elif msg.type in {"note_off", "note_on"}:
@@ -113,6 +125,7 @@ def parse_midi(source: str | Path | BinaryIO) -> MidiPerformance:
         beats_per_bar=beats_per_bar,
         numerator=numerator,
         denominator=denominator,
+        tempo_us_per_beat=tempo_us_per_beat,
     )
 
 

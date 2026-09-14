@@ -1,0 +1,5 @@
+H,n_groups,N,groups,sizes,metric,n_labeled
+3.926282051282058,2,25,"['Rock', 'Pop']","[16, 9]",R_s,25
+2.512820512820525,2,25,"['Rock', 'Pop']","[16, 9]",P_s,25
+3.2820512820512846,2,25,"['Rock', 'Pop']","[16, 9]",contextual_breaking_mean,25
+0.461538461538467,2,25,"['Rock', 'Pop']","[16, 9]",artist_hotttnesss,25

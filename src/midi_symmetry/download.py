@@ -58,6 +58,20 @@ ARTIFACTS: tuple[Artifact, ...] = (
         "MSD SQLite: artist_hotttnesss, artist_familiarity, year (1M tracks)",
         base_url=MSD_ADDITIONAL,
     ),
+    Artifact(
+        "tagtraum_cd2",
+        "msd_tagtraum_cd2.cls.zip",
+        1_500_000,
+        "tagtraum MSD majority genre labels (zipped .cls, track_id → genre)",
+        base_url="https://www.tagtraum.com/genres",
+    ),
+    Artifact(
+        "tagtraum_cd2c",
+        "msd_tagtraum_cd2c.cls.zip",
+        1_200_000,
+        "tagtraum MSD consensus genre labels (fewer, higher-agreement tags)",
+        base_url="https://www.tagtraum.com/genres",
+    ),
 )
 
 

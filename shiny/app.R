@@ -23,6 +23,7 @@ ui <- page_navbar(
   nav_panel("The data", data_tab_ui(analysis)),
   nav_panel("Algorithms", algorithms_tab_ui()),
   nav_panel("The 15 scores", scores_tab_ui()),
+  nav_panel("Windows", context_tab_ui(analysis)),
   nav_panel(
     "Analysis",
     layout_sidebar(
@@ -51,6 +52,7 @@ ui <- page_navbar(
       analysis_tab_ui()
     )
   ),
+  nav_panel("Studies A–I", studies_tab_ui(analysis)),
   nav_spacer(),
   nav_item(tags$a(
     href = "https://github.com/Cartographer17/midi-symmetry",
@@ -250,6 +252,42 @@ server <- function(input, output, session) {
       })
     }
     tags$ul(c(extra, items))
+  })
+
+  output$window_table <- DT::renderDT({
+    req(analysis$windows)
+    show <- analysis$windows
+    keep <- intersect(
+      c(
+        "msd_track_id", "midi_md5", "window_index", "start_time", "end_time",
+        "rhythm_symmetry", "pitch_symmetry", "established_pattern_confidence",
+        "contextual_breaking", "rhythm_contextual_breaking", "pitch_contextual_breaking"
+      ),
+      names(show)
+    )
+    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE, filter = "top",
+                  options = list(pageLength = 12, scrollX = TRUE))
+  })
+
+  output$study_A <- DT::renderDT({
+    req(analysis$studies$A)
+    DT::datatable(analysis$studies$A, rownames = FALSE, options = list(pageLength = 12, scrollX = TRUE))
+  })
+  output$study_B <- DT::renderDT({
+    req(analysis$studies$B)
+    DT::datatable(analysis$studies$B, rownames = FALSE, filter = "top", options = list(pageLength = 10, scrollX = TRUE))
+  })
+  output$study_D <- DT::renderDT({
+    req(analysis$studies$D)
+    DT::datatable(analysis$studies$D, rownames = FALSE, options = list(scrollX = TRUE))
+  })
+  output$study_F <- DT::renderDT({
+    req(analysis$studies$F)
+    DT::datatable(analysis$studies$F, rownames = FALSE, options = list(scrollX = TRUE))
+  })
+  output$study_I <- DT::renderDT({
+    req(analysis$studies$I)
+    DT::datatable(analysis$studies$I, rownames = FALSE, options = list(scrollX = TRUE))
   })
 }
 

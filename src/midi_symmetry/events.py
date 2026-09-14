@@ -23,7 +23,7 @@ from midi_symmetry.rhythm import beat_class_break
 MAJOR_EVENT_THRESHOLD = 0.5
 
 
-def _internal_break(
+def internal_break(
     window_notes: list[Note],
     beats_per_bar: float,
 ) -> float:
@@ -37,7 +37,7 @@ def _internal_break(
     return safe_mean(parts)
 
 
-def _partner_similarity(features: list[list[float]], index: int) -> float:
+def partner_similarity(features: list[list[float]], index: int) -> float:
     k = len(features)
     if k <= 1:
         return 1.0
@@ -60,8 +60,8 @@ def local_breaking_series(
     buckets = notes_by_onset_window(notes, start, end, k)
     series: list[float] = []
     for i, window_notes in enumerate(buckets):
-        internal = _internal_break(window_notes, beats_per_bar)
-        unmatched = 1.0 - _partner_similarity(features, i)
+        internal = internal_break(window_notes, beats_per_bar)
+        unmatched = 1.0 - partner_similarity(features, i)
         series.append(clamp01(0.5 * internal + 0.5 * unmatched))
     return series
 

@@ -11,6 +11,14 @@ from midi_symmetry.form import form_score
 from midi_symmetry.notes import MidiPerformance, Note, parse_midi
 from midi_symmetry.pitch import pitch_score
 from midi_symmetry.rhythm import rhythm_score
+from midi_symmetry.summaries import control_features, summarize_windows
+from midi_symmetry.weights import (
+    PITCH_SYMMETRY_WEIGHTS,
+    RHYTHM_SYMMETRY_WEIGHTS,
+    song_coords,
+    weighted_mean,
+)
+from midi_symmetry.windows import build_windows
 
 # Higher = more symmetric for 1–8; higher = more breaking for 9–14.
 # Metric 15 is a count.
@@ -118,10 +126,45 @@ def analyze_notes(
     )
     events = breaking_strength_stats(series)
 
-    overall_rhythm = float(rhythm["overall_symmetry"])
-    overall_pitch = float(pitch["overall_symmetry"])
+    rhythm_components = {
+        "rhythmic_rotational_symmetry": float(rhythm["rotational_symmetry"]),
+        "rhythmic_reflection_symmetry": float(rhythm["reflection_symmetry"]),
+        "ioi_palindrome_symmetry": float(rhythm["ioi_palindrome_symmetry"]),
+    }
+    pitch_components = {
+        "pitch_transpositional_symmetry": float(pitch["transpositional_symmetry"]),
+        "pitch_inversion_symmetry": float(pitch["inversion_symmetry"]),
+        "sequential_contour_symmetry": float(pitch["sequential_symmetry"]),
+    }
+    overall_rhythm = weighted_mean(rhythm_components, RHYTHM_SYMMETRY_WEIGHTS)
+    overall_pitch = weighted_mean(pitch_components, PITCH_SYMMETRY_WEIGHTS)
     rhythm_break = 1.0 - overall_rhythm
     pitch_break = 1.0 - overall_pitch
+    coords = song_coords(overall_rhythm, overall_pitch)
+
+    identity = {}
+    if extra:
+        identity = {
+            "song_id": extra.get("song_id"),
+            "midi_path": extra.get("midi_path"),
+            "msd_track_id": extra.get("msd_track_id"),
+            "midi_md5": extra.get("midi_md5"),
+        }
+    windows = build_windows(
+        notes,
+        beats_per_bar=beats_per_bar,
+        start=float(form["start"]) if form["windows"] else None,
+        end=float(form["end"]) if form["windows"] else None,
+        n_windows=int(form["windows"]) if form["windows"] else None,
+        chroma=form["features"] if form["features"] else None,
+        song_id=identity.get("song_id"),
+        midi_path=identity.get("midi_path"),
+        msd_track_id=identity.get("msd_track_id"),
+        midi_md5=identity.get("midi_md5"),
+    )
+    window_summary = summarize_windows(windows)
+    tempo_bpm = extra.get("tempo_bpm") if extra else None
+    controls = control_features(notes, beats_per_bar=beats_per_bar, tempo_bpm=tempo_bpm)
 
     details: dict[str, Any] = {
         "pitch": pitch,
@@ -130,15 +173,25 @@ def analyze_notes(
         "events": {k: v for k, v in events.items() if k != "series"} | {"series": series},
         "n_notes": len(notes),
         "beats_per_bar": beats_per_bar,
+        "weights": {
+            "rhythm": dict(RHYTHM_SYMMETRY_WEIGHTS),
+            "pitch": dict(PITCH_SYMMETRY_WEIGHTS),
+            "note": "R_s and P_s are equal-weight means of the named components; R_b=1-R_s, P_b=1-P_s.",
+        },
+        "components": {**rhythm_components, **pitch_components},
+        "coords": coords,
+        "windows": windows,
+        "window_summary": window_summary,
+        "controls": controls,
     }
     if extra:
         details.update(extra)
 
     return Scores(
-        rhythmic_rotational_symmetry=float(rhythm["rotational_symmetry"]),
-        rhythmic_reflection_symmetry=float(rhythm["reflection_symmetry"]),
-        pitch_transpositional_symmetry=float(pitch["transpositional_symmetry"]),
-        pitch_inversion_symmetry=float(pitch["inversion_symmetry"]),
+        rhythmic_rotational_symmetry=rhythm_components["rhythmic_rotational_symmetry"],
+        rhythmic_reflection_symmetry=rhythm_components["rhythmic_reflection_symmetry"],
+        pitch_transpositional_symmetry=pitch_components["pitch_transpositional_symmetry"],
+        pitch_inversion_symmetry=pitch_components["pitch_inversion_symmetry"],
         temporal_phrase_reflection_symmetry=float(form["palindrome_similarity"]),
         repetition_self_similarity=float(form["repetition_self_similarity"]),
         overall_rhythmic_symmetry=overall_rhythm,
@@ -161,6 +214,8 @@ def analyze_performance(performance: MidiPerformance) -> Scores:
         extra={
             "time_signature": f"{performance.numerator}/{performance.denominator}",
             "ticks_per_beat": performance.ticks_per_beat,
+            "tempo_bpm": performance.tempo_bpm,
+            "tempo_us_per_beat": performance.tempo_us_per_beat,
         },
     )
 
