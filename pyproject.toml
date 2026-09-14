@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "midi-symmetry"
-version = "0.1.0"
-description = "Measure how much a MIDI file breaks pitch, rhythm, and form symmetry."
+version = "0.2.0"
+description = "Measure pitch, rhythm, and form symmetry and symmetry-breaking in MIDI files."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}

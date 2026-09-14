@@ -35,6 +35,37 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
     return max(-1.0, min(1.0, dot / (na * nb)))
 
 
+def circular_rotation_break(hist: list[float]) -> tuple[float, int]:
+    """Return (residual, best_shift) for non-trivial circular rotation.
+
+    For a non-negative histogram ``h`` of length ``n``::
+
+        r(s) = (1/2) * sum_p |h[p] - h[(p + s) mod n]|
+
+    The identity ``s = 0`` is always a perfect match, so it is skipped.
+    ``min_{s=1..n-1} r(s)`` is 0 when ``h`` is periodic under some
+    non-zero rotation (transposition on a pitch-class cycle, rotation
+    of a beat-class necklace) and at most 1.
+    """
+    n = len(hist)
+    if n <= 1:
+        return 0.0, 0
+    h = l1_normalize(hist)
+    if sum(h) == 0.0:
+        return 0.0, 0
+    best = 1.0
+    best_shift = 1
+    for shift in range(1, n):
+        residual = 0.0
+        for p in range(n):
+            residual += abs(h[p] - h[(p + shift) % n])
+        residual *= 0.5
+        if residual < best:
+            best = residual
+            best_shift = shift
+    return best, best_shift
+
+
 def circular_reflection_break(hist: list[float]) -> tuple[float, int]:
     """Return (residual, best_axis) for circular reflection symmetry.
 
@@ -75,3 +106,24 @@ def sequence_l1_break(left: list[float], right: list[float], scale: float) -> fl
         return 0.0
     mean_abs = safe_mean([abs(a - b) for a, b in zip(left, right)])
     return clamp01(mean_abs / scale)
+
+
+def population_variance(values: list[float]) -> float:
+    if len(values) < 2:
+        return 0.0
+    mean = safe_mean(values)
+    return sum((x - mean) ** 2 for x in values) / len(values)
+
+
+def count_threshold_runs(values: list[float], threshold: float) -> int:
+    """Count contiguous runs of values at or above ``threshold``."""
+    runs = 0
+    in_run = False
+    for value in values:
+        if value >= threshold:
+            if not in_run:
+                runs += 1
+                in_run = True
+        else:
+            in_run = False
+    return runs

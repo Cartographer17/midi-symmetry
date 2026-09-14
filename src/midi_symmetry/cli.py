@@ -8,7 +8,12 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from midi_symmetry.analyze import Scores, analyze_midi
+from midi_symmetry.analyze import (
+    BREAKING_METRICS,
+    SYMMETRY_METRICS,
+    Scores,
+    analyze_midi,
+)
 from midi_symmetry.fixtures import write_sample_dir
 
 MIDI_SUFFIXES = {".mid", ".midi"}
@@ -28,39 +33,28 @@ def _collect_paths(raw: list[str]) -> list[Path]:
     return paths
 
 
-def _component_line(label: str, score: float, extra: str) -> str:
-    return f"  {label:<7} {score:6.3f}  {extra}"
+def _line(number: int, title: str, value: float | int) -> str:
+    if isinstance(value, int) and not isinstance(value, bool):
+        rendered = f"{value:6d}"
+    else:
+        rendered = f"{float(value):6.3f}"
+    return f"  {number:2d}. {title:<48} {rendered}"
 
 
 def explain(scores: Scores) -> str:
-    pitch = scores.details["pitch"]
-    rhythm = scores.details["rhythm"]
-    form = scores.details["form"]
-    axis = pitch["best_inversion_axis"]
     lines = [
-        "Symmetry-breaking scores (0 = symmetric, 1 = strongly breaks symmetry)",
+        "Convention: metrics 1–8 higher = more symmetric [0, 1]; "
+        "metrics 9–14 higher = more breaking [0, 1] "
+        "(variance is population variance of a [0, 1] series, so [0, 0.25]); "
+        "metric 15 is a count of local events.",
         "",
-        _component_line(
-            "Pitch",
-            scores.pitch,
-            f"pc-inversion residual {pitch['pitch_class_inversion']:.3f} "
-            f"(best axis {axis}); melody palindrome/RI {pitch['melodic_best']:.3f}",
-        ),
-        _component_line(
-            "Rhythm",
-            scores.rhythm,
-            f"IOI palindrome {rhythm['ioi_palindrome']:.3f}; "
-            f"bar reflection {rhythm['beat_class_reflection']:.3f}",
-        ),
-        _component_line(
-            "Form",
-            scores.form,
-            f"best structure match is "
-            f"repeat {form['repetition_similarity']:.3f}, "
-            f"arch {form['palindrome_similarity']:.3f}, "
-            f"ABA {form['ternary_similarity']:.3f}",
-        ),
+        "Symmetry",
     ]
+    for i, (key, title) in enumerate(SYMMETRY_METRICS, start=1):
+        lines.append(_line(i, title, getattr(scores, key)))
+    lines.extend(["", "Symmetry-breaking"])
+    for i, (key, title) in enumerate(BREAKING_METRICS, start=9):
+        lines.append(_line(i, title, getattr(scores, key)))
     return "\n".join(lines)
 
 
@@ -81,8 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="midi-symmetry",
         description=(
-            "Measure how much MIDI music breaks symmetry in pitch, rhythm, and form. "
-            "Scores are in [0, 1]: 0 is symmetric, 1 is strongly asymmetric."
+            "Measure pitch, rhythm, and form symmetry in MIDI files. "
+            "Prints 15 scores: 8 symmetry measures (higher = more symmetric) "
+            "and 7 symmetry-breaking measures."
         ),
     )
     parser.add_argument(

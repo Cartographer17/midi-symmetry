@@ -27,6 +27,26 @@ def test_even_quarters_have_low_rhythm_score():
     score = rhythm_score(notes, beats_per_bar=4.0)
     assert score["score"] < 0.15
     assert score["ioi_palindrome"] == 0.0
+    assert score["rotational_symmetry"] == 1.0
+    assert score["reflection_symmetry"] == 1.0
+
+
+def test_half_bar_repeat_is_rotational_not_just_a_grid():
+    # Onsets at 0, 0.25 and 2.0, 2.25 of every 4/4 bar: 180° rotation, bins 0,1,8,9.
+    notes = []
+    for bar in range(4):
+        start = 4.0 * bar
+        notes.extend(
+            [
+                Note(pitch=60, onset=start + 0.0, duration=0.2),
+                Note(pitch=60, onset=start + 0.25, duration=0.2),
+                Note(pitch=60, onset=start + 2.0, duration=0.2),
+                Note(pitch=60, onset=start + 2.25, duration=0.2),
+            ]
+        )
+    score = rhythm_score(notes, beats_per_bar=4.0)
+    assert score["rotational_symmetry"] == 1.0
+    assert score["beat_class_rotation"] == 0.0
 
 
 def test_asymmetric_beat_class_beats_grid():

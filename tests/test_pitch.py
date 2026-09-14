@@ -38,7 +38,21 @@ def test_lopsided_cluster_has_higher_pc_break_than_diatonic():
     assert cluster["pitch_class_inversion"] > diatonic["pitch_class_inversion"]
 
 
-def test_empty_and_drum_notes_score_zero():
+def test_empty_and_drum_notes_score_zero_breaking():
     assert pitch_score([])["score"] == 0.0
+    assert pitch_score([])["overall_symmetry"] == 1.0
     drums = [Note(pitch=36, onset=0.0, duration=1.0, channel=9)]
     assert pitch_score(drums)["score"] == 0.0
+    assert pitch_score(drums)["overall_breaking"] == 0.0
+
+
+def test_single_pitch_is_inversion_not_transposition_symmetric():
+    score = pitch_score(_notes([60, 60, 60, 60]))
+    assert score["inversion_symmetry"] == 1.0
+    assert score["transpositional_symmetry"] == 0.0
+
+
+def test_whole_tone_is_transposition_symmetric():
+    score = pitch_score(_notes([60, 62, 64, 66, 68, 70]))
+    assert score["transpositional_break"] == 0.0
+    assert score["transpositional_symmetry"] == 1.0

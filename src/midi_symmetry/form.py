@@ -1,23 +1,19 @@
-"""Form (large-scale) symmetry-breaking.
+"""Form (large-scale structure).
 
 The piece is sliced into K equal-time windows. Each window is a
-duration-weighted pitch-class vector (chroma). Three large-scale
-symmetries are measured as cosine similarities:
+duration-weighted pitch-class vector (chroma). Similarities:
 
-* **Repetition (AA):** first half vs. second half (mean chroma, and
-  pairwise ``F[i]`` vs ``F[i + K/2]`` when K is even).
+* **Repetition (AA):** first half vs. second half, plus best positive lag.
 * **Palindrome / arch (ABCBA):** mean cosine of ``F[i]`` vs ``F[K-1-i]``.
-* **Ternary return (ABA):** mean of the first third vs. mean of the
-  last third.
+* **Ternary return (ABA):** mean of the first third vs. last third.
 
-The form score is ``1 - max(those similarities)``: through-composed
-music without return or mirroring scores high; looping, palindromic,
-or ABA layouts score low.
-
-K is chosen from {4, 6, 8, 9, 12} to track the number of bars.
+These feed metrics 5–6 of the 15-score surface. The legacy
+``form_score()['score']`` is still ``1 - max(AA, arch, ABA)``.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 from midi_symmetry.mathutil import cosine_similarity, safe_mean
 from midi_symmetry.notes import Note
@@ -112,17 +108,65 @@ def ternary_similarity(features: list[list[float]]) -> float:
     return cosine_similarity(first, last)
 
 
+def best_lag_similarity(features: list[list[float]]) -> tuple[float, int]:
+    """Best positive-lag mean cosine (ostinato / sequence repetition)."""
+    k = len(features)
+    if k <= 1:
+        return 1.0, 0
+    best = 0.0
+    best_lag = 1
+    for lag in range(1, k):
+        sims = [cosine_similarity(features[i], features[i + lag]) for i in range(k - lag)]
+        if not sims:
+            continue
+        mean_sim = safe_mean(sims)
+        if mean_sim > best:
+            best = mean_sim
+            best_lag = lag
+    return best, best_lag
+
+
+def notes_by_onset_window(
+    notes: list[Note] | tuple[Note, ...],
+    start: float,
+    end: float,
+    k: int,
+) -> list[list[Note]]:
+    """Bucket notes by onset into ``k`` equal-time windows on ``[start, end)``."""
+    buckets: list[list[Note]] = [[] for _ in range(k)]
+    if k <= 0 or end <= start:
+        return buckets
+    width = (end - start) / k
+    for note in notes:
+        t = note.onset
+        if t < start:
+            continue
+        if t >= end:
+            if t == end:
+                buckets[-1].append(note)
+            continue
+        idx = min(k - 1, int((t - start) / width))
+        buckets[idx].append(note)
+    return buckets
+
+
 def form_score(
     notes: list[Note] | tuple[Note, ...],
     beats_per_bar: float = 4.0,
-) -> dict[str, float | int]:
+) -> dict[str, Any]:
     if len(notes) < 2:
         return {
             "score": 0.0,
             "repetition_similarity": 1.0,
             "palindrome_similarity": 1.0,
             "ternary_similarity": 1.0,
+            "lag_similarity": 1.0,
+            "best_lag": 0,
+            "repetition_self_similarity": 1.0,
             "windows": 0,
+            "start": 0.0,
+            "end": 0.0,
+            "features": [],
         }
     start, end = _span(notes)
     k = choose_window_count(end - start, beats_per_bar, len(notes))
@@ -131,10 +175,18 @@ def form_score(
     pal = palindrome_similarity(features)
     aba = ternary_similarity(features)
     best = max(rep, pal, aba)
+    lag_sim, lag = best_lag_similarity(features)
+    repetition = max(rep, aba, lag_sim)
     return {
         "score": 1.0 - max(0.0, min(1.0, best)),
         "repetition_similarity": rep,
         "palindrome_similarity": pal,
         "ternary_similarity": aba,
+        "lag_similarity": lag_sim,
+        "best_lag": lag,
+        "repetition_self_similarity": repetition,
         "windows": k,
+        "start": start,
+        "end": end,
+        "features": features,
     }
