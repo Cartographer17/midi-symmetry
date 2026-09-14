@@ -7,7 +7,9 @@ download only what you need onto a local disk.
 from __future__ import annotations
 
 import argparse
+import gzip
 import sys
+import tarfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,10 +26,11 @@ class Artifact:
     filename: str
     bytes: int
     description: str
+    base_url: str = MIRROR
 
     @property
     def url(self) -> str:
-        return f"{MIRROR}/{self.filename}"
+        return f"{self.base_url.rstrip('/')}/{self.filename}"
 
     @property
     def mib(self) -> float:
@@ -38,6 +41,8 @@ class Artifact:
         return self.bytes > 50 * 1024 * 1024
 
 
+MSD_ADDITIONAL = "http://millionsongdataset.com/sites/default/files/AdditionalFiles"
+
 ARTIFACTS: tuple[Artifact, ...] = (
     Artifact("matched", "lmd_matched.tar.gz", 1_407_072_670, "LMD-matched MIDIs (~45k, MSD layout)"),
     Artifact("full", "lmd_full.tar.gz", 1_768_163_879, "LMD-full MIDIs (~176k, MD5 names)"),
@@ -46,6 +51,13 @@ ARTIFACTS: tuple[Artifact, ...] = (
     Artifact("match_scores", "match_scores.json", 7_237_036, "MIDI↔MSD match confidences"),
     Artifact("md5_to_paths", "md5_to_paths.json", 24_857_245, "Original filenames for LMD-full"),
     Artifact("clean_midi", "clean_midi.tar.gz", 0, "Clean MIDI subset with artist/title names"),
+    Artifact(
+        "track_metadata",
+        "track_metadata.db",
+        746_180_608,
+        "MSD SQLite: artist_hotttnesss, artist_familiarity, year (1M tracks)",
+        base_url=MSD_ADDITIONAL,
+    ),
 )
 
 
@@ -64,7 +76,7 @@ def format_catalog() -> str:
         f"Primary mirror: {MIRROR}/",
         "",
         "Download only what you need. midi-symmetry does not commit these archives.",
-        "Practical MIDI↔MSD bridge: LMD-matched + match_scores.json [+ lmd_matched_h5].",
+        "Practical MIDI↔MSD bridge: LMD-matched + match_scores.json + track_metadata.db.",
         "",
         f"{'key':<14} {'size':>10}  file",
     ]
@@ -97,22 +109,73 @@ def download_artifact(artifact: Artifact, dest_dir: Path, *, force: bool = False
     return target
 
 
+def _safe_member_name(name: str) -> Path | None:
+    path = Path(name.replace("\\", "/"))
+    if path.is_absolute() or ".." in path.parts:
+        return None
+    return path
+
+
+def stream_extract_tar_gz(
+    url: str,
+    dest: Path,
+    *,
+    suffixes: Sequence[str],
+    max_files: int,
+    log=sys.stderr,
+) -> list[Path]:
+    """Download a remote .tar.gz only far enough to extract ``max_files`` members."""
+    dest.mkdir(parents=True, exist_ok=True)
+    suffixes_l = tuple(s.lower() for s in suffixes)
+    extracted: list[Path] = []
+    request = urllib.request.Request(url, headers={"User-Agent": "midi-symmetry/0.4"})
+    print(f"streaming {url} until {max_files} files {suffixes_l}", file=log)
+    with urllib.request.urlopen(request) as response:
+        with gzip.GzipFile(fileobj=response) as gz:
+            with tarfile.open(fileobj=gz, mode="r|") as tar:
+                for member in tar:
+                    if not member.isfile():
+                        continue
+                    rel = _safe_member_name(member.name)
+                    if rel is None:
+                        continue
+                    if not str(rel).lower().endswith(suffixes_l):
+                        continue
+                    try:
+                        tar.extract(member, dest, filter="data")
+                    except TypeError:
+                        tar.extract(member, dest)
+                    extracted.append(dest / rel)
+                    if len(extracted) % 50 == 0:
+                        print(f"  extracted {len(extracted)}/{max_files}", file=log)
+                    if len(extracted) >= max_files:
+                        break
+    print(f"extracted {len(extracted)} files under {dest}", file=log)
+    return extracted
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="midi-symmetry --fetch-lmd",
-        description="List or download Lakh MIDI Dataset artifacts from the official mirror.",
+        prog="midi-symmetry fetch-lmd",
+        description="List or download Lakh MIDI / MSD artifacts from official mirrors.",
     )
     parser.add_argument(
         "artifact",
         nargs="*",
-        help="Artifact keys to download (default: list only). Try match_scores.",
+        help="Artifact keys (match_scores, track_metadata, matched, ...).",
     )
-    parser.add_argument("--dest", type=Path, default=Path("."), help="download directory")
+    parser.add_argument("--dest", type=Path, default=Path("."), help="download / extract directory")
     parser.add_argument("--force", action="store_true", help="overwrite existing files")
     parser.add_argument(
         "--yes",
         action="store_true",
-        help="allow multi-GB downloads (matched/full/h5/aligned)",
+        help="allow multi-GB full-archive downloads",
+    )
+    parser.add_argument(
+        "--max-files",
+        type=int,
+        metavar="N",
+        help="stream-extract at most N MIDI/HDF5 files from a .tar.gz (partial slice)",
     )
     parser.add_argument("--list", action="store_true", help="print the catalog and exit")
     return parser
@@ -130,10 +193,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         except KeyError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+        if args.max_files:
+            suffixes = (".h5", ".hdf5") if key == "h5" else (".mid", ".midi")
+            paths = stream_extract_tar_gz(
+                artifact.url,
+                args.dest,
+                suffixes=suffixes,
+                max_files=args.max_files,
+            )
+            print(f"extracted {len(paths)} files")
+            continue
         if artifact.large and not args.yes:
             print(
                 f"error: {artifact.filename} is {artifact.mib:,.0f} MiB; "
-                "re-run with --yes if you really want it, or download with curl.",
+                "re-run with --yes for the full archive, or --max-files N for a slice.",
                 file=sys.stderr,
             )
             return 2

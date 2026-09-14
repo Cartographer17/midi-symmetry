@@ -29,5 +29,7 @@ match_scores.json
 md5_to_paths.json
 lmd_scores.jsonl
 lmd_scores.csv
+track_metadata.db
 *.tar.gz
+
 

@@ -26,7 +26,7 @@ cd midi-symmetry
 pip install -e ".[dev]"
 ```
 
-Runtime dependency: [`mido`](https://pypi.org/project/mido/). Tests use `pytest`. Optional Million Song Dataset HDF5 reading: `pip install -e ".[datasets]"` (`h5py`).
+Runtime dependency: [`mido`](https://pypi.org/project/mido/). Tests use `pytest`. Optional Million Song Dataset HDF5 reading: `pip install -e ".[datasets]"` (`h5py`). Optional correlation plots: `pip install -e ".[analysis]"` (`matplotlib`).
 
 ## Run
 
@@ -113,6 +113,35 @@ midi-symmetry --lmd-root "$LMD_ROOT" --subset both --format jsonl -o lmd_all.jso
 ```
 
 Each output row is keyed by `midi_path` and, when known, `msd_track_id` / `midi_md5` / `match_score`. Tests use a tiny fake `lmd_matched/A/A/A/TR…/<md5>.mid` tree so CI never needs the real multi-GB dataset.
+
+### Scores vs popularity
+
+MSD has no play-counts. The public metadata proxies are Echo Nest **`song_hotttnesss`** (track buzz; often missing from `track_metadata.db`), **`artist_hotttnesss`**, and **`artist_familiarity`**. This project uses those fields, joined on LMD-matched MSD track ids.
+
+```bash
+# MSD summary DB (~746 MiB) — artist_hotttnesss / artist_familiarity / year
+midi-symmetry fetch-lmd track_metadata --dest "$LMD_ROOT" --yes
+
+# partial MIDI slice (does not download the full 1.3 GiB archive)
+midi-symmetry fetch-lmd matched --dest "$LMD_ROOT" --max-files 800
+
+midi-symmetry --lmd-matched "$LMD_ROOT/lmd_matched" \
+  --match-scores "$LMD_ROOT/match_scores.json" \
+  --format jsonl -o lmd_sample.jsonl
+
+midi-symmetry analyze-popularity \
+  --scores lmd_sample.jsonl \
+  --metadata "$LMD_ROOT/track_metadata.db" \
+  --out-dir analysis/popularity
+```
+
+Results from the sample that was actually scored live:
+
+- writeup: [`analysis/popularity/FINDINGS.md`](analysis/popularity/FINDINGS.md)
+- tables: `correlations.csv`, `summary.json`, `joined.csv`
+- optional heatmap: `correlation_heatmap.png`
+
+**N = 195 unique MSD tracks** (796 MIDI transcriptions) from an 800-file prefix of `lmd_matched.tar.gz`. Primary popularity variables: `artist_hotttnesss` and `artist_familiarity` from MSD `track_metadata.db`. `song_hotttnesss` is not in that SQLite file (it lives in per-track HDF5); N=0 for this run. This is **not** a population claim about LMD-matched (~45k) or MSD (~1M).
 
 ## Metric definitions
 
