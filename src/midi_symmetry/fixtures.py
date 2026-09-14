@@ -120,3 +120,51 @@ def write_sample_dir(directory: str | Path) -> dict[str, Path]:
         "symmetric": write_midi(directory / "symmetric.mid", symmetric_notes(), name="symmetric"),
         "asymmetric": write_midi(directory / "asymmetric.mid", asymmetric_notes(), name="asymmetric"),
     }
+
+
+FAKE_MSD_A = "TRAAA0000000000001"
+FAKE_MSD_B = "TRBBB0000000000002"
+FAKE_MD5_A = "a" * 32
+FAKE_MD5_B = "b" * 32
+FAKE_MD5_CORRUPT = "c" * 32
+
+
+def write_lmd_matched_fixture(directory: str | Path) -> dict[str, Path | str]:
+    """Tiny LMD-matched (+ optional LMD-full) tree for tests, not the real dataset."""
+    import json
+
+    from midi_symmetry.lmd import msd_id_to_matched_subpath
+
+    root = Path(directory)
+    matched = root / "lmd_matched"
+    path_a = matched / msd_id_to_matched_subpath(FAKE_MSD_A) / f"{FAKE_MD5_A}.mid"
+    path_b = matched / msd_id_to_matched_subpath(FAKE_MSD_B) / f"{FAKE_MD5_B}.mid"
+    write_midi(path_a, symmetric_notes(), name="symmetric")
+    write_midi(path_b, asymmetric_notes(), name="asymmetric")
+    corrupt = matched / msd_id_to_matched_subpath(FAKE_MSD_A) / f"{FAKE_MD5_CORRUPT}.mid"
+    corrupt.write_bytes(b"this is not a midi file")
+    full = root / "lmd_full" / FAKE_MD5_A[0] / f"{FAKE_MD5_A}.mid"
+    write_midi(full, symmetric_notes(), name="full-symmetric")
+    scores_path = root / "match_scores.json"
+    scores_path.write_text(
+        json.dumps(
+            {
+                FAKE_MSD_A: {FAKE_MD5_A: 0.91, FAKE_MD5_CORRUPT: 0.11},
+                FAKE_MSD_B: {FAKE_MD5_B: 0.77},
+            }
+        )
+    )
+    return {
+        "root": root,
+        "matched": matched,
+        "full": full.parent.parent,
+        "match_scores": scores_path,
+        "midi_a": path_a,
+        "midi_b": path_b,
+        "corrupt": corrupt,
+        "full_midi": full,
+        "msd_a": FAKE_MSD_A,
+        "msd_b": FAKE_MSD_B,
+        "md5_a": FAKE_MD5_A,
+        "md5_b": FAKE_MD5_B,
+    }

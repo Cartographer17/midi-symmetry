@@ -26,7 +26,7 @@ cd midi-symmetry
 pip install -e ".[dev]"
 ```
 
-Runtime dependency: [`mido`](https://pypi.org/project/mido/). Tests use `pytest`.
+Runtime dependency: [`mido`](https://pypi.org/project/mido/). Tests use `pytest`. Optional Million Song Dataset HDF5 reading: `pip install -e ".[datasets]"` (`h5py`).
 
 ## Run
 
@@ -62,6 +62,57 @@ samples/asymmetric.mid    irregular IOIs, jagged register, through-composed
 ```
 
 Pitch **transpositional** symmetry is not expected to rank those two files the same way: a scattered chromatic texture can be *more* transpositional than a diatonic melody. That is a property of the metric, not a bug. Unit tests use a single pitch class (inversion yes, transposition no) and a whole-tone collection (transposition yes).
+
+## Lakh MIDI Dataset and Million Song Dataset
+
+[LMD](https://colinraffel.com/projects/lmd/) is ~176k MIDI files. [MSD](http://millionsongdataset.com/) is metadata and features for ~1M recordings (not a MIDI corpus, and this tool does not download MSD audio). The practical join is **LMD-matched** (~45k MIDIs in MSD track-id folders) plus `match_scores.json` and, optionally, LMD-matched MSD HDF5 metadata.
+
+| Subset | What it is | Typical archive | Size (compressed) |
+| --- | --- | --- | --- |
+| **LMD-matched** | MIDIs matched to MSD; path `lmd_matched/A/A/B/<MSD_ID>/<md5>.mid` | `lmd_matched.tar.gz` | ~1.3 GiB |
+| **LMD-full** | All unique MIDIs named by MD5; path `lmd_full/<hex>/<md5>.mid` | `lmd_full.tar.gz` | ~1.6 GiB |
+| **match_scores.json** | MSD id → MIDI MD5 → confidence | `match_scores.json` | ~7 MiB |
+| **LMD-matched HDF5** | MSD per-track metadata (artist, title, year, …) | `lmd_matched_h5.tar.gz` | ~6.2 GiB |
+| **LMD-aligned** | Matched MIDIs aligned to 7digital previews | `lmd_aligned.tar.gz` | ~260 MiB |
+
+Do **not** commit these archives. Point the tool at a local tree with flags or env vars: `LMD_ROOT`, `LMD_MATCHED`, `LMD_FULL`, `LMD_MATCH_SCORES`, `LMD_H5` (alias `MSD_H5`).
+
+### Download (local disk only)
+
+```bash
+midi-symmetry --lmd-urls
+midi-symmetry fetch-lmd --list
+midi-symmetry fetch-lmd match_scores --dest "$HOME/data/lmd"
+# equivalent: python scripts/download_lmd.py match_scores --dest "$HOME/data/lmd"
+
+# large trees (explicit --yes, or curl + tar)
+curl -L -o "$HOME/data/lmd/lmd_matched.tar.gz" \
+  http://hog.ee.columbia.edu/craffel/lmd/lmd_matched.tar.gz
+tar -xzf "$HOME/data/lmd/lmd_matched.tar.gz" -C "$HOME/data/lmd"
+```
+
+Recommended for MSD-joined scoring: **LMD-matched + match_scores.json**. Add `lmd_matched_h5` only if you want artist/title/year columns (`pip install -e ".[datasets]"`). LMD-full is optional and only gets MSD ids when a file’s MD5 appears in `match_scores.json`.
+
+### Batch-score a sample, then the full matched set
+
+```bash
+export LMD_ROOT="$HOME/data/lmd"
+
+# smoke: first 50 matched files, JSONL with MIDI path + MSD id + all 15 scores
+midi-symmetry --lmd-root "$LMD_ROOT" --subset matched --limit 50 \
+  --format jsonl -o lmd_sample.jsonl
+
+# resume a long run; skip unreadable MIDIs (LMD-full has some corrupt files)
+midi-symmetry --lmd-matched "$LMD_ROOT/lmd_matched" \
+  --match-scores "$LMD_ROOT/match_scores.json" \
+  --lmd-h5 "$LMD_ROOT/lmd_matched_h5" \
+  --format csv --resume -o lmd_matched.csv
+
+# LMD-full as well
+midi-symmetry --lmd-root "$LMD_ROOT" --subset both --format jsonl -o lmd_all.jsonl
+```
+
+Each output row is keyed by `midi_path` and, when known, `msd_track_id` / `midi_md5` / `match_score`. Tests use a tiny fake `lmd_matched/A/A/A/TR…/<md5>.mid` tree so CI never needs the real multi-GB dataset.
 
 ## Metric definitions
 
@@ -177,7 +228,7 @@ write_sample_dir("samples/")
 pytest
 ```
 
-Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, and the CLI. The main fixture property: the symmetric sample is more symmetric (and less breaking) on the core rhythm, inversion, phrase, and repetition axes.
+Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, and a miniature LMD-matched tree (MSD ids, match_scores join, resume, skip-corrupt). The main fixture property: the symmetric sample is more symmetric (and less breaking) on the core rhythm, inversion, phrase, and repetition axes.
 
 ## Limitations
 

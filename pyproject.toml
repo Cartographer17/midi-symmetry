@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "midi-symmetry"
-version = "0.2.0"
-description = "Measure pitch, rhythm, and form symmetry and symmetry-breaking in MIDI files."
+version = "0.3.0"
+description = "Measure pitch, rhythm, and form symmetry in MIDI files; batch-score Lakh MIDI / Million Song Dataset trees."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
+datasets = ["h5py>=3.0"]
 
 [project.scripts]
 midi-symmetry = "midi_symmetry.cli:main"

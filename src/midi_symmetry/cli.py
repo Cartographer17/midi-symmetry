@@ -14,7 +14,10 @@ from midi_symmetry.analyze import (
     Scores,
     analyze_midi,
 )
+from midi_symmetry.batch import run_batch
+from midi_symmetry.download import format_catalog, main as fetch_lmd_main
 from midi_symmetry.fixtures import write_sample_dir
+from midi_symmetry.lmd import LmdPaths, merge_paths
 
 MIDI_SUFFIXES = {".mid", ".midi"}
 
@@ -77,7 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Measure pitch, rhythm, and form symmetry in MIDI files. "
             "Prints 15 scores: 8 symmetry measures (higher = more symmetric) "
-            "and 7 symmetry-breaking measures."
+            "and 7 symmetry-breaking measures. "
+            "Also batch-scores a local Lakh MIDI Dataset tree."
         ),
     )
     parser.add_argument(
@@ -90,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         type=Path,
-        help="write JSON scores to this file (in addition to stdout)",
+        help="write scores to this file (JSON for single files; JSONL/CSV for LMD batch)",
     )
     parser.add_argument("--verbose", action="store_true", help="include raw component details")
     parser.add_argument(
@@ -103,6 +107,40 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         metavar="DIR",
         help="write bundled sample MIDI files into DIR and exit",
+    )
+
+    lmd = parser.add_argument_group("Lakh MIDI Dataset / Million Song Dataset")
+    lmd.add_argument("--lmd-urls", action="store_true", help="print official LMD mirror URLs and exit")
+    lmd.add_argument(
+        "--lmd-root",
+        type=Path,
+        help="dataset root (expects lmd_matched/, lmd_full/, match_scores.json, optional HDF5)",
+    )
+    lmd.add_argument("--lmd-matched", type=Path, help="path to the lmd_matched MIDI tree")
+    lmd.add_argument("--lmd-full", type=Path, help="path to the lmd_full MIDI tree")
+    lmd.add_argument("--match-scores", type=Path, help="path to match_scores.json")
+    lmd.add_argument(
+        "--lmd-h5",
+        type=Path,
+        help="path to LMD-matched MSD HDF5 metadata tree (optional, needs h5py)",
+    )
+    lmd.add_argument(
+        "--subset",
+        choices=("auto", "matched", "full", "both"),
+        default="auto",
+        help="which LMD tree(s) to walk (default: matched if present, else full)",
+    )
+    lmd.add_argument("--limit", type=int, metavar="N", help="score at most N MIDI files")
+    lmd.add_argument("--resume", action="store_true", help="skip paths already in the output file")
+    lmd.add_argument(
+        "--format",
+        choices=("jsonl", "csv"),
+        help="batch output format (default: from -o suffix, else jsonl)",
+    )
+    lmd.add_argument(
+        "--strict",
+        action="store_true",
+        help="stop the LMD batch on the first unreadable MIDI (default: skip and record error)",
     )
     return parser
 
@@ -122,9 +160,66 @@ def _demo_paths() -> list[Path]:
     return [written["symmetric"], written["asymmetric"]]
 
 
+def _is_lmd_batch(args: argparse.Namespace) -> bool:
+    return any(
+        [
+            args.lmd_root,
+            args.lmd_matched,
+            args.lmd_full,
+        ]
+    )
+
+
+def _batch_format(args: argparse.Namespace) -> str:
+    if args.format:
+        return args.format
+    if args.output and args.output.suffix.lower() == ".csv":
+        return "csv"
+    return "jsonl"
+
+
+def _run_lmd_batch(args: argparse.Namespace) -> int:
+    paths = merge_paths(
+        LmdPaths.from_env(),
+        root=args.lmd_root,
+        matched=args.lmd_matched,
+        full=args.lmd_full,
+        match_scores=args.match_scores,
+        h5=args.lmd_h5,
+    ).resolved()
+    output = args.output or Path("lmd_scores.jsonl")
+    try:
+        summary = run_batch(
+            paths,
+            output,
+            subset=args.subset,
+            fmt=_batch_format(args),
+            limit=args.limit,
+            resume=args.resume,
+            skip_corrupt=not args.strict,
+        )
+    except FileNotFoundError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if summary.scored == 0 and summary.errors > 0:
+        return 1
+    if summary.scored == 0 and summary.skipped == 0:
+        print("error: no MIDI files scored", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
+    raw = list(argv) if argv is not None else sys.argv[1:]
+    if raw and raw[0] == "fetch-lmd":
+        return fetch_lmd_main(raw[1:])
+
     parser = build_parser()
-    args = parser.parse_args(list(argv) if argv is not None else None)
+    args = parser.parse_args(raw)
+
+    if args.lmd_urls:
+        print(format_catalog())
+        return 0
 
     if args.write_samples:
         written = write_sample_dir(args.write_samples)
@@ -132,13 +227,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"wrote {name}: {path}")
         return 0
 
+    if _is_lmd_batch(args):
+        return _run_lmd_batch(args)
+
     try:
         if args.demo:
             paths = _demo_paths()
         else:
             if not args.paths:
                 parser.print_help()
-                print("\nProvide a MIDI path or pass --demo.", file=sys.stderr)
+                print("\nProvide a MIDI path, --demo, --lmd-matched, or fetch-lmd.", file=sys.stderr)
                 return 2
             paths = _collect_paths(list(args.paths))
     except FileNotFoundError as exc:

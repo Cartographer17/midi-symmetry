@@ -18,3 +18,16 @@ htmlcov/
 
 # OS
 .DS_Store
+
+# Local dataset caches (never commit LMD/MSD archives)
+/data/
+/lmd_full/
+/lmd_matched/
+/lmd_matched_h5/
+/lmd_aligned/
+match_scores.json
+md5_to_paths.json
+lmd_scores.jsonl
+lmd_scores.csv
+*.tar.gz
+
