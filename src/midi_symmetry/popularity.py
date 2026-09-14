@@ -28,11 +28,16 @@ DEFAULT_POPULARITY_FIELDS = (
     "artist_hotttnesss",
     "artist_familiarity",
 )
+LISTENING_FIELDS = (
+    "play_count",
+    "n_listeners",
+    "log_play_count",
+)
 
 POPULARITY_REASONS = {
     "song_hotttnesss": (
         "Track-level Echo Nest 'hotttnesss' (how much buzz the recording has). "
-        "Closest MSD field to song popularity; often missing."
+        "Closest MSD field to song popularity; often missing even in the summary HDF5."
     ),
     "artist_hotttnesss": (
         "Artist-level Echo Nest hotttnesss. More complete than song_hotttnesss; "
@@ -41,6 +46,16 @@ POPULARITY_REASONS = {
     "artist_familiarity": (
         "Artist-level Echo Nest familiarity (how well-known the artist is). "
         "Related to popularity but closer to recognition than current buzz."
+    ),
+    "play_count": (
+        "Echo Nest Taste Profile train-set play count (sum of user–song triplets, ~2011). "
+        "Song-level listening, not artist buzz. Heavy-tailed; prefer log_play_count for r."
+    ),
+    "n_listeners": (
+        "Number of Taste Profile users who played the song at least once (train triplets)."
+    ),
+    "log_play_count": (
+        "log1p(play_count) from Taste Profile triplets. Song-level listening with compressed tail."
     ),
 }
 
@@ -116,6 +131,10 @@ def load_popularity_table(path: Path) -> dict[str, dict[str, Any]]:
                 "year": _clean_number(row.get("year")),
                 "artist": row.get("artist") or row.get("artist_name"),
                 "title": row.get("title"),
+                "song_id": row.get("song_id") or row.get("msd_song_id"),
+                "play_count": _clean_number(row.get("play_count")),
+                "n_listeners": _clean_number(row.get("n_listeners")),
+                "log_play_count": _clean_number(row.get("log_play_count")),
             }
         return out
 
@@ -129,6 +148,7 @@ def _load_sqlite_popularity(path: Path) -> dict[str, dict[str, Any]]:
         cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
         mapping = {
             "track_id": "track_id" if "track_id" in cols else None,
+            "song_id": "song_id" if "song_id" in cols else None,
             "song_hotttnesss": "song_hotttnesss" if "song_hotttnesss" in cols else None,
             "artist_hotttnesss": "artist_hotttnesss" if "artist_hotttnesss" in cols else None,
             "artist_familiarity": "artist_familiarity" if "artist_familiarity" in cols else None,
@@ -151,6 +171,7 @@ def _load_sqlite_popularity(path: Path) -> dict[str, dict[str, Any]]:
                 "year": _clean_number(row["year"] if mapping["year"] else None),
                 "artist": row["artist"] if mapping["artist"] else None,
                 "title": row["title"] if mapping["title"] else None,
+                "song_id": row["song_id"] if mapping.get("song_id") else None,
             }
         return out
     finally:
@@ -208,6 +229,80 @@ def _read_h5_popularity(path: Path) -> dict[str, Any]:
     return raw
 
 
+def load_summary_hotttnesss(path: Path, track_ids: Iterable[str] | None = None) -> dict[str, dict[str, Any]]:
+    """Read ``song_hotttnesss`` from ``msd_summary_file.h5``.
+
+    The summary file stores ``track_id`` on ``analysis/songs`` and
+    ``song_hotttnesss`` on ``metadata/songs`` (row-aligned, 1M tracks).
+    """
+    try:
+        import h5py
+    except ImportError:
+        return {}
+    wanted = {normalize_msd_id(t) for t in track_ids} if track_ids is not None else None
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        with h5py.File(path, "r") as handle:
+            analysis = handle["analysis"]["songs"] if "analysis" in handle else None
+            meta = handle["metadata"]["songs"] if "metadata" in handle else None
+            if analysis is None or meta is None:
+                return {}
+            a_names = analysis.dtype.names or ()
+            m_names = meta.dtype.names or ()
+            if "track_id" not in a_names or "song_hotttnesss" not in m_names:
+                return {}
+            track_col = analysis["track_id"]
+            hot_col = meta["song_hotttnesss"]
+            art_hot = meta["artist_hotttnesss"] if "artist_hotttnesss" in m_names else None
+            art_fam = meta["artist_familiarity"] if "artist_familiarity" in m_names else None
+            n = min(len(track_col), len(hot_col))
+            for i in range(n):
+                raw_id = track_col[i]
+                if isinstance(raw_id, bytes):
+                    track = raw_id.decode("utf-8", errors="replace").replace("\x00", "").strip()
+                else:
+                    track = str(raw_id).replace("\x00", "").strip()
+                if not track or not is_msd_track_id(track):
+                    continue
+                track = normalize_msd_id(track)
+                if wanted is not None and track not in wanted:
+                    continue
+                row: dict[str, Any] = {"song_hotttnesss": _clean_number(hot_col[i])}
+                if art_hot is not None and row.get("song_hotttnesss") is not None:
+                    pass
+                if art_hot is not None:
+                    row["artist_hotttnesss"] = _clean_number(art_hot[i])
+                if art_fam is not None:
+                    row["artist_familiarity"] = _clean_number(art_fam[i])
+                out[track] = row
+    except OSError:
+        return {}
+    return out
+
+
+def merge_summary_hotttnesss(
+    table: dict[str, dict[str, Any]],
+    summary: dict[str, dict[str, Any]],
+) -> int:
+    filled = 0
+    for track, extra in summary.items():
+        row = table.setdefault(normalize_msd_id(track), {})
+        for key, value in extra.items():
+            if row.get(key) is None and value is not None:
+                row[key] = value
+                if key == "song_hotttnesss":
+                    filled += 1
+    return filled
+
+
+def popularity_fields_present(rows: Sequence[dict[str, Any]]) -> list[str]:
+    fields = list(DEFAULT_POPULARITY_FIELDS)
+    for extra in LISTENING_FIELDS:
+        if any(not is_missing_popularity(row.get(extra)) for row in rows):
+            fields.append(extra)
+    return fields
+
+
 def join_scores_and_popularity(
     score_rows: Sequence[dict[str, Any]],
     popularity: dict[str, dict[str, Any]],
@@ -224,19 +319,24 @@ def join_scores_and_popularity(
         if not pop:
             merged = dict(row)
             merged["msd_track_id"] = track
-            for field in DEFAULT_POPULARITY_FIELDS:
-                merged[field] = None
+            for field in (*DEFAULT_POPULARITY_FIELDS, *LISTENING_FIELDS):
+                merged.setdefault(field, None)
             merged["year"] = merged.get("year")
             joined.append(merged)
             continue
         merged = dict(row)
         merged["msd_track_id"] = track
-        for field in DEFAULT_POPULARITY_FIELDS:
-            merged[field] = pop.get(field)
+        for field in (*DEFAULT_POPULARITY_FIELDS, *LISTENING_FIELDS, "song_id"):
+            if pop.get(field) is not None:
+                merged[field] = pop.get(field)
+            elif field not in merged:
+                merged[field] = None
         if merged.get("artist") in (None, "") and pop.get("artist"):
             merged["artist"] = pop.get("artist")
         if merged.get("title") in (None, "") and pop.get("title"):
             merged["title"] = pop.get("title")
+        if merged.get("msd_song_id") in (None, "") and pop.get("song_id"):
+            merged["msd_song_id"] = pop.get("song_id")
         year = pop.get("year")
         if year and float(year) > 0:
             merged["year"] = int(float(year))
@@ -450,6 +550,7 @@ def write_joined_table(joined: Sequence[dict[str, Any]], path: Path) -> Path:
         "midi_md5",
         "match_score",
         *DEFAULT_POPULARITY_FIELDS,
+        *LISTENING_FIELDS,
         "year",
         "artist",
         "title",
@@ -481,20 +582,35 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
         help="MSD track_metadata.db, or a CSV/JSON table keyed by track id",
     )
     parser.add_argument("--h5-root", type=Path, help="optional LMD-matched HDF5 tree for song_hotttnesss")
+    parser.add_argument(
+        "--summary-h5",
+        type=Path,
+        help="optional msd_summary_file.h5 (all-track song_hotttnesss, ~300 MiB)",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("analysis/popularity"))
     parser.add_argument("--min-n", type=int, default=8)
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     scores = load_scores_table(args.scores)
     popularity = load_popularity_table(args.metadata)
+    if args.summary_h5:
+        tracks = [row.get("msd_track_id") for row in scores if row.get("msd_track_id")]
+        summary = load_summary_hotttnesss(args.summary_h5, [str(t) for t in tracks if t])
+        n_fill = merge_summary_hotttnesss(popularity, summary)
+        print(f"filled {n_fill} song_hotttnesss values from MSD summary HDF5", file=sys.stderr)
     if args.h5_root:
         tracks = [row.get("msd_track_id") for row in scores if row.get("msd_track_id")]
         n_fill = merge_h5_popularity(popularity, args.h5_root, [str(t) for t in tracks if t])
         print(f"filled {n_fill} popularity fields from HDF5", file=sys.stderr)
     joined = join_scores_and_popularity(scores, popularity)
-    midi_analysis = analyze_popularity(joined, min_n=args.min_n, unit="midi_transcription")
+    pop_fields = popularity_fields_present(joined)
+    midi_analysis = analyze_popularity(
+        joined, min_n=args.min_n, unit="midi_transcription", popularity_fields=pop_fields
+    )
     track_rows = aggregate_by_track(joined)
-    analysis = analyze_popularity(track_rows, min_n=args.min_n, unit="msd_track")
+    analysis = analyze_popularity(
+        track_rows, min_n=args.min_n, unit="msd_track", popularity_fields=pop_fields
+    )
     analysis["midi_level"] = midi_analysis
     written = write_popularity_outputs(analysis, args.out_dir)
     write_joined_table(joined, args.out_dir / "joined.csv")
@@ -543,8 +659,8 @@ def render_findings(analysis: dict[str, Any]) -> str:
         "",
         "## Popularity variables",
         "",
-        "MSD does not include play counts. The Echo Nest fields below are the standard",
-        "popularity *proxies* in the public MSD metadata:",
+        "MSD does not include Spotify streams. Echo Nest fields below are ~2010 buzz/recognition",
+        "proxies; Taste Profile ``play_count`` / ``log_play_count`` are song-level listening when joined.",
         "",
     ]
     for field, info in analysis["popularity_fields"].items():
@@ -554,8 +670,8 @@ def render_findings(analysis: dict[str, Any]) -> str:
         )
     lines += [
         "",
-        "Primary target: **song_hotttnesss** when N is large enough; otherwise",
-        "**artist_hotttnesss** (better coverage). `artist_familiarity` is a recognition proxy.",
+        "Primary target: **song_hotttnesss** and Taste Profile listening when N is large enough;",
+        "**artist_hotttnesss** is a secondary artist-level proxy. `artist_familiarity` is recognition.",
         "",
         "## Method",
         "",
@@ -603,10 +719,10 @@ def render_findings(analysis: dict[str, Any]) -> str:
         "  wrong recording.",
         "- `overall_*` scores are averages of component symmetries, and `*_symmetry_breaking`",
         "  is `1 - overall_*`; those pairs are dependent tests.",
-        "- Do not treat a small N as evidence about the full LMD-matched set (~45k) or MSD (~1M).",
-        "- `song_hotttnesss` lives in per-track HDF5, not in `track_metadata.db`; N=0 here means",
-        "  that field was unavailable for this run.",
-        "- A `--max-files` download is the **prefix of `lmd_matched.tar.gz`**, not a random sample.",
+        "- Do not treat this N as evidence about the full LMD-matched tree (this frame: 116,189 MIDI / 31,034 tracks) or MSD (~1M).",
+        "- `song_hotttnesss` lives in per-track HDF5 / `msd_summary_file.h5`, not in `track_metadata.db`.",
+        "- Taste Profile coverage is the Echo Nest challenge train set (~2011), not every MSD track.",
+        "- Sampling method is recorded in `analysis/features/manifest.json`; a tar `--max-files` prefix is not a random sample.",
         "- Optional plot: `correlation_heatmap.png` (Pearson r matrix) when matplotlib is installed.",
         "",
         analysis["notes"]["multiple_testing"],

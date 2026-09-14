@@ -35,6 +35,9 @@ data_tab_ui <- function(analysis) {
   attempted <- ctx$midi_attempted %||% n_midi
   scored <- ctx$midi_scored %||% n_midi
   corrupt <- ctx$midi_corrupt %||% NA
+  n_song <- sum(is.finite(analysis$tracks$song_hotttnesss))
+  n_play <- if ("play_count" %in% names(analysis$tracks)) sum(is.finite(analysis$tracks$play_count)) else 0
+  sampling <- ctx$sampling %||% "See analysis/features/manifest.json"
   tagList(
     div(
       class = "ms-hero mb-3",
@@ -45,8 +48,8 @@ data_tab_ui <- function(analysis) {
       width = 1 / 4,
       kpi_card("MIDI files scored", scored, sprintf("%s attempted, %s unreadable", attempted, corrupt)),
       kpi_card("Unique MSD tracks", n_tracks, "Inferential sample (means of sibling MIDIs)"),
-      kpi_card("song_hotttnesss N", "0", "Not in track_metadata.db"),
-      kpi_card("Artist fields N", as.character(n_tracks), "hotttnesss and familiarity complete")
+      kpi_card("song_hotttnesss N", as.character(n_song), "MSD summary HDF5 (Echo Nest buzz)"),
+      kpi_card("Taste Profile N", as.character(n_play), "play_count from train triplets")
     ),
     bslib::layout_column_wrap(
       width = 1 / 2,
@@ -55,12 +58,12 @@ data_tab_ui <- function(analysis) {
         bslib::card_body(
           class = "ms-prose",
           p(strong("Lakh MIDI Dataset (LMD)"), " is about 176,000 MIDI transcriptions. ",
-            strong("LMD-matched"), " (~45,000 files) is the slice that has been aligned to Million Song Dataset recordings. Paths look like ",
+            strong("LMD-matched"), " is the slice aligned to Million Song Dataset recordings. Paths look like ",
             tags$code("lmd_matched/A/A/B/<MSD_TRACK_ID>/<md5>.mid"),
             "."),
           p(strong("Million Song Dataset (MSD)"), " is metadata and audio ", em("features"),
-            " for about one million commercial recordings — not a MIDI corpus, and this project does not download MSD audio. It has no play-counts. The public popularity ", em("proxies"),
-            " are Echo Nest fields from around 2010."),
+            " for about one million commercial recordings — not a MIDI corpus, and this project does not download MSD audio. Echo Nest ",
+            tags$code("song_hotttnesss"), " is buzz, not streams. Taste Profile triplets are song-level listening (~2011)."),
           p("The join is the MSD track id. LMD-matched already encodes it in the folder name. Official ",
             tags$code("match_scores.json"),
             " maps each MSD id to MIDI MD5 hashes with a DTW confidence. Several MIDI files can match one recording; they are alternative transcriptions, not independent songs.")
@@ -70,14 +73,12 @@ data_tab_ui <- function(analysis) {
         bslib::card_header("This sample — not the population"),
         bslib::card_body(
           class = "ms-prose",
-          p("The tables in this app come from a ", strong("convenience sample"),
-            ": an 800-file ", strong("prefix"), " of ", tags$code("lmd_matched.tar.gz"),
-            ", not a random draw of LMD-matched. The archive starts at ", tags$code("L/…"),
-            ", so the ids cluster there."),
+          p(ctx$archive %||% "Stratified random sample of unique MSD tracks from the LMD-matched tree (not a tar prefix)."),
           p(sprintf(
-            "%s files were readable (%s corrupt). After averaging scores per MSD track, N = %s. Do not read these correlations as facts about all 45k matched files or the million-song catalog.",
+            "%s files were readable (%s corrupt). After averaging scores per MSD track, N = %s. Do not read these correlations as facts about all matched files or the million-song catalog.",
             scored, corrupt, n_tracks
           )),
+          p(class = "text-muted", sampling),
           div(
             class = "caveat",
             p(strong("Matching and selection bias."),
@@ -87,9 +88,12 @@ data_tab_ui <- function(analysis) {
       )
     ),
     bslib::card(
-      bslib::card_header("Popularity variables"),
+      bslib::card_header("Popularity / listening variables"),
       bslib::card_body(
-        p("MSD does not ship play counts. We use the Echo Nest fields that do exist, joined on LMD-matched track ids."),
+        p("Primary song-level outcomes are Echo Nest ", tags$code("song_hotttnesss"),
+          " (from ", tags$code("msd_summary_file.h5"), ") and Taste Profile ",
+          tags$code("play_count"), " / ", tags$code("log_play_count"),
+          ". Artist fields are secondary."),
         bslib::layout_column_wrap(
           width = 1 / 3,
           !!!lapply(seq_len(nrow(POPULARITY_CATALOG)), function(i) {
@@ -111,9 +115,7 @@ data_tab_ui <- function(analysis) {
               )
             )
           })
-        ),
-        p(class = "text-muted mt-2 mb-0",
-          "Primary target is song_hotttnesss when it is present; this run falls back to artist_hotttnesss because the SQLite summary has no song-level column. artist_familiarity is treated as a recognition proxy, not a second buzz measure.")
+        )
       )
     )
   )
@@ -307,11 +309,11 @@ analysis_tab_ui <- function() {
       bslib::card_header("Caveats to keep next to the plots"),
       bslib::card_body(
         tags$ul(
-          tags$li("This is a tar-prefix sample, not a random or complete LMD-matched census."),
+          tags$li("This is a stratified random sample of LMD-matched tracks, not a census of LMD or MSD."),
           tags$li("MIDI-level p-values (sensitivity unit) are anti-conservative: several files can describe one song."),
           tags$li("Dependent metrics (overall vs 1 − overall) inflate the count of “significant” tests."),
-          tags$li("song_hotttnesss is missing here; artist-level proxies are not song popularity."),
-          tags$li("Echo Nest fields are ~2010 estimates, not current streams.")
+          tags$li("song_hotttnesss and Taste Profile play_count are song-level; artist_hotttnesss is not."),
+          tags$li("Echo Nest fields and Taste Profile triplets are ~2010–2011 estimates, not current streams.")
         )
       )
     )

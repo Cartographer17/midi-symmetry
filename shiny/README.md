@@ -41,9 +41,9 @@ In order of preference:
 1. `analysis/popularity/` (fresh Python output, if you re-ran `midi-symmetry analyze-popularity`)
 2. `shiny/data/` (bundled copy of those tables, so the app runs with only this folder)
 
-Required files: `correlations.csv`, `joined.csv`. Optional: `correlations_midi.csv`, `summary.json`, `sample_context.json`.
+Required files: `correlations.csv`, `joined.csv`. Optional: `correlations_midi.csv`, `summary.json`, `sample_context.json`, `studies/`.
 
-No MIDI archives, `track_metadata.db`, or HDF5 files are needed at runtime.
+No MIDI archives, `track_metadata.db`, Taste Profile zip, or HDF5 files are needed at runtime.
 
 ## Tabs
 

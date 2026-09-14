@@ -114,34 +114,41 @@ midi-symmetry --lmd-root "$LMD_ROOT" --subset both --format jsonl -o lmd_all.jso
 
 Each output row is keyed by `midi_path` and, when known, `msd_track_id` / `midi_md5` / `match_score`. Tests use a tiny fake `lmd_matched/A/A/A/TR…/<md5>.mid` tree so CI never needs the real multi-GB dataset.
 
-### Scores vs popularity
+### Scores vs popularity / listening
 
-MSD has no play-counts. The public metadata proxies are Echo Nest **`song_hotttnesss`** (track buzz; often missing from `track_metadata.db`), **`artist_hotttnesss`**, and **`artist_familiarity`**. This project uses those fields, joined on LMD-matched MSD track ids.
+Public song-level outcomes used here:
+
+- Echo Nest **`song_hotttnesss`** from `msd_summary_file.h5` (~300 MiB; not in `track_metadata.db`)
+- Echo Nest Taste Profile **`play_count`** / **`log_play_count`** / **`n_listeners`** from `train_triplets.txt.zip` (do not commit the ~3 GiB uncompressed dump)
+- **`artist_hotttnesss`** and **`artist_familiarity`** from `track_metadata.db` (secondary, artist-level)
 
 ```bash
-# MSD summary DB (~746 MiB) — artist_hotttnesss / artist_familiarity / year
-midi-symmetry fetch-lmd track_metadata --dest "$LMD_ROOT" --yes
+midi-symmetry fetch-lmd track_metadata msd_summary tagtraum_cd2 --dest "$LMD_ROOT" --yes
+midi-symmetry fetch-lmd taste_profile matched --dest "$LMD_ROOT" --yes
 
-# partial MIDI slice (does not download the full 1.3 GiB archive)
-midi-symmetry fetch-lmd matched --dest "$LMD_ROOT" --max-files 800
-
-midi-symmetry --lmd-matched "$LMD_ROOT/lmd_matched" \
+midi-symmetry extract --lmd-matched "$LMD_ROOT/lmd_matched" \
   --match-scores "$LMD_ROOT/match_scores.json" \
-  --format jsonl -o lmd_sample.jsonl
+  --metadata "$LMD_ROOT/track_metadata.db" \
+  --genre "$LMD_ROOT/msd_tagtraum_cd2.cls.zip" \
+  --listening "$LMD_ROOT/train_triplets.txt.zip" \
+  --summary-h5 "$LMD_ROOT/msd_summary_file.h5" \
+  --sample-tracks 2500 --seed 20260914 --max-midis-per-track 1 \
+  --out-dir analysis/features
 
 midi-symmetry analyze-popularity \
-  --scores lmd_sample.jsonl \
+  --scores analysis/features/songs.csv \
   --metadata "$LMD_ROOT/track_metadata.db" \
+  --summary-h5 "$LMD_ROOT/msd_summary_file.h5" \
   --out-dir analysis/popularity
 ```
 
 Results from the sample that was actually scored live:
 
 - writeup: [`analysis/popularity/FINDINGS.md`](analysis/popularity/FINDINGS.md)
-- tables: `correlations.csv`, `summary.json`, `joined.csv`
-- optional heatmap: `correlation_heatmap.png`
+- studies: [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md)
+- tables: `analysis/features/{songs,windows,exclusions}.csv`, `analysis/popularity/joined.csv`
 
-**N = 195 unique MSD tracks** (796 MIDI transcriptions) from an 800-file prefix of `lmd_matched.tar.gz`. Primary popularity variables: `artist_hotttnesss` and `artist_familiarity` from MSD `track_metadata.db`. `song_hotttnesss` is not in that SQLite file (it lives in per-track HDF5); N=0 for this run. This is **not** a population claim about LMD-matched (~45k) or MSD (~1M).
+**N = 2481 unique MSD tracks** (2,500 drawn, 19 unreadable) from a **stratified random** sample of the LMD-matched tree (frame: 31,034 tracks / 116,189 MIDI files in `lmd_matched.tar.gz`). Strata = folder letter × year decade; seed `20260914`; one highest-confidence MIDI per track. `song_hotttnesss` N=1306; Taste Profile play_count N=951; tagtraum CD2 genre N=762. This is **not** a tar prefix and **not** a population claim about LMD-matched or MSD (~1M).
 
 ## Explore the analysis (R Shiny)
 
@@ -167,14 +174,17 @@ Each analysis also builds an equal-time **window table** (same K as form). Colum
 midi-symmetry extract --lmd-matched "$LMD_ROOT/lmd_matched" \
   --match-scores "$LMD_ROOT/match_scores.json" \
   --metadata "$LMD_ROOT/track_metadata.db" \
-  --genre "$LMD_ROOT/msd_tagtraum_cd2c.cls.zip" \
+  --genre "$LMD_ROOT/msd_tagtraum_cd2.cls.zip" \
+  --listening "$LMD_ROOT/train_triplets.txt.zip" \
+  --summary-h5 "$LMD_ROOT/msd_summary_file.h5" \
+  --sample-tracks 2500 --seed 20260914 --max-midis-per-track 1 \
   --out-dir analysis/features
 
 midi-symmetry analyze-studies --songs analysis/features/songs.csv \
   --windows analysis/features/windows.csv --out-dir analysis/studies
 ```
 
-This VM sample: 800-file LMD-matched prefix → **796** MIDI rows, **4** unreadable (recorded), **9544** windows, **195** MSD tracks for inference. tagtraum CD2c matched 75 MIDI rows; 721 unmatched genre ids are in `exclusions.csv`, not dropped. Studies A–I (descriptive, popularity correlations, polynomial/running-mean, Kruskal–Wallis on labeled genre, z-space, PCA, k-means without genre in the fit, event timing, bootstrap/permutation; seed `20260914`) live in [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md). Taste Profile play counts (~3 GiB) and per-track `song_hotttnesss` HDF5 were not downloaded.
+This VM sample: stratified draw of 2500 LMD-matched tracks (seed `20260914`, letter × year-decade) → **2481** scored MIDI rows, **19** unreadable (recorded), **29748** windows, **2481** MSD tracks for inference. tagtraum CD2 majority labeled **762** tracks; unmatched genre/listening ids are in `exclusions.csv`, not dropped. `song_hotttnesss` N=1306 (`msd_summary_file.h5`); Taste Profile `play_count` N=951. Studies A–I live in [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md). Do not commit the multi-GB archives.
 
 ## Metric definitions
 
@@ -290,7 +300,7 @@ write_sample_dir("samples/")
 pytest
 ```
 
-Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree, popularity join/FDR plumbing, window export and contextual breaking (\(C_t=0\) until a pattern is established; groove-then-break vs irregular-from-start), extract/exclusions, studies smoke tables, and the Shiny demo-data bundle.
+Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree, stratified sampling, Taste Profile / tagtraum joins, popularity join/FDR plumbing, window export and contextual breaking (\(C_t=0\) until a pattern is established; groove-then-break vs irregular-from-start), extract/exclusions, studies smoke tables, and the Shiny demo-data bundle.
 
 ## Limitations
 

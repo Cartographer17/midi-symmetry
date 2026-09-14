@@ -31,5 +31,10 @@ lmd_scores.jsonl
 lmd_scores.csv
 track_metadata.db
 *.tar.gz
+*.h5
+train_triplets.txt.zip
+msd_summary_file.h5
+msd_tagtraum_cd2.cls.zip
+msd_tagtraum_cd2c.cls.zip
 
 

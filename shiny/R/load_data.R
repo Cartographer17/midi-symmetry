@@ -46,10 +46,13 @@ load_analysis <- function(data_dir = find_data_dir()) {
   joined <- joined %>% mutate(across(everything(), empty_as_na))
   for (col in c(
     METRIC_KEYS, "song_hotttnesss", "artist_hotttnesss", "artist_familiarity",
+    "play_count", "n_listeners", "log_play_count",
     "year", "match_score"
   )) {
     if (col %in% names(joined)) {
       joined[[col]] <- suppressWarnings(as.numeric(joined[[col]]))
+    } else if (col %in% c("play_count", "n_listeners", "log_play_count")) {
+      joined[[col]] <- NA_real_
     }
   }
 
@@ -65,6 +68,9 @@ load_analysis <- function(data_dir = find_data_dir()) {
       song_hotttnesss = dplyr::first(na.omit(song_hotttnesss), default = NA_real_),
       artist_hotttnesss = dplyr::first(na.omit(artist_hotttnesss), default = NA_real_),
       artist_familiarity = dplyr::first(na.omit(artist_familiarity), default = NA_real_),
+      play_count = dplyr::first(na.omit(play_count), default = NA_real_),
+      n_listeners = dplyr::first(na.omit(n_listeners), default = NA_real_),
+      log_play_count = dplyr::first(na.omit(log_play_count), default = NA_real_),
       match_score = mean(match_score, na.rm = TRUE),
       across(all_of(present), ~ mean(.x, na.rm = TRUE)),
       .groups = "drop"

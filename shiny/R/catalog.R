@@ -84,12 +84,14 @@ METRIC_CATALOG <- tibble::tibble(
 )
 
 POPULARITY_CATALOG <- tibble::tibble(
-  key = c("song_hotttnesss", "artist_hotttnesss", "artist_familiarity"),
-  title = c("Song hotttnesss", "Artist hotttnesss", "Artist familiarity"),
-  level = c("Track", "Artist", "Artist"),
+  key = c("song_hotttnesss", "play_count", "log_play_count", "artist_hotttnesss", "artist_familiarity"),
+  title = c("Song hotttnesss", "Taste Profile plays", "log1p play count", "Artist hotttnesss", "Artist familiarity"),
+  level = c("Track", "Track", "Track", "Artist", "Artist"),
   why = c(
-    "Closest MSD field to recording-level popularity (Echo Nest “buzz”). Often missing; not stored in track_metadata.db (it lives in per-track HDF5).",
-    "Artist-level Echo Nest hotttnesss. More complete than song_hotttnesss in the public SQLite summary. Measures the artist, not the recording.",
+    "Closest MSD Echo Nest field to recording-level buzz. Joined from msd_summary_file.h5 (not stored in track_metadata.db). Often missing.",
+    "Echo Nest Taste Profile train-set play count (sum of user–song triplets, ~2011). Song-level listening, heavy-tailed.",
+    "log1p of Taste Profile play_count. Same listening measure with a compressed tail for correlations.",
+    "Artist-level Echo Nest hotttnesss. Secondary proxy: measures the artist, not the recording.",
     "How well-known the artist is (recognition), related to but distinct from current buzz."
   )
 )

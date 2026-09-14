@@ -42,6 +42,7 @@ class Artifact:
 
 
 MSD_ADDITIONAL = "http://millionsongdataset.com/sites/default/files/AdditionalFiles"
+MSD_CHALLENGE = "http://millionsongdataset.com/sites/default/files/challenge"
 
 ARTIFACTS: tuple[Artifact, ...] = (
     Artifact("matched", "lmd_matched.tar.gz", 1_407_072_670, "LMD-matched MIDIs (~45k, MSD layout)"),
@@ -72,6 +73,20 @@ ARTIFACTS: tuple[Artifact, ...] = (
         "tagtraum MSD consensus genre labels (fewer, higher-agreement tags)",
         base_url="https://www.tagtraum.com/genres",
     ),
+    Artifact(
+        "taste_profile",
+        "train_triplets.txt.zip",
+        512_137_572,
+        "Echo Nest Taste Profile train triplets (user, song_id, play_count). Uncompressed ~3 GiB; do not commit.",
+        base_url=MSD_CHALLENGE,
+    ),
+    Artifact(
+        "msd_summary",
+        "msd_summary_file.h5",
+        316_104_481,
+        "MSD summary HDF5 for all ~1M tracks, including song_hotttnesss when present",
+        base_url=MSD_ADDITIONAL,
+    ),
 )
 
 
@@ -91,6 +106,8 @@ def format_catalog() -> str:
         "",
         "Download only what you need. midi-symmetry does not commit these archives.",
         "Practical MIDI↔MSD bridge: LMD-matched + match_scores.json + track_metadata.db.",
+        "Song-level listening: taste_profile (triplets). Song hotttnesss: msd_summary HDF5.",
+        "Genre: tagtraum_cd2 (majority) has broader coverage than tagtraum_cd2c (consensus).",
         "",
         f"{'key':<14} {'size':>10}  file",
     ]

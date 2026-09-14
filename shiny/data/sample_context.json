@@ -1,9 +1,13 @@
 {
-  "midi_attempted": 800,
-  "midi_scored": 796,
-  "midi_corrupt": 4,
-  "n_tracks": 195,
-  "archive": "lmd_matched.tar.gz prefix (not a random sample; the archive starts at L/…)",
-  "popularity_source": "MSD track_metadata.db (Echo Nest artist_hotttnesss, artist_familiarity, year)",
-  "song_hotttnesss": "Unavailable in track_metadata.db; lives in per-track MSD HDF5 (~6.2 GiB). N=0 for this sample."
+  "midi_attempted": 2500,
+  "midi_scored": 2481,
+  "midi_corrupt": 19,
+  "n_tracks": 2481,
+  "frame_tracks": 31034,
+  "frame_midis": 116189,
+  "archive": "Stratified random sample of 2500 unique MSD tracks from the LMD-matched tree (lmd_matched.tar.gz; 116,189 MIDI files / 31,034 tracks). Strata: folder letter (track_id[2]) × year decade from track_metadata.db. Seed 20260914. One highest-match_score MIDI per track. Not a tar prefix.",
+  "sampling": "Proportional allocation (largest remainder) across letter × year-decade strata. Letters A–Z are all present.",
+  "popularity_source": "song_hotttnesss from msd_summary_file.h5 (N=1306); Taste Profile train_triplets play_count (N=951); artist_hotttnesss / artist_familiarity from track_metadata.db",
+  "song_hotttnesss": "Joined from MSD summary HDF5 (analysis/songs.track_id aligned with metadata/songs.song_hotttnesss). N=1306 / 2481; remaining missingness is Echo Nest NA.",
+  "genre_source": "tagtraum CD2 majority (msd_tagtraum_cd2.cls). N=762 labeled tracks."
 }

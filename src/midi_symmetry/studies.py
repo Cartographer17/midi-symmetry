@@ -23,7 +23,14 @@ from midi_symmetry.statsutil import (
 )
 
 STUDIES_SEED = 20260914
-POP_FIELDS = ("song_hotttnesss", "artist_hotttnesss", "artist_familiarity")
+POP_FIELDS = (
+    "song_hotttnesss",
+    "play_count",
+    "n_listeners",
+    "log_play_count",
+    "artist_hotttnesss",
+    "artist_familiarity",
+)
 FEATURE_KEYS = (
     "R_s",
     "P_s",
@@ -41,6 +48,29 @@ FEATURE_KEYS = (
     "note_density_per_beat",
     "duration_beats",
 )
+OUTCOME_KEYS = (
+    "song_hotttnesss",
+    "play_count",
+    "n_listeners",
+    "log_play_count",
+    "artist_hotttnesss",
+    "artist_familiarity",
+)
+PREFIX_BASELINE = {
+    "n_tracks": 195,
+    "n_midi": 796,
+    "n_windows": 9544,
+    "genre_n": 25,
+    "song_hotttnesss_n": 0,
+    "play_count_n": 0,
+    "sampling": "800-file prefix of lmd_matched.tar.gz (archive starts at L/…)",
+    "strongest": {
+        "metric": "rhythmic_reflection_symmetry",
+        "field": "artist_hotttnesss",
+        "r": 0.197,
+        "n": 195,
+    },
+}
 
 
 def _read_csv(path: Path) -> list[dict[str, Any]]:
@@ -163,7 +193,7 @@ def aggregate_by_track(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def descriptive(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
     keys = [k for k in FEATURE_KEYS if any(isinstance(r.get(k), (int, float)) for r in rows)]
-    keys = list(dict.fromkeys(list(keys) + [k for k in ALL_METRIC_KEYS if k not in keys]))
+    keys = list(dict.fromkeys(list(keys) + [k for k in ALL_METRIC_KEYS if k not in keys] + [k for k in OUTCOME_KEYS if k not in keys]))
     out = []
     for key in keys:
         vals = _finite(rows, key)
@@ -191,7 +221,7 @@ def descriptive(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def correlations_vs_popularity(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    metrics = [k for k in FEATURE_KEYS if k in (rows[0] if rows else {})] or list(FEATURE_KEYS)
+    metrics = [k for k in FEATURE_KEYS if k not in POP_FIELDS]
     results = []
     for field in POP_FIELDS:
         for metric in metrics:
@@ -219,40 +249,55 @@ def correlations_vs_popularity(rows: Sequence[dict[str, Any]]) -> list[dict[str,
     return results
 
 
-def nonlinear_fits(rows: Sequence[dict[str, Any]], y_key: str = "artist_hotttnesss") -> list[dict[str, Any]]:
+def nonlinear_fits(
+    rows: Sequence[dict[str, Any]],
+    y_key: str | Sequence[str] | None = None,
+) -> list[dict[str, Any]]:
     np = _np()
+    if isinstance(y_key, str):
+        y_keys = [y_key]
+    elif y_key is None:
+        y_keys = [
+            key
+            for key in ("song_hotttnesss", "log_play_count", "artist_hotttnesss")
+            if len(_pairs(rows, "R_s", key)[0]) >= 12
+        ]
+        if not y_keys:
+            y_keys = ["artist_hotttnesss"]
+    else:
+        y_keys = list(y_key)
     out = []
-    for x_key in ("R_s", "P_s", "contextual_breaking_mean", "overall_rhythmic_symmetry"):
-        x, y = _pairs(rows, x_key, y_key)
-        if len(x) < 12:
-            out.append({"x": x_key, "y": y_key, "n": len(x), "note": "too few points"})
-            continue
-        xa = np.asarray(x, dtype=float)
-        ya = np.asarray(y, dtype=float)
-        coef2 = np.polyfit(xa, ya, 2)
-        pred2 = np.polyval(coef2, xa)
-        ss_res = float(np.sum((ya - pred2) ** 2))
-        ss_tot = float(np.sum((ya - ya.mean()) ** 2)) or 1.0
-        # running-mean smoother (equal-count bins) as a LOESS stand-in
-        order = np.argsort(xa)
-        xs, ys = xa[order], ya[order]
-        bin_n = max(8, len(xs) // 10)
-        smooth = []
-        for i in range(len(xs)):
-            lo = max(0, i - bin_n)
-            hi = min(len(xs), i + bin_n + 1)
-            smooth.append(float(ys[lo:hi].mean()))
-        out.append(
-            {
-                "x": x_key,
-                "y": y_key,
-                "n": int(len(x)),
-                "poly2_coef": [float(c) for c in coef2],
-                "poly2_r2": 1.0 - ss_res / ss_tot,
-                "smooth_x": [float(v) for v in xs[:: max(1, len(xs) // 40)]],
-                "smooth_y": smooth[:: max(1, len(xs) // 40)],
-            }
-        )
+    for y in y_keys:
+        for x_key in ("R_s", "P_s", "contextual_breaking_mean", "overall_rhythmic_symmetry"):
+            x, yv = _pairs(rows, x_key, y)
+            if len(x) < 12:
+                out.append({"x": x_key, "y": y, "n": len(x), "note": "too few points"})
+                continue
+            xa = np.asarray(x, dtype=float)
+            ya = np.asarray(yv, dtype=float)
+            coef2 = np.polyfit(xa, ya, 2)
+            pred2 = np.polyval(coef2, xa)
+            ss_res = float(np.sum((ya - pred2) ** 2))
+            ss_tot = float(np.sum((ya - ya.mean()) ** 2)) or 1.0
+            order = np.argsort(xa)
+            xs, ys = xa[order], ya[order]
+            bin_n = max(8, len(xs) // 10)
+            smooth = []
+            for i in range(len(xs)):
+                lo = max(0, i - bin_n)
+                hi = min(len(xs), i + bin_n + 1)
+                smooth.append(float(ys[lo:hi].mean()))
+            out.append(
+                {
+                    "x": x_key,
+                    "y": y,
+                    "n": int(len(x)),
+                    "poly2_coef": [float(c) for c in coef2],
+                    "poly2_r2": 1.0 - ss_res / ss_tot,
+                    "smooth_x": [float(v) for v in xs[:: max(1, len(xs) // 40)]],
+                    "smooth_y": smooth[:: max(1, len(xs) // 40)],
+                }
+            )
     return out
 
 
@@ -303,7 +348,7 @@ def genre_comparisons(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
         genres.setdefault(str(g), []).append(row)
     if len(genres) < 2:
         return [{"note": "not enough genre labels for group tests", "n_labeled": sum(len(v) for v in genres.values())}]
-    for metric in ("R_s", "P_s", "contextual_breaking_mean", "artist_hotttnesss"):
+    for metric in ("R_s", "P_s", "contextual_breaking_mean", "song_hotttnesss", "artist_hotttnesss"):
         groups = {g: _finite(items, metric) for g, items in genres.items()}
         groups = {g: v for g, v in groups.items() if len(v) >= 3}
         test = kruskal_wallis(groups)
@@ -563,38 +608,121 @@ def _plot_all(out_dir: Path, songs, pca, clusters, events, nonlinear) -> list[st
 def render_findings(bundle: dict[str, Any]) -> str:
     songs_n = bundle.get("n_songs")
     windows_n = bundle.get("n_windows")
+    sampling = bundle.get("sampling") or {}
+    cov = bundle.get("coverage") or {}
     lines = [
         "# Studies A–I (sample, not a census)",
         "",
         f"- Analysis unit: **{bundle.get('unit', 'row')}** (N={songs_n})",
         f"- MIDI transcription rows: **{bundle.get('n_midi_rows', songs_n)}**",
         f"- Windows: **{windows_n}**",
-        f"- Seed: `{STUDIES_SEED}`",
+        f"- Seed: `{bundle.get('seed', STUDIES_SEED)}`",
         "",
         "These analyses read `analysis/features/` tables. MIDI was not re-parsed.",
         "",
+        "## Sampling",
+        "",
+    ]
+    if sampling:
+        lines += [
+            f"- Method: **{sampling.get('method', 'stratified random')}**.",
+            f"- Frame: **{sampling.get('frame_tracks')}** unique MSD tracks "
+            f"({sampling.get('frame_midis')} MIDI files) in the LMD-matched tree/tar.",
+            f"- Strata: {sampling.get('strata')}",
+            f"- Requested tracks: {sampling.get('n_tracks_requested')}; "
+            f"selected: **{sampling.get('n_tracks_selected')}**; "
+            f"MIDI rule: {sampling.get('midi_rule')}.",
+            f"- Folder letters in the draw: `{','.join(sampling.get('letters') or [])}`.",
+            "- This is **not** an alphabetical prefix of `lmd_matched.tar.gz`.",
+            "",
+        ]
+        for note in sampling.get("notes") or []:
+            lines.append(f"- {note}")
+        lines.append("")
+    else:
+        lines += [
+            "- Sampling metadata was not attached; do not assume a random draw.",
+            "",
+        ]
+    lines += [
+        "## Coverage (track-level)",
+        "",
+        f"- `song_hotttnesss`: N={cov.get('song_hotttnesss', 0)} (MSD summary HDF5 / Echo Nest buzz; missingness is real NA).",
+        f"- `play_count` / `log_play_count`: N={cov.get('play_count', 0)} (Taste Profile train triplets, ~2011 listening).",
+        f"- `n_listeners`: N={cov.get('n_listeners', 0)}.",
+        f"- `artist_hotttnesss`: N={cov.get('artist_hotttnesss', 0)} (secondary, artist-level).",
+        f"- genre labeled: N={cov.get('genre', 0)} ({cov.get('genre_source') or 'tagtraum'}).",
+        "",
+        "## Versus the tar-prefix sample",
+        "",
+        f"Previous convenience sample: {PREFIX_BASELINE['sampling']}. "
+        f"N={PREFIX_BASELINE['n_tracks']} tracks / {PREFIX_BASELINE['n_midi']} MIDI rows / "
+        f"{PREFIX_BASELINE['n_windows']} windows. Genre (tagtraum CD2c) N={PREFIX_BASELINE['genre_n']}. "
+        f"`song_hotttnesss` N={PREFIX_BASELINE['song_hotttnesss_n']}. Strongest |r| was "
+        f"`{PREFIX_BASELINE['strongest']['metric']}` vs `{PREFIX_BASELINE['strongest']['field']}` "
+        f"at r={PREFIX_BASELINE['strongest']['r']:.3f} (N={PREFIX_BASELINE['strongest']['n']}).",
+        "",
+        f"This run: N={songs_n} tracks / {bundle.get('n_midi_rows')} MIDI rows / {windows_n} windows. "
+        f"Genre N={cov.get('genre', 0)}. `song_hotttnesss` N={cov.get('song_hotttnesss', 0)}. "
+        f"`play_count` N={cov.get('play_count', 0)}.",
+        "",
+    ]
+    prev = PREFIX_BASELINE["strongest"]
+    match = [
+        r
+        for r in (bundle.get("B") or [])
+        if r.get("metric") == prev["metric"] and r.get("popularity_field") == prev["field"] and r.get("pearson_r") is not None
+    ]
+    if match:
+        lines.append(
+            f"The prefix peak pair `{prev['metric']}` vs `{prev['field']}` is r={match[0]['pearson_r']:.3f} "
+            f"here (N={match[0]['n']}), versus r={prev['r']:.3f} on the L-prefix sample. "
+            "Treat the earlier |r|≈0.20 as a small-N / prefix artifact unless it returns in other draws."
+        )
+        lines.append("")
+    lines += [
         "## A. Descriptive",
         "",
-        "See `A_descriptive.csv` for mean/sd/quartiles of component symmetries, z-coords, contextual breaking, and controls.",
+        "See `A_descriptive.csv` for mean/sd/quartiles of component symmetries, z-coords, contextual breaking, listening, and controls.",
         "",
-        "## B. Correlations vs popularity",
+        "## B. Correlations vs popularity / listening",
         "",
     ]
     cors = bundle.get("B") or []
     usable = [r for r in cors if r.get("pearson_r") is not None]
+    controls = {"note_density_per_beat", "duration_beats"}
     if not usable:
         lines.append("Not enough paired popularity values.")
     else:
-        strongest = max(usable, key=lambda r: abs(r["pearson_r"]))
+        focal = [r for r in usable if r["metric"] not in controls] or usable
+        strongest = max(focal, key=lambda r: abs(r["pearson_r"]))
         lines.append(
-            f"Strongest |Pearson r| is `{strongest['metric']}` vs `{strongest['popularity_field']}` "
+            f"Strongest |Pearson r| among symmetry/breaking features is `{strongest['metric']}` vs `{strongest['popularity_field']}` "
             f"at r={strongest['pearson_r']:.3f} (N={strongest['n']}, FDR p={strongest.get('pearson_p_fdr')})."
         )
+        ctrl = [r for r in usable if r["metric"] in controls]
+        if ctrl:
+            top_c = max(ctrl, key=lambda r: abs(r["pearson_r"]))
+            lines.append(
+                f"Among duration/density controls, strongest |r| is `{top_c['metric']}` vs `{top_c['popularity_field']}` "
+                f"at r={top_c['pearson_r']:.3f} (N={top_c['n']})."
+            )
+        by_field: dict[str, list] = {}
+        for row in focal:
+            by_field.setdefault(row["popularity_field"], []).append(row)
+        for field, rows in by_field.items():
+            top = max(rows, key=lambda r: abs(r["pearson_r"]))
+            lines.append(
+                f"- `{field}` (N={top['n']}): strongest |r| is `{top['metric']}` at r={top['pearson_r']:.3f} "
+                f"(FDR p={top.get('pearson_p_fdr')})."
+            )
     lines += [
         "",
         "## C. Nonlinear (exploratory polynomial + running mean)",
         "",
-        "Quadratic fits and equal-count running means are in `C_nonlinear.json`. Not a GAM; no black-box optimizer.",
+        "Quadratic fits and equal-count running means are in `C_nonlinear.json`. "
+        "Fits are attempted for `song_hotttnesss`, `log_play_count`, and `artist_hotttnesss` when N≥12. "
+        "Not a GAM; no black-box optimizer.",
         "",
         "## D. Genre comparisons",
         "",
@@ -605,9 +733,13 @@ def render_findings(bundle: dict[str, Any]) -> str:
     else:
         for row in d:
             if row.get("H") is not None:
+                sizes = row.get("sizes") or []
+                groups = row.get("groups") or []
+                size_txt = ", ".join(f"{g}={n}" for g, n in zip(groups, sizes))
                 lines.append(
                     f"- `{row.get('metric')}`: Kruskal–Wallis H={row['H']:.3f} "
-                    f"on {row.get('n_groups')} groups, N={row.get('N')}."
+                    f"on {row.get('n_groups')} groups, N={row.get('N')}"
+                    + (f" ({size_txt})." if size_txt else ".")
                 )
     lines += [
         "",
@@ -629,12 +761,17 @@ def render_findings(bundle: dict[str, Any]) -> str:
         "",
         "## I. Uncertainty",
         "",
-        "Bootstrap 95% CIs and permutation tests for selected Pearson r are in `I_uncertainty.csv`.",
+        "Bootstrap 95% CIs and permutation tests for selected Pearson r are in `I_uncertainty.csv` "
+        "(song-level outcomes first when they exist, then artist_hotttnesss).",
         "",
         "## Caveats",
         "",
-        "- Convenience sample / tar prefix unless you scored a random slice.",
-        "- Genre coverage is whatever matched tagtraum/Last.fm; unmatched ids are in `exclusions.csv`.",
+        "- Stratified sample of **LMD-matched**, still not a census of the matched tree "
+        f"({sampling.get('frame_midis', '116189')} MIDI / {sampling.get('frame_tracks', '31034')} tracks) or MSD (~1M).",
+        "- LMD-matched is already transcription-biased (Western pop/rock; songs someone wrote as MIDI).",
+        "- Echo Nest hotttnesss is ~2010 buzz, not current streams. Taste Profile is ~2011 listening for a subset of songs.",
+        "- `song_hotttnesss` is often missing in MSD even when the summary file is joined; that is Echo Nest NA, not a silent drop.",
+        "- Unmatched genre/popularity/listening ids are in `exclusions.csv`; songs stay in `songs.csv` unless the MIDI was unreadable.",
         "- Clustering and PCA are descriptive, not a ground-truth taxonomy.",
         "",
     ]
@@ -669,12 +806,18 @@ def run_studies(
     except ImportError:
         clusters = {"note": "numpy required"}
     h = event_timing(windows)
-    i_rows = [
-        bootstrap_corr(infer, "R_s", "artist_hotttnesss", seed=seed),
-        bootstrap_corr(infer, "P_s", "artist_hotttnesss", seed=seed),
-        bootstrap_corr(infer, "contextual_breaking_mean", "artist_hotttnesss", seed=seed),
-        bootstrap_corr(infer, "R_s", "artist_familiarity", seed=seed),
+    i_pairs = [
+        ("R_s", "song_hotttnesss"),
+        ("contextual_breaking_mean", "song_hotttnesss"),
+        ("R_s", "log_play_count"),
+        ("contextual_breaking_mean", "log_play_count"),
+        ("rhythmic_reflection_symmetry", "log_play_count"),
+        ("R_s", "artist_hotttnesss"),
+        ("P_s", "artist_hotttnesss"),
+        ("contextual_breaking_mean", "artist_hotttnesss"),
+        ("R_s", "artist_familiarity"),
     ]
+    i_rows = [bootstrap_corr(infer, x, y, seed=seed) for x, y in i_pairs]
     _write_csv(out_dir / "A_descriptive.csv", a)
     _write_csv(out_dir / "B_correlations.csv", b)
     (out_dir / "C_nonlinear.json").write_text(json.dumps(c, indent=2) + "\n")
@@ -685,12 +828,25 @@ def run_studies(
     _write_csv(out_dir / "I_uncertainty.csv", i_rows)
     (out_dir / "H_events.json").write_text(json.dumps({k: v for k, v in h.items() if k not in {"time_frac", "breaking", "peak_locations"}}, indent=2) + "\n")
     figures = _plot_all(out_dir, infer, pca, clusters, h, c)
+    sampling = _load_sampling(songs_path.parent / "manifest.json")
+    coverage = {
+        "song_hotttnesss": len(_finite(infer, "song_hotttnesss")),
+        "play_count": len(_finite(infer, "play_count")),
+        "n_listeners": len(_finite(infer, "n_listeners")),
+        "log_play_count": len(_finite(infer, "log_play_count")),
+        "artist_hotttnesss": len(_finite(infer, "artist_hotttnesss")),
+        "artist_familiarity": len(_finite(infer, "artist_familiarity")),
+        "genre": sum(1 for row in infer if row.get("genre")),
+        "genre_source": next((row.get("genre_source") for row in infer if row.get("genre_source")), None),
+    }
     bundle = {
         "n_songs": len(infer),
         "n_midi_rows": len(songs),
         "n_windows": len(windows),
         "unit": "msd_track" if infer is tracks else "midi",
         "seed": seed,
+        "sampling": sampling,
+        "coverage": coverage,
         "B": b,
         "D": d,
         "H": {k: h.get(k) for k in ("n_windows", "n_songs", "mean_breaking", "mean_peak_location")},
@@ -703,6 +859,17 @@ def run_studies(
     _write_csv(out_dir / "E_coords.csv", e_rows)
     _write_csv(out_dir / "tracks.csv", infer)
     return bundle
+
+
+def _load_sampling(manifest_path: Path) -> dict[str, Any] | None:
+    if not manifest_path.is_file():
+        return None
+    try:
+        payload = json.loads(manifest_path.read_text())
+    except json.JSONDecodeError:
+        return None
+    sampling = payload.get("sampling")
+    return sampling if isinstance(sampling, dict) else None
 
 
 def run_cli(argv: Sequence[str] | None = None) -> int:

@@ -30,7 +30,7 @@ ui <- page_navbar(
       sidebar = sidebar(
         width = 320,
         h5("Explore a pair"),
-        selectInput("pop_field", "Popularity field", pop_choices, selected = "artist_hotttnesss"),
+        selectInput("pop_field", "Popularity / listening", pop_choices, selected = "song_hotttnesss"),
         selectInput("metric", "Score", metric_choices, selected = "rhythmic_reflection_symmetry"),
         radioButtons(
           "unit",
@@ -100,8 +100,9 @@ server <- function(input, output, session) {
           strong("Not enough paired observations."),
           " This popularity field is missing for the selected unit. ",
           tags$code("song_hotttnesss"),
-          " is absent from MSD ", tags$code("track_metadata.db"),
-          " (it lives in per-track HDF5)."
+          " is joined from ", tags$code("msd_summary_file.h5"),
+          " when present (Echo Nest often left it missing). Taste Profile ",
+          tags$code("play_count"), " is a separate song-level listening join."
         )
       ))
     }

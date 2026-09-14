@@ -13,6 +13,8 @@ from midi_symmetry.popularity import (
     join_scores_and_popularity,
     load_popularity_table,
     load_scores_table,
+    load_summary_hotttnesss,
+    merge_summary_hotttnesss,
     public_midi_path,
 )
 
@@ -168,6 +170,33 @@ def test_aggregate_by_track_means_scores():
     assert agg[_track(1)]["n_midis"] == 2
     assert abs(agg[_track(1)]["overall_pitch_symmetry"] - 0.3) < 1e-12
     assert agg[_track(2)]["n_midis"] == 1
+
+
+def test_load_summary_hotttnesss_row_aligned(tmp_path: Path):
+    h5py = __import__("h5py")
+    np = __import__("numpy")
+    path = tmp_path / "msd_summary_file.h5"
+    track_dtype = np.dtype([("track_id", "S18")])
+    meta_dtype = np.dtype(
+        [("song_hotttnesss", "f8"), ("artist_hotttnesss", "f8"), ("artist_familiarity", "f8")]
+    )
+    with h5py.File(path, "w") as handle:
+        handle.create_group("analysis").create_dataset(
+            "songs",
+            data=np.array([(b"TRAAA0000000000001",), (b"TRBBB0000000000002",)], dtype=track_dtype),
+        )
+        handle.create_group("metadata").create_dataset(
+            "songs",
+            data=np.array([(0.55, 0.2, 0.3), (np.nan, 0.4, 0.1)], dtype=meta_dtype),
+        )
+    table = load_summary_hotttnesss(path, ["TRAAA0000000000001", "TRBBB0000000000002"])
+    assert table["TRAAA0000000000001"]["song_hotttnesss"] == 0.55
+    assert table["TRBBB0000000000002"]["song_hotttnesss"] is None
+    pop = {"TRAAA0000000000001": {"artist_hotttnesss": 0.9}}
+    filled = merge_summary_hotttnesss(pop, table)
+    assert filled == 1
+    assert pop["TRAAA0000000000001"]["song_hotttnesss"] == 0.55
+    assert pop["TRAAA0000000000001"]["artist_hotttnesss"] == 0.9
 
 
 def test_public_midi_path_strips_local_roots():

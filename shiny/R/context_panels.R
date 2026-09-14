@@ -49,7 +49,7 @@ studies_tab_ui <- function(analysis) {
       class = "mb-3",
       bslib::card_body(
         class = "ms-prose",
-        p("These studies read ", tags$code("analysis/features/"), " — MIDI is not re-parsed. Inferential N is unique MSD tracks. Seed 20260914. Genre labels are tagtraum CD2c where the track id matched; unmatched ids are recorded in exclusions, not dropped from songs.")
+        p("These studies read ", tags$code("analysis/features/"), " — MIDI is not re-parsed. Inferential N is unique MSD tracks. Seed 20260914. Sampling is a stratified random draw of tracks from the LMD-matched tree (folder letter × year decade), one highest-confidence MIDI per track. Genre labels are tagtraum CD2 majority where the track id matched; unmatched ids are recorded in exclusions, not dropped from songs. Song-level outcomes are ", tags$code("song_hotttnesss"), " (MSD summary HDF5) and Taste Profile ", tags$code("play_count"), ".")
       )
     ),
     if (!is.null(findings)) {
