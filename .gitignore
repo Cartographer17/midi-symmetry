@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.env
+
+# Tests / tooling
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# OS
+.DS_Store
+
+# Local dataset caches (never commit LMD/MSD archives)
+/data/
+/lmd_full/
+/lmd_matched/
+/lmd_matched_h5/
+/lmd_aligned/
+match_scores.json
+md5_to_paths.json
+lmd_scores.jsonl
+lmd_scores.csv
+track_metadata.db
+*.tar.gz
+*.h5
+train_triplets.txt.zip
+msd_summary_file.h5
+msd_tagtraum_cd2.cls.zip
+msd_tagtraum_cd2c.cls.zip
+
+

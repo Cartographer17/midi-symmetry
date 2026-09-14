@@ -1,0 +1,5 @@
+cluster,n,mean_R_s,mean_P_s,mean_artist_hotttnesss,genre_counts
+0,318,0.6940769790696669,0.5354487857009037,0.39389392405173584,"{'Rock': 27, 'New Age': 1, 'unlabeled': 242, 'RnB': 4, 'Pop': 21, 'Electronic': 12, 'Metal': 3, 'Reggae': 2, 'World': 1, 'Latin': 2, 'Country': 2, 'Folk': 1}"
+1,721,0.8071592755988611,0.4818760489854493,0.4297522239394954,"{'Rock': 77, 'Pop': 68, 'unlabeled': 493, 'Rap': 8, 'Country': 14, 'RnB': 14, 'Electronic': 21, 'Jazz': 4, 'Latin': 5, 'Folk': 1, 'Reggae': 2, 'Metal': 8, 'New Age': 2, 'World': 3, 'Punk': 1}"
+2,886,0.6107673622901693,0.5118280447251053,0.4314013474711644,"{'Rock': 109, 'Pop': 83, 'unlabeled': 598, 'RnB': 19, 'Country': 30, 'Folk': 4, 'Electronic': 7, 'Blues': 3, 'Jazz': 7, 'Latin': 12, 'Rap': 7, 'World': 3, 'New Age': 4}"
+3,556,0.7549576121823385,0.6358845162415656,0.43822026297708955,"{'Country': 17, 'RnB': 8, 'Rock': 51, 'Pop': 55, 'Latin': 8, 'Rap': 3, 'unlabeled': 386, 'Jazz': 8, 'Electronic': 10, 'Metal': 4, 'Folk': 1, 'Reggae': 1, 'World': 1, 'Punk': 1, 'Blues': 1, 'New Age': 1}"

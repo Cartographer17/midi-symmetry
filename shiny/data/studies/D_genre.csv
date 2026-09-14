@@ -1,0 +1,6 @@
+H,n_groups,N,groups,sizes,metric,n_labeled
+36.58644129685763,14,760,"['Rock', 'Pop', 'Country', 'RnB', 'Rap', 'Latin', 'New Age', 'Jazz', 'Folk', 'Electronic', 'Blues', 'Metal', 'Reggae', 'World']","[264, 227, 63, 45, 18, 27, 8, 19, 7, 50, 4, 15, 5, 8]",R_s,760
+25.790686340685625,14,760,"['Rock', 'Pop', 'Country', 'RnB', 'Rap', 'Latin', 'New Age', 'Jazz', 'Folk', 'Electronic', 'Blues', 'Metal', 'Reggae', 'World']","[264, 227, 63, 45, 18, 27, 8, 19, 7, 50, 4, 15, 5, 8]",P_s,760
+32.57686937591643,14,760,"['Rock', 'Pop', 'Country', 'RnB', 'Rap', 'Latin', 'New Age', 'Jazz', 'Folk', 'Electronic', 'Blues', 'Metal', 'Reggae', 'World']","[264, 227, 63, 45, 18, 27, 8, 19, 7, 50, 4, 15, 5, 8]",contextual_breaking_mean,760
+14.1807726757595,13,486,"['Rock', 'Pop', 'Country', 'RnB', 'Rap', 'Latin', 'New Age', 'Jazz', 'Folk', 'Electronic', 'Blues', 'Metal', 'World']","[177, 138, 45, 25, 10, 16, 8, 12, 4, 32, 3, 11, 5]",song_hotttnesss,486
+44.56253162820167,14,760,"['Rock', 'Pop', 'Country', 'RnB', 'Rap', 'Latin', 'New Age', 'Jazz', 'Folk', 'Electronic', 'Blues', 'Metal', 'Reggae', 'World']","[264, 227, 63, 45, 18, 27, 8, 19, 7, 50, 4, 15, 5, 8]",artist_hotttnesss,760

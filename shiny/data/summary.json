@@ -1,0 +1,59 @@
+{
+  "unit": "msd_track",
+  "n_score_rows": 2481,
+  "n_unique_msd_tracks": 2481,
+  "popularity_fields": {
+    "song_hotttnesss": {
+      "n_joined_rows": 2481,
+      "n_with_popularity": 1306,
+      "reason": "Track-level Echo Nest 'hotttnesss' (how much buzz the recording has). Closest MSD field to song popularity; often missing even in the summary HDF5."
+    },
+    "artist_hotttnesss": {
+      "n_joined_rows": 2481,
+      "n_with_popularity": 2481,
+      "reason": "Artist-level Echo Nest hotttnesss. More complete than song_hotttnesss; measures the artist rather than the recording."
+    },
+    "artist_familiarity": {
+      "n_joined_rows": 2481,
+      "n_with_popularity": 2480,
+      "reason": "Artist-level Echo Nest familiarity (how well-known the artist is). Related to popularity but closer to recognition than current buzz."
+    },
+    "play_count": {
+      "n_joined_rows": 2481,
+      "n_with_popularity": 951,
+      "reason": "Echo Nest Taste Profile train-set play count (sum of user\u2013song triplets, ~2011). Song-level listening, not artist buzz. Heavy-tailed; prefer log_play_count for r."
+    },
+    "n_listeners": {
+      "n_joined_rows": 2481,
+      "n_with_popularity": 951,
+      "reason": "Number of Taste Profile users who played the song at least once (train triplets)."
+    },
+    "log_play_count": {
+      "n_joined_rows": 2481,
+      "n_with_popularity": 951,
+      "reason": "log1p(play_count) from Taste Profile triplets. Song-level listening with compressed tail."
+    }
+  },
+  "metric_keys": [
+    "rhythmic_rotational_symmetry",
+    "rhythmic_reflection_symmetry",
+    "pitch_transpositional_symmetry",
+    "pitch_inversion_symmetry",
+    "temporal_phrase_reflection_symmetry",
+    "repetition_self_similarity",
+    "overall_rhythmic_symmetry",
+    "overall_pitch_symmetry",
+    "rhythmic_symmetry_breaking",
+    "pitch_symmetry_breaking",
+    "combined_rhythm_pitch_breaking",
+    "average_breaking_strength",
+    "maximum_breaking_strength",
+    "variance_breaking_strength",
+    "n_major_breaking_events"
+  ],
+  "notes": {
+    "p_values": "Fisher z two-sided p-values for the correlation coefficient.",
+    "multiple_testing": "Bonferroni and Benjamini\u2013Hochberg FDR are computed within each popularity field (15 tests) and again across all field\u00d7metric tests.",
+    "partial": "partial_r_given_year is Pearson r(score, popularity | year) when year > 0."
+  }
+}

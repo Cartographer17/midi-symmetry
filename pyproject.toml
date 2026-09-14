@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "midi-symmetry"
+version = "0.6.0"
+description = "Measure pitch, rhythm, and form symmetry in MIDI files; export time windows and contextual breaking; batch-score Lakh MIDI / Million Song Dataset trees."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "midi-symmetry"}]
+keywords = ["midi", "music", "symmetry", "analysis"]
+dependencies = [
+    "mido>=1.3.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+datasets = ["h5py>=3.0"]
+analysis = ["matplotlib>=3.8", "numpy>=1.24"]
+
+[project.scripts]
+midi-symmetry = "midi_symmetry.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Cartographer17/midi-symmetry"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+midi_symmetry = ["samples/*.mid"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

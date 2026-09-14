@@ -1,0 +1,59 @@
+:root {
+  --ms-ink: #1b2a4a;
+  --ms-muted: #5c6b80;
+  --ms-sym: #0e7c66;
+  --ms-brk: #c0392b;
+  --ms-evt: #6c3483;
+}
+
+.ms-hero h2, .ms-hero h1 {
+  color: var(--ms-ink);
+  letter-spacing: -0.02em;
+}
+
+.ms-kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.78rem;
+  color: var(--ms-muted);
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.ms-prose {
+  max-width: 52rem;
+  color: #243044;
+  line-height: 1.55;
+}
+
+.ms-prose p { margin-bottom: 0.85rem; }
+
+.ms-chip {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  margin-right: 0.25rem;
+}
+
+.ms-chip-sym { background: #d5f5e3; color: #0e5c4c; }
+.ms-chip-brk { background: #fadbd8; color: #922b21; }
+.ms-chip-evt { background: #e8daef; color: #5b2c6f; }
+
+.metric-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--ms-ink);
+}
+
+.caveat {
+  border-left: 4px solid #d4a017;
+  padding: 0.4rem 0.9rem;
+  background: #fff8e7;
+  border-radius: 0 8px 8px 0;
+}
+
+code {
+  font-size: 0.88em;
+}
