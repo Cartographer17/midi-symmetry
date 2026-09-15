@@ -1,12 +1,21 @@
-comparison,n,mean_abs_diff,note,pearson,spearman
-production_Rs_equals_equal_weight_components,2481,6.408058731411625e-17,"R_s is already the equal-weight mean; this is a sanity check, not a replacement.",,
-Rs_vs_rotational,2481,,,0.4424257075769944,0.39196194777602816
-Rs_vs_reflection,2481,,,0.5280635397269807,0.49765859135083296
-Rs_vs_ioi,2481,,,0.9066465149776136,0.9134767133881395
-Ps_vs_transposition,2481,,,0.5760125898255801,0.5646644828724933
-Ps_vs_inversion,2481,,,0.5170558144465087,0.5125596129578753
-Ps_vs_contour,2481,,,0.7593039441678542,0.7127189736935251
-Rs_vs_reliability_weighted,2481,,,0.9961070248210031,0.9962371501696278
-Ps_vs_reliability_weighted,2481,,,0.9664104908113103,0.9678810914121918
-Rs_vs_PC1_rhythm_components,2481,,,0.7248122255761157,0.703346335396335
-Ps_vs_PC1_pitch_components,2481,,,0.5891689770335471,0.5820986880475452
+comparison,n,mean_abs_diff,note,pearson,spearman,block,feature,mean,std,min,max,range,pearson_vs_Rs,variance_share,weights
+production_Rs_equals_equal_weight_components,2481,6.408058731411625e-17,"R_s is already the equal-weight mean; this is a sanity check, not a replacement.",,,,,,,,,,,,
+Rs_vs_rotational,2481,,,0.4424257075769944,0.39196194777602816,,,,,,,,,,
+Rs_vs_reflection,2481,,,0.5280635397269807,0.49765859135083296,,,,,,,,,,
+Rs_vs_ioi,2481,,,0.9066465149776136,0.9134767133881395,,,,,,,,,,
+Ps_vs_transposition,2481,,,0.5760125898255801,0.5646644828724933,,,,,,,,,,
+Ps_vs_inversion,2481,,,0.5170558144465087,0.5125596129578753,,,,,,,,,,
+Ps_vs_contour,2481,,,0.7593039441678542,0.7127189736935251,,,,,,,,,,
+Rs_vs_reliability_weighted,2481,,,0.9961070248210031,0.9962371501696278,,,,,,,,,,
+Ps_vs_reliability_weighted,2481,,,0.9664104908113103,0.9678810914121918,,,,,,,,,,
+Rs_vs_PC1_rhythm_components,2481,,,0.7248122255761157,0.703346335396335,,,,,,,,,,
+Ps_vs_PC1_pitch_components,2481,,,0.5891689770335471,0.5820986880475452,,,,,,,,,,
+Rs_vs_rotation_reflection_mean,2481,,,0.5368049669245416,0.4914755101827064,,,,,,,,,,
+,,,,,,component_moments,rhythmic_rotational_symmetry,0.8516692901699653,0.09694233686241067,0.27900265380462785,0.9993487352648074,0.7203460814601795,0.4424257075769944,0.09744197819361404,
+,,,,,,component_moments,rhythmic_reflection_symmetry,0.8887379839515611,0.0650616267945378,0.5813444597486368,1.0,0.4186555402513632,0.5280635397269807,0.04389034144041585,
+,,,,,,component_moments,ioi_palindrome_symmetry,0.39208925842188724,0.2877749563870089,0.0,1.0,1.0,0.9066465149776136,0.8586676803659754,
+,,,exploratory; not adopted,,,recombination,zscored_equal_weight,,,,,,0.8709471595660532,,
+,,6.408058731411625e-17,should match R_s (algebraic),,,recombination,raw_equal_weight,,,,,,1.0,,
+,,,exploratory; not adopted,,,recombination,component_median,,,,,,0.5545195220277624,,
+,,,exploratory; not adopted,,,recombination,reliability_weighted,,,,,,0.9961070248210031,,"rhythmic_rotational_symmetry:0.245,rhythmic_reflection_symmetry:0.450,ioi_palindrome_symmetry:0.386"
+,,,"If this drops a lot vs IOI, R_s is IOI-dominated",,,leave_one_out,mean_rotation_reflection_only,,,,,,0.5368049669245416,,

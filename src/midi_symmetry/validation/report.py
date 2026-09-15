@@ -578,6 +578,11 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
             lines.append("")
         else:
             lines.append("All required sequential checks passed on this seed.")
+            lines.append(
+                "Shuffle can still score a moderate accidental `k` on a short melody "
+                "(well below exact; the necklace score does not drop). Keep sequential "
+                "T/I out of `P_s`."
+            )
             lines.append("")
     lines.extend(
         [
@@ -720,6 +725,24 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
                 f"{_fmt(row.get('spearman'))} | {_fmt(row.get('pearson'))} | {row.get('n_pairs')} |"
             )
         lines.append("")
+        top = ranked[0] if ranked else None
+        if top:
+            lines.append(
+                f"Top association: |Δ `{top.get('score_feature')}`| vs `{top.get('midi_diff')}` "
+                f"(Spearman={_fmt(top.get('spearman'))}, n={top.get('n_pairs')})."
+            )
+        lines.append(
+            "Answer: **arrangement/transcription sensitive**, not a purely intrinsic "
+            "unstable construct. Rhythm-necklace |Δ| tracks onset-grid error / "
+            "quantization, drum load, and channel/program diffs (Spearman ~0.7). "
+            "Form repetition is more stable as a song trait (ICC ~0.83) but its "
+            "within-song rank order is still shaky. Song-level `P_s` rank stability "
+            "is ~0 even in the high-match stratum. Similar-duration slices can "
+            "inflate necklace ICC; that is a duration-arrangement confound, not a "
+            "reason to treat `R_s` as a recording fingerprint. Slice remains an "
+            "L-prefix convenience sample — not a census of LMD-matched."
+        )
+        lines.append("")
     if strata:
         lines.append("Stratified ICC (headline features):")
         lines.append("")
@@ -854,6 +877,9 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
             counts[lab] = counts.get(lab, 0) + 1
         lines.append("Dominant window labels on synthetic fixtures: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) + ".")
         lines.append("See `symmetry_transition_examples.csv` for per-group labels.")
+        lines.append(
+            "Unfitted heuristics over-call `transformed` on this 8-window mix; labels are display-only."
+        )
         lines.append("")
     # Classification table
     icc_map = {r.get("feature"): r.get("icc") for r in rel}
@@ -897,7 +923,7 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
                 "target drop" if rot_hit else "see targeted_perturbations.csv",
                 icc_txt("rhythmic_rotational_symmetry"),
                 "bin count / drums affect bins",
-                "STRONG/KEEP",
+                "KEEP construct; PROMISING/REDESIGN as song trait (arrangement-sensitive)",
             ),
             rec_row(
                 "rhythmic_reflection_symmetry",
@@ -907,7 +933,7 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
                 "target drop" if refl_hit else "see CSV",
                 icc_txt("rhythmic_reflection_symmetry"),
                 "same as rotation",
-                "STRONG/KEEP",
+                "KEEP construct; mixed song-trait ICC",
             ),
             rec_row(
                 "ioi_palindrome_symmetry",
