@@ -795,10 +795,10 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
         rot = next((r for r in agg if r.get("comparison") == "Rs_vs_rotation_reflection_mean"), None)
         if ioi:
             lines.append(
-                f"`R_s` vs IOI palindrome: Pearson={_fmt(ioi.get('pearson'))}."
-                " If this stays ~0.9 while rotation/reflection contribute less after",
-                " equal-weight averaging, `R_s` is an IOI-dominated alias, not a balanced",
-                " rhythm-symmetry summary. Report components; do not replace `R_s` silently."
+                f"`R_s` vs IOI palindrome: Pearson={_fmt(ioi.get('pearson'))}. "
+                "If this stays ~0.9 while rotation/reflection contribute less after "
+                "equal-weight averaging, `R_s` is an IOI-dominated alias, not a balanced "
+                "rhythm-symmetry summary. Report components; do not replace `R_s` silently."
             )
             lines.append("")
         if rot:
