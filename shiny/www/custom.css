@@ -40,6 +40,31 @@
 .ms-chip-sym { background: #d5f5e3; color: #0e5c4c; }
 .ms-chip-brk { background: #fadbd8; color: #922b21; }
 .ms-chip-evt { background: #e8daef; color: #5b2c6f; }
+.ms-chip-occ { background: #d6eaf8; color: #1a5276; }
+.ms-chip-cont { background: #d5f5e3; color: #0e5c4c; }
+.ms-chip-core { background: #d5f5e3; color: #145a32; }
+.ms-chip-useful { background: #d6eaf8; color: #1a5276; }
+.ms-chip-expl { background: #fdebd0; color: #9a7b0a; }
+.ms-chip-drop { background: #fadbd8; color: #7b241c; }
+
+.legacy-banner {
+  border-left: 4px solid #7b241c;
+  padding: 0.55rem 0.95rem;
+  background: #fdecea;
+  border-radius: 0 8px 8px 0;
+}
+
+.legacy-banner p { margin-bottom: 0; color: #4a235a; }
+
+.findings-pre {
+  white-space: pre-wrap;
+  font-size: 0.82rem;
+  max-height: 28rem;
+  overflow: auto;
+  background: #f8f9fb;
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+}
 
 .metric-num {
   font-variant-numeric: tabular-nums;

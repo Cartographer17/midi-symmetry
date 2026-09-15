@@ -1,0 +1,16 @@
+row_type,name,note,melodic_transposition_symmetry,melodic_transposition_k,melodic_transposition_n,melodic_transposition_confidence,melodic_inversion_symmetry,melodic_inversion_axis,melodic_inversion_n,melodic_inversion_confidence,pitch_class_transposition_distribution_similarity,pitch_class_inversion_distribution_similarity,pitch_transpositional_symmetry,n_notes,pc_histogram_l1,sequence,check,metric,left,op,right,left_value,right_value,passed
+score,exact_transposition,sequential transpose +2,1.0,2,12,1.0,0.5833333333333333,8,8,0.25,0.8125,0.9375,0.8125,16,5.039370078740157,"0,2,4,7,2,4,6,9,4,6,8,11,6,8,10,1",,,,,,,,
+score,one_note_change,one pitch in last statement wrong,0.9583333333333334,2,12,0.9166666666666666,0.606060606060606,0,11,0.2727272727272727,0.75,0.8125,0.75,16,5.039370078740157,"0,2,4,7,2,4,6,9,4,6,8,11,6,8,10,4",,,,,,,,
+score,many_changes,several pitches wrong,0.8611111111111112,2,12,0.6666666666666666,0.6666666666666667,6,8,0.25,0.75,0.9375,0.75,16,5.039370078740157,"0,2,4,7,5,2,9,7,7,4,11,9,9,6,1,11",,,,,,,,
+score,shuffled_same_histogram,"same PC multiset, order destroyed",0.7,9,10,0.2,0.6666666666666667,1,10,0.3,0.8125,0.9375,0.8125,16,5.039370078740157,"6,9,10,8,6,8,4,4,2,6,0,4,2,1,11,7",,,,,,,,
+score,exact_inversion,sequential inversion,0.7833333333333333,6,20,0.3,1.0,0,24,1.0,0.625,1.0,0.625,32,10.078740157480315,"0,2,4,7,5,4,2,0,0,10,8,5,7,8,10,0,0,2,4,7,5,4,2,0",,,,,,,,
+score,broken_inversion,inversion with two displaced tones,0.7166666666666667,6,20,0.25,0.8125,0,24,0.75,0.5625,0.75,0.5625,32,10.078740157480315,"0,2,4,7,5,4,2,0,0,3,8,5,3,8,10,0,0,2,4,7,5,4,2,0",,,,,,,,
+score,whole_tone_necklace,distributional control,1.0,4,46,1.0,0.5733333333333333,10,25,0.36,1.0,1.0,1.0,48,15.11811023622047,"0,2,4,6,8,10,0,2,4,6,8,10,0,2,4,6,8,10,0,2,4,6,8,10",,,,,,,,
+score,single_pc,distributional control,0.0,0,46,1.0,1.0,0,46,1.0,0.0,1.0,0.0,48,15.118110236220463,"0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0",,,,,,,,
+check,__check__,,,,,,,,,,,,,,,,exact_transpose_high,melodic_transposition_symmetry,exact_transposition,>=,0.95,1.0,0.95,True
+check,__check__,,,,,,,,,,,,,,,,one_change_lower,melodic_transposition_symmetry,exact_transposition,>,one_note_change,1.0,0.9583333333333334,True
+check,__check__,,,,,,,,,,,,,,,,many_lower_than_one,melodic_transposition_symmetry,one_note_change,>,many_changes,0.9583333333333334,0.8611111111111112,True
+check,__check__,,,,,,,,,,,,,,,,shuffle_not_sequential,melodic_transposition_symmetry,exact_transposition,>,shuffled_same_histogram,1.0,0.7,True
+check,__check__,,,,,,,,,,,,,,,,shuffle_still_distributional,pitch_class_transposition_distribution_similarity,shuffled_same_histogram,>=,0.5,0.8125,0.5,True
+check,__check__,,,,,,,,,,,,,,,,exact_invert_high,melodic_inversion_symmetry,exact_inversion,>=,0.9,1.0,0.9,True
+check,__check__,,,,,,,,,,,,,,,,broken_invert_lower,melodic_inversion_symmetry,exact_inversion,>,broken_inversion,1.0,0.8125,True

@@ -1,0 +1,393 @@
+legacy_banner <- function(extra = NULL) {
+  div(
+    class = "legacy-banner mb-3",
+    p(
+      strong("Legacy Part 1 / exploratory corpus studies."),
+      " These views are the early 15-score × popularity sample (N = 2481 MSD tracks).",
+      " They are ", em("secondary"), ". Song-level ", tags$code("R_s"), "/", tags$code("P_s"),
+      " and generic production ", tags$code("B_t"),
+      " are ", strong("DROP / COMPAT"), " — not the research object.",
+      " Primary science: ",
+      tags$a(href = "#", onclick = "return false;", "Symmetry state"),
+      " / Validation verdicts.",
+      if (!is.null(extra)) extra
+    )
+  )
+}
+
+overview_tab_ui <- function(analysis) {
+  v <- analysis$validation
+  n_states <- if (!is.null(v$states)) nrow(v$states) else 0
+  n_songs <- if (!is.null(v$states)) length(unique(v$states$song_id)) else 0
+  n_checks <- 0
+  if (!is.null(v$synthetics) && "passed" %in% names(v$synthetics)) {
+    n_checks <- sum(v$synthetics$passed, na.rm = TRUE)
+  }
+  tagList(
+    div(
+      class = "ms-hero mb-3",
+      div(class = "ms-kicker", "Schema 0.8 · seed 20260915 · no LMD download"),
+      h1("Which symmetry is active locally — and how it continues")
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 4,
+      kpi_card("S_t windows", n_states, sprintf("%s example timelines", n_songs)),
+      kpi_card("Synthetic checks", sprintf("%s/23", n_checks), "state-transition suite"),
+      kpi_card("Previous-window", "CORE baseline", "Ŵ = W_(t−1)"),
+      kpi_card("periodicity_lag", "EXPLORATORY", "extra only on true periods")
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 2,
+      bslib::card(
+        bslib::card_header("The question that changed"),
+        bslib::card_body(
+          class = "ms-prose",
+          p(strong("Not"), " “how much symmetry does this song have?”"),
+          p("Whether we can infer ", strong("which"), " symmetry or transform is active ",
+            em("in this window"), ", and detect when music preserves, weakens, breaks, ",
+            "transforms, or newly establishes that symmetry."),
+          p("Primary object: the time-local vector ", tags$code("S_t"),
+            " plus a soft multi-label of active g plus parameters ",
+            tags$code("(k, axis, lag)"), " plus per-group ", tags$code("B_g,t = C·D"),
+            " plus a typed continuation. Not ", tags$code("z"), ", not a single ",
+            tags$code("R_s"), ".")
+        )
+      ),
+      bslib::card(
+        bslib::card_header("Occupy vs continuation"),
+        bslib::card_body(
+          class = "ms-prose",
+          p(span(class = "ms-chip ms-chip-occ", "Occupy"),
+            " Within-window necklace: ", tags$code("S_rotation"), ", ",
+            tags$code("S_reflection"),
+            ". A regular 4/4 grid saturates both near 1.0 even while the next bar is a transposition. Occupation is not “the active transform.”"),
+          p(span(class = "ms-chip ms-chip-cont", "Continuation"),
+            " How ", tags$code("W_t"), " continues ", tags$code("W_(t−1)"), ": ",
+            tags$code("S_repetition"), " = chroma-material copy (not rhythm copy); ",
+            tags$code("S_transposition"), " / ", tags$code("S_inversion"),
+            " = sequential T/I with ", tags$code("k"), ", axis, n, confidence."),
+          p("A high sequential ", em("fit"), " with exact-match confidence < 0.5 is ",
+            strong("not"), " an active g. Accidental T/I on unrelated phrases scored ~0.73 with conf 0.25.")
+        )
+      )
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 3,
+      bslib::card(
+        bslib::card_header("Soft multi-label"),
+        bslib::card_body(
+          class = "ms-prose",
+          p("None is allowed (first window, weak irregular). Multiple are allowed (palindromic ostinato = repetition + necklace occupy + often inversion). ",
+            strong("No forced winner."), " Dominant g is continuation-first. Uncertainty is kept.")
+        )
+      ),
+      bslib::card(
+        bslib::card_header("Typed transitions — not generic change"),
+        bslib::card_body(
+          class = "ms-prose",
+          tags$ul(
+            tags$li(strong("Preserve"), " — same g continues (AAAA is repetition; T_k is transposition)."),
+            tags$li(strong("Weaken"), " — same g, score drop ≥ 0.12."),
+            tags$li(strong("Break"), " — g → none."),
+            tags$li(strong("Transform"), " — g1 → g2."),
+            tags$li(strong("New established"), " — none → g.")
+          ),
+          p("Temporary glitch vs regime change needs ", strong("material recovery"),
+            " plus persistence ≥ 3. Type-only g→none→g confuses AAABBB with a blip.")
+        )
+      ),
+      bslib::card(
+        bslib::card_header("B_g,t is not a section detector"),
+        bslib::card_body(
+          class = "ms-prose",
+          p(tags$code("B_g,t = C_g,t · D_g,t"),
+            " means an ", strong("expected established g was violated"),
+            " — not that a chorus started."),
+          p("Production mean-of-priors ", tags$code("B_t"),
+            " mean F1 was 0.29 vs random 0.33. Boundary F1 is DROP / COMPAT, not the objective."),
+          p("Previous-window remains the predictor any lag/transform model must beat. Pearson(previous-window D, typed change) ≈ 0.16: which-g is extra ",
+            em("labeling"), ", not a stronger change detector.")
+        )
+      )
+    ),
+    bslib::card(
+      class = "mt-3",
+      bslib::card_header("Classification at a glance"),
+      bslib::card_body(
+        p("From ", tags$code("VALIDATION_FINDINGS.md"),
+          ". Open the Validation tab for the full KEEP / DROP table."),
+        uiOutput("overview_verdicts")
+      )
+    ),
+    if (!is.null(v$excerpt)) {
+      bslib::card(
+        class = "mt-3 mb-4",
+        bslib::card_header("Findings excerpt (committed, no LMD required)"),
+        bslib::card_body(tags$pre(class = "findings-pre", v$excerpt))
+      )
+    }
+  )
+}
+
+state_tab_ui <- function(analysis) {
+  v <- analysis$validation
+  if (is.null(v$states) || nrow(v$states) == 0) {
+    return(div(class = "caveat", p("No symmetry_states.csv found. Bundle lives in shiny/data/validation/.")))
+  }
+  choices <- timeline_select_choices(v$states)
+  tagList(
+    div(
+      class = "ms-hero mb-3",
+      div(class = "ms-kicker", "Local S_t · CORE / READY"),
+      h1("Symmetry state: occupy vs continuation")
+    ),
+    bslib::card(
+      class = "mb-3",
+      bslib::card_body(
+        class = "ms-prose",
+        p("Each window carries an interpretable vector. The plot splits ",
+          span(class = "ms-chip ms-chip-occ", "occupy"),
+          " (rotation / reflection necklace inside the bar) from ",
+          span(class = "ms-chip ms-chip-cont", "continuation"),
+          " (how this window continues the previous one). Active g is a ",
+          strong("soft multi-label"), ": empty, one, or several. Sequential T/I need confidence ≥ 0.5."),
+        p("Compare ", tags$code("preservation_aaaa"), " (continuation = repetition) with ",
+          tags$code("transform_sequence"), " (continuation = transposition, occupy still saturated).")
+      )
+    ),
+    bslib::layout_sidebar(
+      sidebar = sidebar(
+        width = 320,
+        h5("Example timeline"),
+        selectInput("timeline_id", NULL, choices = choices, selected = "preservation_aaaa"),
+        uiOutput("timeline_blurb"),
+        hr(),
+        p(class = "text-muted", style = "font-size: 0.9rem;",
+          "Thresholds are documented defaults (ACTIVE_MIN=0.70, WEAK_DROP=0.12, BROKEN_MAX=0.45, AMBIGUITY_GAP=0.10), not fitted to labels.")
+      ),
+      tagList(
+        bslib::layout_column_wrap(
+          width = 1 / 4,
+          kpi_card("n windows", textOutput("state_nwin", inline = TRUE)),
+          kpi_card("n active (mean)", textOutput("state_nact", inline = TRUE)),
+          kpi_card("dominant g", textOutput("state_dom", inline = TRUE)),
+          kpi_card("ambiguous windows", textOutput("state_amb", inline = TRUE))
+        ),
+        bslib::card(
+          class = "mt-3",
+          full_screen = TRUE,
+          bslib::card_header("S_t — occupy (solid) vs continuation (dashed)"),
+          bslib::card_body(plotly::plotlyOutput("state_s_plot", height = "360px"))
+        ),
+        bslib::card(
+          class = "mt-3",
+          full_screen = TRUE,
+          bslib::card_header("Soft multi-label actives (occupy vs transform continuation)"),
+          bslib::card_body(plotly::plotlyOutput("state_active_plot", height = "280px"))
+        ),
+        bslib::layout_column_wrap(
+          width = 1 / 2,
+          bslib::card(
+            class = "mt-3",
+            bslib::card_header("Parameters travel with the state"),
+            bslib::card_body(DT::DTOutput("state_param_table"))
+          ),
+          bslib::card(
+            class = "mt-3",
+            bslib::card_header("S_t component catalog"),
+            bslib::card_body(
+              tags$ul(
+                lapply(seq_len(nrow(STATE_COMPONENT_CATALOG)), function(i) {
+                  row <- STATE_COMPONENT_CATALOG[i, ]
+                  tags$li(
+                    span(class = if (row$split == "Occupy") "ms-chip ms-chip-occ" else if (row$split == "Continuation") "ms-chip ms-chip-cont" else "ms-chip ms-chip-expl",
+                         row$split),
+                    tags$code(row$key), " — ", row$title, ". ", em(row$note)
+                  )
+                })
+              )
+            )
+          )
+        )
+      )
+    )
+  )
+}
+
+transitions_tab_ui <- function(analysis) {
+  v <- analysis$validation
+  if (is.null(v$transitions) || nrow(v$transitions) == 0) {
+    return(div(class = "caveat", p("No symmetry_transitions.csv found.")))
+  }
+  tagList(
+    div(
+      class = "ms-hero mb-3",
+      div(class = "ms-kicker", "Typed continuation · USEFUL WITH CONDITIONS"),
+      h1("Transitions, B_g,t, and example timelines")
+    ),
+    bslib::card(
+      class = "mb-3",
+      bslib::card_body(
+        class = "ms-prose",
+        p(tags$code("B_g,t = C_g,t · D_g,t"),
+          " is high when an ", strong("expected established g failed to continue"),
+          ". It is ", strong("not"), " a section-boundary detector. Production mean-of-priors ",
+          tags$code("B_t"), " stays a labeled baseline (Legacy Windows tab)."),
+        p("Previous-window ", tags$code("Ŵ = W_(t−1)"), " is CORE. ",
+          tags$code("periodicity_lag"), " is exploratory — extra vs previous-window only on ABAB (mode lag=2)."),
+        p("Temporary vs regime: material recovery (pre-break chroma mode vs returning window) plus persistence ≥ 3. AAABBB is repetition→none→repetition of a ", em("new"), " motif."),
+        selectInput(
+          "timeline_id_t",
+          "Example timeline (synced with Symmetry state)",
+          choices = timeline_select_choices(v$states),
+          selected = "preservation_aaaa"
+        )
+      )
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 6,
+      !!!lapply(seq_len(nrow(TRANSITION_TYPE_CATALOG)), function(i) {
+        row <- TRANSITION_TYPE_CATALOG[i, ]
+        bslib::card(
+          bslib::card_body(
+            div(class = "ms-kicker", sprintf("Type %s", row$letter)),
+            h5(row$title),
+            p(class = "mb-0", style = "font-size: 0.9rem;", row$meaning)
+          )
+        )
+      })
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 2,
+      bslib::card(
+        class = "mt-3",
+        full_screen = TRUE,
+        bslib::card_header("Typed transition along the selected timeline"),
+        bslib::card_body(plotly::plotlyOutput("trans_type_plot", height = "280px"))
+      ),
+      bslib::card(
+        class = "mt-3",
+        full_screen = TRUE,
+        bslib::card_header("Per-group B_g,t = C · D (not a chorus detector)"),
+        bslib::card_body(plotly::plotlyOutput("trans_b_plot", height = "280px"))
+      )
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 2,
+      bslib::card(
+        class = "mt-3",
+        bslib::card_header("Committed example plot"),
+        bslib::card_body(
+          uiOutput("timeline_png"),
+          tags$pre(class = "findings-pre mt-2", textOutput("timeline_md"))
+        )
+      ),
+      bslib::card(
+        class = "mt-3",
+        bslib::card_header("Synthetic type recovery (23/23 checks)"),
+        bslib::card_body(DT::DTOutput("synth_table"))
+      )
+    ),
+    bslib::layout_column_wrap(
+      width = 1 / 2,
+      bslib::card(
+        class = "mt-3",
+        bslib::card_header("periodicity_lag vs previous-window (exploratory)"),
+        bslib::card_body(
+          p(class = "ms-prose",
+            "Pitch, K=8 is the headline in FINDINGS: ABAB mode lag=2, extra 0.228. AAAA/ostinato/rotation are lag=1."),
+          plotly::plotlyOutput("periodicity_plot", height = "320px")
+        )
+      ),
+      bslib::card(
+        class = "mt-3",
+        bslib::card_header("State vs generic MIDI change"),
+        bslib::card_body(
+          p(class = "ms-prose",
+            "Which-g is extra labeling. High previous-window D is still ~48% preservation."),
+          DT::DTOutput("generic_table")
+        )
+      )
+    ),
+    bslib::card(
+      class = "mt-3 mb-4",
+      bslib::card_header("Transition rows (filterable)"),
+      bslib::card_body(DT::DTOutput("trans_table"))
+    )
+  )
+}
+
+verdicts_tab_ui <- function(analysis) {
+  v <- analysis$validation
+  tagList(
+    div(
+      class = "ms-hero mb-3",
+      div(class = "ms-kicker", "KEEP / DROP · adviser-approved classification"),
+      h1("Validation verdicts")
+    ),
+    bslib::card(
+      class = "mb-3",
+      bslib::card_body(
+        class = "ms-prose",
+        p("Four bins from ", tags$code("VALIDATION_FINDINGS.md"),
+          ": ", strong("CORE / READY"), ", ", strong("USEFUL WITH CONDITIONS"),
+          ", ", strong("EXPLORATORY ONLY"), ", ", strong("DROP / COMPAT ONLY"),
+          ". No LMD scale-up, no popularity chase, no Part 2."),
+        p("Part 1 15-metric keys and extract schema 0.6 stay usable. Sequential T/I and ",
+          tags$code("B_g,t"), " sit beside them (schema 0.8). ",
+          tags$code("R_s"), "/", tags$code("P_s"), " are compatibility aliases of a vector mean.")
+      )
+    ),
+    uiOutput("verdict_cards"),
+    bslib::layout_column_wrap(
+      width = 1 / 2,
+      bslib::card(
+        class = "mt-3",
+        bslib::card_header("Sequential vs distributional pitch (7/7 checks)"),
+        bslib::card_body(
+          p(class = "ms-prose",
+            "Exact transposition ≈ max sequential T; shuffled same PC histogram does ",
+            strong("not"), " keep the sequential score (the necklace score may stay high — that is why it was renamed)."),
+          DT::DTOutput("pitch_seq_table"),
+          tags$img(src = "validation_plots/pitch_sequence.png", style = "max-width: 100%; margin-top: 0.75rem;")
+        )
+      ),
+      bslib::card(
+        class = "mt-3",
+        bslib::card_header("Transform-specific C, D, B (group g)"),
+        bslib::card_body(
+          p(class = "ms-prose",
+            "High C and low D: g established and preserved. High C and high D: candidate break/transform of that g. Low C: do not talk about breaking g yet."),
+          DT::DTOutput("bg_table"),
+          tags$img(src = "validation_plots/transformation_breaking.png", style = "max-width: 100%; margin-top: 0.75rem;")
+        )
+      )
+    ),
+    bslib::card(
+      class = "mt-3",
+      bslib::card_header("Conditional multi-MIDI (report every N; do not cherry-pick)"),
+      bslib::card_body(
+        p(class = "ms-prose",
+          "ALL: n_songs=16, n_midis=58, n_pairs=81. ",
+          tags$code("conf_repetition"), " ICC 0.83 already on ALL. Rotation ICC 0.31. ",
+          strong("comparable_arrangement"), " collapses to n_songs=4 / n_pairs=4 with near-1 ICCs — arrangement twins, EXPLORATORY, not a license to claim intrinsic song traits."),
+        DT::DTOutput("multimidi_table")
+      )
+    ),
+    bslib::card(
+      class = "mt-3 mb-4",
+      bslib::card_header("Decision for the actual project"),
+      bslib::card_body(
+        class = "ms-prose",
+        tags$ul(
+          tags$li(strong("Trustworthy enough to design around:"),
+                  " split vector S_t (occupy vs continuation), previous-window as baseline, stored transform parameters, typed transitions as labels of ", em("how"), " continuation happened — on controlled material, with uncertainty kept."),
+          tags$li(strong("Primary time-local representation:"),
+                  " S_t plus soft actives plus (k, axis, lag) plus B_g plus type. Not z, not a single R_s."),
+          tags$li(strong("Contextual breaking"), " = expected established g failed to continue."),
+          tags$li(strong("Part 2 is not justified"), " by this pass.")
+        )
+      )
+    )
+  )
+}

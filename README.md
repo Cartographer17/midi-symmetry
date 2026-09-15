@@ -154,7 +154,12 @@ Results from the sample that was actually scored live:
 
 ## Explore the analysis (R Shiny)
 
-A local Shiny app teaches the corpora, the 15-score algorithms, and the popularity statistics, and plots the committed tables. It does **not** download LMD.
+A local Shiny app teaches the post–PR #2 **symmetry-state** story — occupy vs
+continuation in local `S_t`, soft multi-label actives, typed transitions,
+transform-specific `B_g,t = C·D` (not a section detector), and the CORE /
+USEFUL WITH CONDITIONS / EXPLORATORY / DROP-COMPAT classification. Legacy
+Part 1 15-score × popularity tabs remain, clearly labeled as exploratory
+corpus studies. The app **does not download LMD**.
 
 ```r
 source("shiny/install.R")          # shiny, bslib, ggplot2, dplyr, plotly, DT, …
@@ -164,9 +169,10 @@ shiny::runApp("shiny")
 ```bash
 Rscript shiny/install.R
 Rscript -e 'shiny::runApp("shiny", launch.browser = TRUE)'
+Rscript shiny/smoke.R
 ```
 
-Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and tab guide: [`shiny/README.md`](shiny/README.md). Demo data is `analysis/popularity/` plus `analysis/features/` and `analysis/studies/` (with copies under `shiny/data/`).
+Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and tab guide: [`shiny/README.md`](shiny/README.md). Primary demo data is `analysis/validation/` (with copies under `shiny/data/validation/` and example plots under `shiny/www/`). Legacy tables remain in `analysis/popularity/` plus `analysis/features/` and `analysis/studies/` (with copies under `shiny/data/`).
 
 ## Time windows and contextual breaking
 

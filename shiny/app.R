@@ -20,13 +20,16 @@ ui <- page_navbar(
     tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
   ),
   fillable = FALSE,
-  nav_panel("The data", data_tab_ui(analysis)),
+  nav_panel("Overview", overview_tab_ui(analysis)),
+  nav_panel("Symmetry state", state_tab_ui(analysis)),
+  nav_panel("Transitions", transitions_tab_ui(analysis)),
+  nav_panel("Validation", verdicts_tab_ui(analysis)),
   nav_panel("Algorithms", algorithms_tab_ui()),
-  nav_panel("The 15 scores", scores_tab_ui()),
-  nav_panel("Windows", context_tab_ui(analysis)),
-  nav_panel(
-    "Analysis",
-    layout_sidebar(
+  nav_panel("Scores", scores_tab_ui()),
+  nav_menu(
+    "Legacy Part 1",
+    nav_panel("Data / popularity", data_tab_ui(analysis)),
+    nav_panel("Popularity analysis", layout_sidebar(
       sidebar = sidebar(
         width = 320,
         h5("Explore a pair"),
@@ -46,13 +49,14 @@ ui <- page_navbar(
         p(
           class = "text-muted",
           style = "font-size: 0.9rem;",
-          "Primary inference is track-level: sibling MIDI files that match the same MSD id are averaged so they are not treated as independent songs."
+          "Exploratory corpus study only. Primary inference is track-level: sibling MIDI files that match the same MSD id are averaged so they are not treated as independent songs."
         )
       ),
       analysis_tab_ui()
-    )
+    )),
+    nav_panel("Windows (generic B_t)", context_tab_ui(analysis)),
+    nav_panel("Studies A–I", studies_tab_ui(analysis))
   ),
-  nav_panel("Studies A–I", studies_tab_ui(analysis)),
   nav_spacer(),
   nav_item(tags$a(
     href = "https://github.com/Cartographer17/midi-symmetry",
@@ -60,6 +64,13 @@ ui <- page_navbar(
     "GitHub"
   ))
 )
+
+empty_plot <- function(msg) {
+  p <- ggplot() +
+    annotate("text", x = 0.5, y = 0.5, label = msg) +
+    theme_void()
+  ggplotly(p)
+}
 
 server <- function(input, output, session) {
   cors_active <- reactive({
@@ -139,10 +150,7 @@ server <- function(input, output, session) {
   output$scatter <- renderPlotly({
     pts <- points_active()
     if (nrow(pts) < 3) {
-      p <- ggplot() +
-        annotate("text", x = 0.5, y = 0.5, label = "No paired points for this field") +
-        theme_void()
-      return(ggplotly(p))
+      return(empty_plot("No paired points for this field"))
     }
     hover <- paste0(
       ifelse(is.na(pts$artist), "", pts$artist),
@@ -289,6 +297,314 @@ server <- function(input, output, session) {
   output$study_I <- DT::renderDT({
     req(analysis$studies$I)
     DT::datatable(analysis$studies$I, rownames = FALSE, options = list(scrollX = TRUE))
+  })
+
+  observeEvent(input$timeline_id, {
+    if (!is.null(input$timeline_id_t) && !identical(input$timeline_id_t, input$timeline_id)) {
+      updateSelectInput(session, "timeline_id_t", selected = input$timeline_id)
+    }
+  }, ignoreInit = TRUE)
+  observeEvent(input$timeline_id_t, {
+    if (!is.null(input$timeline_id) && !identical(input$timeline_id, input$timeline_id_t)) {
+      updateSelectInput(session, "timeline_id", selected = input$timeline_id_t)
+    }
+  }, ignoreInit = TRUE)
+
+  selected_timeline <- reactive({
+    id <- input$timeline_id
+    if (is.null(id) || !nzchar(id)) id <- input$timeline_id_t
+    if (is.null(id) || !nzchar(id)) id <- "preservation_aaaa"
+    id
+  })
+
+  states_sel <- reactive({
+    st <- analysis$validation$states
+    req(!is.null(st), nrow(st) > 0)
+    dplyr::filter(st, .data$song_id == selected_timeline())
+  })
+
+  trans_sel <- reactive({
+    tr <- analysis$validation$transitions
+    req(!is.null(tr), nrow(tr) > 0)
+    dplyr::filter(tr, .data$song_id == selected_timeline())
+  })
+
+  output$timeline_blurb <- renderUI({
+    tid <- selected_timeline()
+    meta <- TIMELINE_CATALOG[match(tid, TIMELINE_CATALOG$id), ]
+    if (nrow(meta) == 0 || is.na(meta$id[1])) {
+      return(p(class = "text-muted", input$timeline_id))
+    }
+    tagList(
+      p(strong(meta$kind)),
+      p(meta$expected)
+    )
+  })
+
+  output$state_nwin <- renderText({
+    as.character(nrow(states_sel()))
+  })
+  output$state_nact <- renderText({
+    st <- states_sel()
+    if (!"n_active" %in% names(st)) return("—")
+    fmt_num(mean(as.numeric(st$n_active), na.rm = TRUE), 2)
+  })
+  output$state_dom <- renderText({
+    st <- states_sel()
+    if (!"dominant_g" %in% names(st) || nrow(st) == 0) return("—")
+    tab <- sort(table(st$dominant_g), decreasing = TRUE)
+    names(tab)[1]
+  })
+  output$state_amb <- renderText({
+    st <- states_sel()
+    if (!"ambiguous" %in% names(st)) return("—")
+    as.character(sum(as_flag(st$ambiguous), na.rm = TRUE))
+  })
+
+  output$state_s_plot <- renderPlotly({
+    st <- states_sel()
+    keep <- intersect(c(OCCUPY_KEYS, CONTINUATION_KEYS), names(st))
+    if (length(keep) == 0) return(empty_plot("No S_t columns"))
+    long <- st %>%
+      select(window_index, all_of(keep)) %>%
+      tidyr::pivot_longer(all_of(keep), names_to = "component", values_to = "score") %>%
+      mutate(
+        split = ifelse(component %in% OCCUPY_KEYS, "Occupy (within-window)", "Continuation vs W_(t-1)"),
+        score = as.numeric(score)
+      )
+    p <- ggplot(long, aes(x = window_index, y = score, color = component, linetype = split, text = paste0(component, ": ", fmt_num(score)))) +
+      geom_line(linewidth = 0.9) +
+      geom_point(size = 2) +
+      scale_color_manual(values = c(
+        S_rotation = "#1b4f72", S_reflection = "#5dade2",
+        S_repetition = "#0e7c66", S_transposition = "#c0392b", S_inversion = "#6c3483"
+      )) +
+      scale_linetype_manual(values = c("Occupy (within-window)" = "solid", "Continuation vs W_(t-1)" = "dashed")) +
+      scale_y_continuous(limits = c(0, 1.05), breaks = seq(0, 1, 0.25)) +
+      labs(x = "window", y = "S_t", color = "component", linetype = "split") +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid.minor = element_blank())
+    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+  })
+
+  output$state_active_plot <- renderPlotly({
+    st <- states_sel()
+    occ <- expand_group_col(st, "occupy_actives", "group")
+    trn <- expand_group_col(st, "transform_actives", "group")
+    if (nrow(occ) == 0 && nrow(trn) == 0) {
+      allg <- expand_group_col(st, "active_groups", "group")
+      if (nrow(allg) == 0) return(empty_plot("No active groups"))
+      allg$split <- "active"
+      tiles <- allg
+    } else {
+      if (nrow(occ) > 0) occ$split <- "occupy"
+      if (nrow(trn) > 0) trn$split <- "continuation"
+      tiles <- dplyr::bind_rows(occ, trn)
+    }
+    tiles$group <- factor(tiles$group, levels = STATE_GROUPS)
+    p <- ggplot(tiles, aes(x = window_index, y = group, fill = split, text = paste(split, group))) +
+      geom_tile(color = "white", width = 0.9, height = 0.8) +
+      scale_fill_manual(values = c(occupy = "#5dade2", continuation = "#0e7c66", active = "#1b4f72")) +
+      scale_x_continuous(breaks = unique(st$window_index)) +
+      labs(x = "window", y = NULL, fill = "active set") +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid = element_blank())
+    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+  })
+
+  output$state_param_table <- DT::renderDT({
+    st <- states_sel()
+    keep <- intersect(
+      c(
+        "window_index", "dominant_g", "active_groups", "n_active", "ambiguous", "competitor_g",
+        "transposition_k", "transposition_confidence", "inversion_axis", "inversion_confidence",
+        "periodicity_lag", "periodicity_lag_confidence", "periodicity_lag_is_one",
+        "previous_window_error", "S_repetition", "S_transposition", "S_inversion",
+        "S_rotation", "S_reflection"
+      ),
+      names(st)
+    )
+    DT::datatable(st[, keep, drop = FALSE], rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE))
+  })
+
+  output$trans_type_plot <- renderPlotly({
+    tr <- trans_sel()
+    if (!"transition_type" %in% names(tr)) return(empty_plot("No transitions"))
+    tr$transition_type <- factor(tr$transition_type, levels = TRANSITION_TYPE_CATALOG$key)
+    p <- ggplot(tr, aes(x = window_index, y = 1, fill = transition_type,
+                        text = paste0(transition_type, "\n", from_g, " → ", to_g))) +
+      geom_tile(color = "white", height = 0.8) +
+      scale_fill_manual(
+        values = c(
+          preservation = "#0e7c66", weakening = "#d4a017", breaking = "#c0392b",
+          transform = "#6c3483", new_established = "#1b4f72", unestablished = "#95a5a6"
+        ),
+        drop = FALSE
+      ) +
+      scale_x_continuous(breaks = unique(tr$window_index)) +
+      scale_y_continuous(breaks = NULL) +
+      labs(x = "window", y = NULL, fill = "type") +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid = element_blank())
+    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+  })
+
+  output$trans_b_plot <- renderPlotly({
+    st <- states_sel()
+    keep <- intersect(B_G_KEYS, names(st))
+    if (length(keep) == 0) return(empty_plot("No B_g columns"))
+    long <- st %>%
+      select(window_index, all_of(keep)) %>%
+      tidyr::pivot_longer(all_of(keep), names_to = "group", values_to = "B") %>%
+      mutate(
+        group = sub("^B_", "", group),
+        B = as.numeric(B)
+      )
+    p <- ggplot(long, aes(x = window_index, y = B, color = group, text = paste0("B_", group, " = ", fmt_num(B)))) +
+      geom_line(linewidth = 0.9) +
+      geom_point(size = 2) +
+      labs(x = "window", y = "B_g,t = C·D", color = "g") +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid.minor = element_blank())
+    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+  })
+
+  output$timeline_png <- renderUI({
+    tid <- selected_timeline()
+    src <- timeline_png_src(tid)
+    tags$img(src = src, alt = tid, style = "max-width: 100%; border: 1px solid #d5d8dc;")
+  })
+
+  output$timeline_md <- renderText({
+    tid <- selected_timeline()
+    md <- read_timeline_md(analysis, tid)
+    if (is.null(md)) return("No committed markdown note for this timeline.")
+    md
+  })
+
+  output$synth_table <- DT::renderDT({
+    syn <- analysis$validation$synthetics
+    req(!is.null(syn))
+    show <- syn
+    if ("expected" %in% names(show)) {
+      show <- dplyr::filter(show, !is.na(expected), expected != "")
+    }
+    DT::datatable(show, rownames = FALSE, options = list(pageLength = 10, scrollX = TRUE))
+  })
+
+  output$periodicity_plot <- renderPlotly({
+    per <- analysis$validation$periodicity
+    req(!is.null(per), nrow(per) > 0)
+    per <- per %>% mutate(
+      extra = as.numeric(.data$mean_extra_vs_previous),
+      k = as.numeric(.data$n_windows),
+      axis = as.character(.data$axis)
+    )
+    p <- ggplot(per, aes(x = source, y = extra, color = axis, shape = factor(k),
+                         text = paste0(source, " K=", k, " ", axis,
+                                       "\nextra=", fmt_num(extra),
+                                       "\nmode lag=", mode_lag))) +
+      geom_hline(yintercept = 0, color = "#95a5a6") +
+      geom_point(size = 2.4, position = position_dodge(width = 0.4)) +
+      labs(x = NULL, y = "extra vs previous-window", color = "axis", shape = "K") +
+      theme_minimal(base_size = 12) +
+      theme(axis.text.x = element_text(angle = 40, hjust = 1), panel.grid.minor = element_blank())
+    ggplotly(p, tooltip = "text") %>% layout(margin = list(b = 80, t = 24))
+  })
+
+  output$generic_table <- DT::renderDT({
+    g <- analysis$validation$vs_generic
+    req(!is.null(g))
+    DT::datatable(g, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE)) %>%
+      DT::formatRound(intersect(c(
+        "pearson_vs_typed_change", "spearman_vs_typed_change",
+        "mean_previous_window_error", "mean_B_max", "frac_preservation", "frac_typed"
+      ), names(g)), 3)
+  })
+
+  output$trans_table <- DT::renderDT({
+    tr <- analysis$validation$transitions
+    req(!is.null(tr))
+    show <- dplyr::filter(tr, .data$song_id == selected_timeline())
+    keep <- intersect(
+      c(
+        "window_index", "transition_type", "from_g", "to_g", "prior_actives", "current_actives",
+        "transposition_k", "inversion_axis", "periodicity_lag", "previous_window_error",
+        "B_repetition", "B_transposition", "B_inversion", "B_max", "B_argmax",
+        "temporary_break", "material_recovered", "regime_change", "state_persistence", "break_duration"
+      ),
+      names(show)
+    )
+    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE, filter = "top",
+                  options = list(pageLength = 8, scrollX = TRUE))
+  })
+
+  output$overview_verdicts <- renderUI({
+    ver <- analysis$validation$verdicts
+    if (is.null(ver) || nrow(ver) == 0) return(NULL)
+    bslib::layout_column_wrap(
+      width = 1 / 4,
+      !!!lapply(c("core", "useful", "exploratory", "drop"), function(kind) {
+        n <- sum(ver$kind == kind, na.rm = TRUE)
+        kpi_card(toupper(kind), as.character(n), "constructs")
+      })
+    )
+  })
+
+  output$verdict_cards <- renderUI({
+    ver <- analysis$validation$verdicts
+    if (is.null(ver) || nrow(ver) == 0) {
+      return(div(class = "caveat", p("No verdicts.csv — using FINDINGS excerpt only.")))
+    }
+    cards <- lapply(seq_len(nrow(ver)), function(i) {
+      row <- ver[i, ]
+      bslib::card(
+        bslib::card_body(
+          span(class = verdict_chip_class(row$kind), row$decision),
+          h4(row$construct),
+          p(class = "mb-0", row$why)
+        )
+      )
+    })
+    bslib::layout_column_wrap(width = 1 / 2, !!!cards)
+  })
+
+  output$pitch_seq_table <- DT::renderDT({
+    ps <- analysis$validation$pitch_seq
+    req(!is.null(ps))
+    show <- ps
+    if ("row_type" %in% names(show)) {
+      show <- dplyr::filter(show, row_type == "score")
+    }
+    keep <- intersect(
+      c(
+        "name", "note", "melodic_transposition_symmetry", "melodic_transposition_k",
+        "melodic_transposition_confidence", "melodic_inversion_symmetry",
+        "melodic_inversion_axis", "melodic_inversion_confidence",
+        "pitch_class_transposition_distribution_similarity",
+        "pitch_class_inversion_distribution_similarity"
+      ),
+      names(show)
+    )
+    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE, options = list(scrollX = TRUE, pageLength = 8))
+  })
+
+  output$bg_table <- DT::renderDT({
+    bg <- analysis$validation$breaking
+    req(!is.null(bg))
+    DT::datatable(bg, rownames = FALSE, filter = "top", options = list(pageLength = 8, scrollX = TRUE)) %>%
+      DT::formatRound(intersect(c("mean_C", "mean_D", "mean_B", "max_B"), names(bg)), 3)
+  })
+
+  output$multimidi_table <- DT::renderDT({
+    mm <- analysis$validation$multimidi
+    req(!is.null(mm))
+    show <- mm
+    if ("feature" %in% names(show)) {
+      show <- dplyr::filter(show, is.na(feature) | feature != "_stratum_size")
+    }
+    DT::datatable(show, rownames = FALSE, filter = "top", options = list(pageLength = 12, scrollX = TRUE)) %>%
+      DT::formatRound(intersect(c("icc", "within_var", "between_var", "median_abs_diff"), names(show)), 3)
   })
 }
 

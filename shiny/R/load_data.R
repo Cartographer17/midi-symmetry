@@ -26,6 +26,13 @@ empty_as_na <- function(x) {
   x
 }
 
+as_flag <- function(x) {
+  if (is.null(x)) return(logical(0))
+  if (is.logical(x)) return(x)
+  if (is.numeric(x)) return(x != 0)
+  tolower(trimws(as.character(x))) %in% c("true", "t", "1", "yes")
+}
+
 load_analysis <- function(data_dir = find_data_dir()) {
   cors <- readr::read_csv(
     file.path(data_dir, "correlations.csv"),
@@ -105,7 +112,8 @@ load_analysis <- function(data_dir = find_data_dir()) {
       file.path("analysis", "features", "windows.csv"),
       file.path("data", "windows_sample.csv")
     )),
-    studies = load_studies()
+    studies = load_studies(),
+    validation = load_validation()
   )
 }
 
@@ -122,6 +130,98 @@ load_optional_csv <- function(candidates) {
   path <- find_existing(candidates)
   if (is.null(path)) return(NULL)
   readr::read_csv(path, show_col_types = FALSE, na = c("", "NA", "NaN"))
+}
+
+
+load_optional_text <- function(candidates) {
+  path <- find_existing(candidates)
+  if (is.null(path)) return(NULL)
+  paste(readLines(path, warn = FALSE), collapse = "\n")
+}
+
+
+find_validation_dir <- function() {
+  find_existing(c(
+    file.path("..", "analysis", "validation"),
+    file.path("analysis", "validation"),
+    file.path("data", "validation"),
+    file.path("shiny", "data", "validation")
+  ))
+}
+
+
+coerce_validation_flags <- function(df) {
+  if (is.null(df) || nrow(df) == 0) return(df)
+  flag_names <- intersect(
+    names(df),
+    c(
+      "ambiguous", "passed", "recovered", "material_recovered",
+      "regime_change", "temporary_break", "periodicity_lag_is_one",
+      "periodicity_beats_previous", "beats_previous", "mostly_repetition"
+    )
+  )
+  for (nm in flag_names) {
+    df[[nm]] <- as_flag(df[[nm]])
+  }
+  df
+}
+
+
+load_validation <- function() {
+  root <- find_validation_dir()
+  empty <- list(dir = NULL)
+  if (is.null(root)) return(empty)
+  read_if <- function(name) {
+    path <- file.path(root, name)
+    if (!file.exists(path)) return(NULL)
+    if (grepl("\\.md$", name)) {
+      return(paste(readLines(path, warn = FALSE), collapse = "\n"))
+    }
+    coerce_validation_flags(
+      readr::read_csv(path, show_col_types = FALSE, na = c("", "NA", "NaN", "None"))
+    )
+  }
+
+  excerpt <- load_optional_text(c(
+    file.path(root, "FINDINGS_EXCERPT.md"),
+    file.path("data", "validation", "FINDINGS_EXCERPT.md"),
+    file.path("shiny", "data", "validation", "FINDINGS_EXCERPT.md")
+  ))
+  findings <- load_optional_text(c(
+    file.path(root, "VALIDATION_FINDINGS.md"),
+    file.path("data", "validation", "FINDINGS_EXCERPT.md")
+  ))
+
+  bundled <- file.path("data", "validation")
+  verdicts <- read_if("verdicts.csv")
+  if (is.null(verdicts) && file.exists(file.path(bundled, "verdicts.csv"))) {
+    verdicts <- coerce_validation_flags(
+      readr::read_csv(file.path(bundled, "verdicts.csv"), show_col_types = FALSE)
+    )
+  }
+
+  timeline_md_dir <- find_existing(c(
+    file.path(root, "example_timelines"),
+    file.path("data", "validation", "example_timelines"),
+    file.path("shiny", "data", "validation", "example_timelines")
+  ))
+
+  list(
+    dir = root,
+    states = read_if("symmetry_states.csv"),
+    transitions = read_if("symmetry_transitions.csv"),
+    synthetics = read_if("state_transition_synthetics.csv"),
+    periodicity = read_if("periodicity_analysis.csv"),
+    multimidi = read_if("conditional_multimidi_reliability.csv"),
+    vs_generic = read_if("state_vs_generic_change.csv"),
+    breaking = read_if("transformation_breaking.csv"),
+    pitch_seq = read_if("pitch_sequence_validation.csv"),
+    timelines = read_if(file.path("example_timelines", "timelines.csv")),
+    verdicts = verdicts,
+    excerpt = excerpt,
+    findings = findings,
+    timeline_md_dir = timeline_md_dir
+  )
 }
 
 
@@ -165,4 +265,42 @@ paired_points <- function(rows, metric, popularity) {
       year = year
     ) %>%
     filter(is.finite(x), is.finite(y), y >= 0)
+}
+
+split_groups <- function(x) {
+  x <- ifelse(is.na(x), "", as.character(x))
+  lapply(strsplit(x, ",", fixed = TRUE), function(parts) {
+    parts <- trimws(parts)
+    parts[nzchar(parts)]
+  })
+}
+
+expand_group_col <- function(df, col, value_name = "group") {
+  if (is.null(df) || nrow(df) == 0 || !col %in% names(df)) {
+    return(tibble::tibble())
+  }
+  rows <- vector("list", nrow(df))
+  groups <- split_groups(df[[col]])
+  for (i in seq_len(nrow(df))) {
+    g <- groups[[i]]
+    if (length(g) == 0) next
+    piece <- df[rep(i, length(g)), , drop = FALSE]
+    piece[[value_name]] <- g
+    rows[[i]] <- piece
+  }
+  bind <- Filter(Negate(is.null), rows)
+  if (length(bind) == 0) return(tibble::tibble())
+  dplyr::bind_rows(bind)
+}
+
+timeline_png_src <- function(id) {
+  file.path("timelines", paste0(id, ".png"))
+}
+
+read_timeline_md <- function(analysis, id) {
+  root <- analysis$validation$timeline_md_dir
+  if (is.null(root)) return(NULL)
+  path <- file.path(root, paste0(id, ".md"))
+  if (!file.exists(path)) return(NULL)
+  paste(readLines(path, warn = FALSE), collapse = "\n")
 }

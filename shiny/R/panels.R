@@ -3,9 +3,12 @@
 }
 
 fmt_num <- function(x, digits = 3) {
-  if (length(x) == 0 || is.null(x) || is.na(x)) return("—")
-  if (abs(x) >= 0.01 || x == 0) formatC(x, format = "f", digits = digits)
-  else formatC(x, format = "e", digits = 2)
+  if (length(x) == 0 || is.null(x)) return("—")
+  vapply(x, function(v) {
+    if (is.null(v) || length(v) == 0 || is.na(v)) return("—")
+    if (abs(v) >= 0.01 || v == 0) formatC(v, format = "f", digits = digits)
+    else formatC(v, format = "e", digits = 2)
+  }, character(1))
 }
 
 fmt_p <- function(x) {
@@ -39,9 +42,10 @@ data_tab_ui <- function(analysis) {
   n_play <- if ("play_count" %in% names(analysis$tracks)) sum(is.finite(analysis$tracks$play_count)) else 0
   sampling <- ctx$sampling %||% "See analysis/features/manifest.json"
   tagList(
+    legacy_banner("Popularity joins are an exploratory corpus study, not a CORE finding."),
     div(
       class = "ms-hero mb-3",
-      div(class = "ms-kicker", "Lakh MIDI × Million Song Dataset"),
+      div(class = "ms-kicker", "Legacy Part 1 · Lakh MIDI × Million Song Dataset"),
       h1("What was scored, and what “popularity” means here")
     ),
     bslib::layout_column_wrap(
@@ -126,18 +130,54 @@ algorithms_tab_ui <- function() {
     div(
       class = "ms-hero mb-3",
       div(class = "ms-kicker", "How the scorer hears a MIDI file"),
-      h1("Algorithms, in musical terms")
+      h1("Algorithms: occupy, continuation, and B_g,t")
     ),
     bslib::card(
       class = "mb-3",
       bslib::card_body(
         class = "ms-prose",
-        p("midi-symmetry does not try to decide if a piece is “good.” It asks how balanced a transcription is under a few classical symmetries: rotation and reflection of rhythm, transposition and inversion of pitch class, and large-scale palindrome or repeat of formal windows."),
-        p("Times are quarter-note beats. The MIDI time signature sets the bar (default 4/4). General MIDI channel 10 is percussion: it counts for rhythm, not for pitch-class or melody. Empty files are treated as vacuously symmetric.")
+        p("The prototype does not ask whether a piece is “good,” and it does not collapse a song to “how much symmetry.” It asks ",
+          strong("which"), " symmetry/transform is active in a window and whether that continuation is preserved, weakened, broken, transformed, or newly established."),
+        p("Times are quarter-note beats. The MIDI time signature sets the bar (default 4/4). General MIDI channel 10 is percussion: it counts for rhythm, not for pitch-class or melody. Empty files are treated as vacuously symmetric."),
+        p(span(class = "ms-chip ms-chip-drop", "DROP / COMPAT"),
+          tags$code("R_s"), " / ", tags$code("P_s"), " and generic production ",
+          tags$code("B_t"), " remain on the 15-metric surface (extract schema 0.6) for plots and old tables. Sequential T/I and per-group ",
+          tags$code("B_g,t"), " live beside them (schema 0.8) and are ", strong("not"), " folded into those aggregates.")
       )
     ),
     bslib::accordion(
       open = TRUE,
+      bslib::accordion_panel(
+        "Occupy vs continuation (the S_t split)",
+        div(
+          class = "ms-prose",
+          p(span(class = "ms-chip ms-chip-occ", "Occupy"),
+            " Beat-class rotation and reflection are ", em("within-window necklace occupation"),
+            ". A regular 4/4 grid scores both near 1.0 even while the next bar is a transposition. Early drafts labeled T_k sequences as preservation because necklace scores stayed high and rhythm-copy cosine of a transposed phrase is 1."),
+          p(span(class = "ms-chip ms-chip-cont", "Continuation"),
+            " ", tags$code("S_repetition"), " is chroma-material copy of ",
+            tags$code("W_(t−1)"), ", not rhythm copy (", tags$code("S_rhythm_repeat"),
+            " is stored beside it). ", tags$code("S_transposition"), " / ",
+            tags$code("S_inversion"), " are sequential T/I vs the previous window, with parameters ",
+            tags$code("k"), ", axis, n, and exact-match confidence. Identity transposition (k=0) is repetition, not a sequence."),
+          p("Soft multi-label: none and multiple allowed; no forced winner. T/I activation is gated on confidence ≥ 0.5.")
+        )
+      ),
+      bslib::accordion_panel(
+        "Sequential melody T/I vs renamed distributional PC scores",
+        div(
+          class = "ms-prose",
+          p("Part 1 keys ", tags$code("pitch_transpositional_symmetry"), " / ",
+            tags$code("pitch_inversion_symmetry"), " are ", strong("distributional PC-necklace"),
+            " scores. Canonical names: ",
+            tags$code("pitch_class_transposition_distribution_similarity"), " / ",
+            tags$code("pitch_class_inversion_distribution_similarity"),
+            ". A shuffled melody with the same histogram can still score high. That mismatch is a validity problem for the old ", em("name"), ", not a bug in the residual."),
+          p("Sequential scores (CLI 16–17, not in ", tags$code("P_s"), "): best k ≠ 0 for ",
+            tags$code("y_i ≈ x_i + k"), "; best axis a for ", tags$code("y_i ≈ a − x_i (mod 12)"),
+            ". Required behaviour (7/7 passed): exact transposition ≈ max; one note change lower; more changes lower; shuffle does not keep the sequential score.")
+        )
+      ),
       bslib::accordion_panel(
         "The shared necklace residual",
         div(
@@ -159,17 +199,21 @@ algorithms_tab_ui <- function() {
             strong("Rotational symmetry"), " is high when the pattern tiles itself under a non-zero spin — four-on-the-floor, a repeating clave. ",
             strong("Reflection symmetry"), " is high when the timeline is a palindrome around some point in the bar (Toussaint-style)."),
           p("Separately, the sequence of inter-onset intervals is compared to its reverse. That whole-span IOI palindrome is not the same as bar-level reflection: a piece can groove symmetrically inside each bar and still accelerate across the form."),
-          p("Overall rhythmic symmetry averages rotation, reflection, and that IOI palindrome.")
+          p(span(class = "ms-chip ms-chip-drop", "DROP / COMPAT"),
+            " Overall rhythmic symmetry ", tags$code("R_s"),
+            " averages rotation, reflection, and that IOI palindrome. Validation: Pearson vs IOI palindrome ≈ 0.907. Report components; do not let R_s stand for “rhythm symmetry.”")
         )
       ),
       bslib::accordion_panel(
-        "Pitch — chromatic necklace and melody contour",
+        "Pitch — distributional necklace (renamed) and melody contour",
         div(
           class = "ms-prose",
           p("Pitched notes (not drums) fill a duration×velocity pitch-class histogram on Z₁₂. ",
-            strong("Transpositional symmetry"), " asks whether some non-zero rotation of the chromatic bracelet looks like the original. Whole-tone, diminished, and chromatic aggregates score high; a single tonic scores 0. That is distributional, not “this motive sequences by a fifth.”"),
-          p(strong("Inversion symmetry"), " is the reflection of the same bracelet. The diatonic collection is famously inversion-symmetric (axis around D); a tight chromatic cluster is not."),
-          p("Melody is the highest sounding pitch at each onset. Sequential contour symmetry is 1 minus the better of retrograde (the line vs its reverse) and retrograde inversion (pairwise sums hugging one axis). Overall pitch symmetry averages transposition, inversion, and that contour score.")
+            strong("Distributional transpositional symmetry"), " asks whether some non-zero rotation of the chromatic bracelet looks like the original. Whole-tone, diminished, and chromatic aggregates score high; a single tonic scores 0. That is ", em("not"), " “this motive sequences by a fifth.”"),
+          p(strong("Distributional inversion symmetry"), " is the reflection of the same bracelet. The diatonic collection is famously inversion-symmetric (axis around D); a tight chromatic cluster is not. Sequential “I inverted the tune” is ", tags$code("melodic_inversion_symmetry"), "."),
+          p("Melody is the highest sounding pitch at each onset. Sequential contour symmetry (already in P_s) is 1 minus the better of retrograde and retrograde inversion. ",
+            tags$code("P_s"), " still averages the two necklace scores and that contour — sequential T/I are extra fields, not folded in. ",
+            span(class = "ms-chip ms-chip-drop", "DROP / COMPAT as primary."))
         )
       ),
       bslib::accordion_panel(
@@ -196,66 +240,113 @@ algorithms_tab_ui <- function() {
         )
       ),
       bslib::accordion_panel(
-        "Contextual breaking — B_t = C_t × D",
+        "Per-group B_g,t = C·D (not a section detector)",
         div(
           class = "ms-prose",
-          p("A separate, first-class definition: large breaking only when prior windows have already established a pattern. Predicted window = mean of priors. C_t is how tightly those priors cluster (0 until two live priors). D_t is 1 − cosine(current, prediction). Irregular-from-the-start music keeps C_t low. See the Windows tab and analysis/CONTEXTUAL.md.")
+          p("For each g ∈ {rotation, reflection, repetition, transposition, inversion}: ",
+            tags$code("C_g,t"), " = confidence g was established; ",
+            tags$code("D_g,t"), " = deviation from g’s prediction; ",
+            tags$code("B_g,t = C_g,t · D_g,t"),
+            ". High B_g means an ", strong("expected established g was violated"),
+            ". It is not a verse/chorus label. Production mean-of-priors ",
+            tags$code("B_t"), " is unchanged and labeled BASELINE only (Legacy Windows tab)."),
+          p("Previous-window ", tags$code("Ŵ = W_(t−1)"), " is the CORE baseline any lag/transform predictor must beat with extra information. ",
+            tags$code("periodicity_lag"), " is exploratory: extra vs previous-window only when a longer period is actually present (ABAB).")
+        )
+      ),
+      bslib::accordion_panel(
+        "Typed transitions and material recovery",
+        div(
+          class = "ms-prose",
+          p("Transitions are typed, not a generic change bit: preservation, weakening, breaking, transform, new_established. AAAA after warmup is preservation of repetition; through-composed T_k is preservation of transposition."),
+          p("A type-only rule g→none→g is not enough: AAABBB is also repetition→none→repetition. Material recovery (pre-break chroma mode vs the returning window) plus persistence ≥ 3 separates a transient glitch from a new instance of the same g-name."),
+          p("Generic previous-window distance already separates “MIDI changed” from “MIDI stayed” (Pearson vs typed change ≈ 0.16). The state table says ", em("how"), " it continued.")
+        )
+      ),
+      bslib::accordion_panel(
+        "Production contextual B_t (baseline / compat)",
+        div(
+          class = "ms-prose",
+          p(span(class = "ms-chip ms-chip-drop", "DROP / COMPAT as detector"),
+            " Large breaking only when prior windows have already established a pattern. Predicted window = mean of priors. C_t is how tightly those priors cluster (0 until two live priors). D_t is 1 − cosine(current, prediction). Irregular-from-the-start music keeps C_t low. See Legacy Windows and analysis/CONTEXTUAL.md. Mean F1 vs synthetic sections was 0.29 (random 0.33).")
         )
       )
     ),
     div(
       class = "caveat mt-3",
       p(strong("Dependence among scores."),
-        " overall_* averages component symmetries. rhythmic_symmetry_breaking is exactly 1 − overall_rhythmic_symmetry (and likewise for pitch). Those pairs are not independent tests — keep that in mind when counting “significant” correlations.")
+        " overall_* averages component symmetries. rhythmic_symmetry_breaking is exactly 1 − overall_rhythmic_symmetry (and likewise for pitch). Those pairs are not independent tests — keep that in mind when counting “significant” correlations on the legacy popularity tab.")
+    )
+  )
+}
+
+score_card <- function(row, chip_class) {
+  bslib::card(
+    bslib::card_body(
+      span(class = chip_class, sprintf("%s · %s", row$family, row$axis)),
+      if (!is.null(row$verdict) && !is.na(row$verdict)) {
+        span(class = verdict_chip_class(row$verdict), row$verdict)
+      },
+      h4(sprintf("%d. %s", row$number, row$title)),
+      p(tags$code(row$key), if (!is.null(row$canonical) && !is.na(row$canonical) && row$canonical != row$key) {
+        tagList(" · canonical ", tags$code(row$canonical))
+      }),
+      p(strong(row$direction), " · range ", row$range),
+      p(row$definition),
+      p(class = "text-muted mb-0", em("In the ear: "), row$musical_example)
     )
   )
 }
 
 scores_tab_ui <- function() {
+  seq_cards <- lapply(seq_len(nrow(SEQUENTIAL_CATALOG)), function(i) {
+    score_card(SEQUENTIAL_CATALOG[i, ], "ms-chip ms-chip-cont")
+  })
   cards <- lapply(seq_len(nrow(METRIC_CATALOG)), function(i) {
     row <- METRIC_CATALOG[i, ]
-    chip <- switch(
-      row$family,
-      "Symmetry" = "ms-chip ms-chip-sym",
-      "Breaking" = "ms-chip ms-chip-brk",
-      "ms-chip ms-chip-evt"
-    )
-    bslib::card(
-      bslib::card_body(
-        span(class = chip, sprintf("%s · %s", row$family, row$axis)),
-        h4(sprintf("%d. %s", row$number, row$title)),
-        p(tags$code(row$key)),
-        p(strong(row$direction), " · range ", row$range),
-        p(row$definition),
-        p(class = "text-muted mb-0", em("In the ear: "), row$musical_example)
-      )
-    )
+    chip <- if (row$role %in% c("occupy")) {
+      "ms-chip ms-chip-occ"
+    } else if (row$role %in% c("compat")) {
+      "ms-chip ms-chip-drop"
+    } else if (row$family %in% c("Breaking", "Compat breaking")) {
+      "ms-chip ms-chip-brk"
+    } else {
+      "ms-chip ms-chip-sym"
+    }
+    score_card(row, chip)
   })
   tagList(
     div(
       class = "ms-hero mb-3",
-      div(class = "ms-kicker", "Convention"),
-      h1("All 15 scores")
+      div(class = "ms-kicker", "Schema 0.8 names · extract schema 0.6 still ships 15 keys"),
+      h1("Scores: sequential T/I, renamed PC necklaces, compat 15")
     ),
     bslib::layout_column_wrap(
-      width = 1 / 3,
-      kpi_card("1–8 Symmetry", "higher = more symmetric", "Range [0, 1]"),
-      kpi_card("9–14 Breaking", "higher = more breaking", "Variance lives in [0, 0.25]"),
-      kpi_card("15 Events", "count of runs", "local breaking ≥ 0.5")
+      width = 1 / 4,
+      kpi_card("16–17 Sequential T/I", "continuation + parameters", "Not in P_s"),
+      kpi_card("3–4 PC necklace", "renamed distributional", "Not sequential T/I"),
+      kpi_card("7–8 R_s / P_s", "DROP / COMPAT", "IOI-heavy / mixed necklace"),
+      kpi_card("Production B_t", "BASELINE only", "Not a section detector")
     ),
+    h3(class = "mt-3", "Sequential continuation (schema 0.8, not in songs.csv aggregates)"),
+    p(class = "ms-prose",
+      "These are the objects that actually move when a motive sequences or inverts. Identity k=0 is repetition. Confidence gating is required before calling T/I active."),
+    bslib::layout_column_wrap(width = 1 / 2, !!!seq_cards),
+    h3(class = "mt-4", "Part 1 production 15 (legacy surface, with verdicts)"),
     p(class = "ms-prose mt-2",
-      "Two families share one run, with opposite “high is interesting” directions on purpose. The deprecated aliases ",
-      tags$code("pitch"), ", ", tags$code("rhythm"), ", and ", tags$code("form"),
-      " were breaking residuals; prefer the named 15-metric surface."),
+      "Two families share one run, with opposite “high is interesting” directions on purpose. Keys 3–4 keep their old names in ",
+      tags$code("songs.csv"), " as aliases of the renamed distributional constructs. ",
+      tags$code("R_s"), " / ", tags$code("P_s"), " are not the research object."),
     bslib::layout_column_wrap(width = 1 / 2, !!!cards)
   )
 }
 
 analysis_tab_ui <- function() {
   tagList(
+    legacy_banner("Chasing popularity is on the ban list. These correlations are a corpus study, not a CORE finding."),
     div(
       class = "ms-hero mb-3",
-      div(class = "ms-kicker", "Score ↔ popularity"),
+      div(class = "ms-kicker", "Legacy Part 1 · score ↔ popularity"),
       h1("Statistical analysis of this sample")
     ),
     bslib::card(

@@ -1,0 +1,17 @@
+construct,decision,why,kind
+"Local S_t vector (occupy vs continuation)",CORE / READY,"Primary time-local object; necklace occupation and continuation must not share one 'how much symmetry' scalar. Do not collapse to R_s / P_s.",core
+"Previous-window Ŵ = W_(t-1)",CORE / READY,"Baseline any lag or transform predictor must beat with extra information. Cheap and often competitive.",core
+"Transform parameters (k, axis, lag, offset)",CORE / READY,"Must travel with the state; scores-only is insufficient. Identity transposition k=0 is repetition not a sequence.",core
+"Soft multi-label active g + params + uncertainty",USEFUL WITH CONDITIONS,"Works if T/I is confidence-gated; palindromic ostinati co-activate; none and multiple allowed; thresholds unfitted.",useful
+"Typed transitions A–E",USEFUL WITH CONDITIONS,"Synthetics recover preservation, breaking, transform, new_established. Weakening under-tested. Occupy rotation→reflection is weak. g-name is not motif identity.",useful
+"B_g,t = C·D linked to transitions",USEFUL WITH CONDITIONS,"Means expected established g was violated — not a section boundary. Linking B_g to typed transitions is the usable object.",useful
+"Temporary vs regime (material recovery + persistence)",USEFUL WITH CONDITIONS,"Type recovery alone confuses AAABBB with a glitch; chroma-mode companion and persistence ≥ 3 are required.",useful
+"State vs generic MIDI change",USEFUL WITH CONDITIONS,"Pearson(previous-window D, typed change) ≈ 0.16. High generic-D windows are still ~48% preservation. Which-g is extra labeling not a stronger change detector.",useful
+"Conditional multi-MIDI of time-local features",USEFUL WITH CONDITIONS,"conf_repetition ICC 0.83 on ALL (n_songs=16). Rotation ICC 0.31. comparable_arrangement collapses to n_songs=4 — arrangement twins; do not cherry-pick.",useful
+"periodicity_lag",EXPLORATORY ONLY,"Extra vs previous-window only on true periods (ABAB mode lag=2 extra 0.228). AAAA/ostinato/rotation are lag=1. Keep selected lag; not a default.",exploratory
+"Conditional multi-MIDI comparable-arrangement stratum",EXPLORATORY ONLY,"N collapses to 4 songs / 4 pairs with near-1 ICCs. Arrangement agreement not a newly trustworthy song trait.",exploratory
+"Section-boundary F1 as success",DROP / COMPAT ONLY,"External check; production B_t mean F1 0.29 vs random 0.33. Not the objective. Do not retune to chorus detection.",drop
+"Song-level R_s / P_s as primary",DROP / COMPAT ONLY,"R_s is IOI-dominated (r≈0.907 vs palindrome). P_s mixes necklace + contour and has poor song-trait ICC. Kept for viz/compat.",drop
+"Heuristic song-level how much symmetry",DROP / COMPAT ONLY,"Wrong question for the next design. The object is which g is active locally and how it continues.",drop
+"Production B_t (mean-of-priors)",DROP / COMPAT ONLY,"Keep as BASELINE only. Weak/drop as a section-boundary detector. Per-group B_g,t is the experimental object.",drop
+"Part 2 NN / embeddings",DROP,"Prototype is not a dataset or a representation for learning yet. Preprocessing constraints first.",drop

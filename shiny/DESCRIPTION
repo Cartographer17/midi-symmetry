@@ -1,8 +1,10 @@
 Package: midiSymmetryShiny
-Title: Explore midi-symmetry scores vs MSD popularity
-Version: 0.1.0
-Description: Local Shiny app that explains LMD/MSD, the 15 midi-symmetry
-    scores, and the committed score-vs-popularity analysis tables.
+Title: Explore midi-symmetry states, typed transitions, and validation verdicts
+Version: 0.8.0
+Description: Local Shiny app that teaches occupy vs continuation in local S_t,
+    typed transitions, transform-specific B_g,t, and the CORE / DROP
+    classification from validation findings. Legacy Part 1 popularity tabs
+    remain as secondary corpus studies. No LMD download required.
 Depends: R (>= 4.1)
 Imports: shiny, bslib, ggplot2, dplyr, tibble, tidyr, readr, jsonlite, DT, plotly, scales
 Encoding: UTF-8
