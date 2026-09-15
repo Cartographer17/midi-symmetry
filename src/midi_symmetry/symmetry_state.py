@@ -1,0 +1,520 @@
+"""Time-local symmetry STATE and typed transitions (prototype).
+
+Not a song-level “how much symmetry” score. Each window carries an
+interpretable vector ``S_t`` and a soft multi-label of *active*
+symmetries/transforms. Steps are typed:
+
+* preservation (g→g)
+* weakening (same g, score drops)
+* breaking (g→none, no strong replacement)
+* transform (g1→g2)
+* new_established (none→g)
+
+``R_s`` / ``P_s`` / mean-of-priors ``B_t`` are not used as the primary
+object. Thresholds below are documented defaults, not fitted to labels.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Sequence
+
+from midi_symmetry.contextual import predicted_distance
+from midi_symmetry.form import chroma_windows, notes_by_onset_window
+from midi_symmetry.mathutil import (
+    circular_reflection_break,
+    circular_rotation_break,
+    clamp01,
+    cosine_similarity,
+    l1_normalize,
+)
+from midi_symmetry.notes import Note
+from midi_symmetry.pitch import align_melodic_transform, pitch_class_sequence, pitch_score
+from midi_symmetry.rhythm import beat_class_histogram, ioi_palindrome_break
+from midi_symmetry.transform_breaking import _best_reflection, _best_rotation, _energy, _ready
+from midi_symmetry.validation.predictors import periodicity_lag_detail
+
+# Documented, unfitted.
+ACTIVE_MIN = 0.70
+WEAK_DROP = 0.12
+BROKEN_MAX = 0.45
+AMBIGUITY_GAP = 0.10
+RECOVERY_HORIZON = 2
+PERSISTENCE_MIN = 3
+
+STATE_GROUPS = (
+    "rotation",
+    "reflection",
+    "repetition",
+    "transposition",
+    "inversion",
+)
+
+TRANSITION_TYPES = (
+    "preservation",
+    "weakening",
+    "breaking",
+    "transform",
+    "new_established",
+    "unestablished",
+)
+
+
+def _span(notes: Sequence[Note]) -> tuple[float, float]:
+    start = min(n.onset for n in notes)
+    end = max(n.offset for n in notes)
+    if end <= start:
+        end = start + 1.0
+    return start, end
+
+
+def _sim(a: Sequence[float], b: Sequence[float]) -> float:
+    if not a or not b or _energy(a) <= 0 or _energy(b) <= 0:
+        return 0.0
+    return clamp01(max(0.0, cosine_similarity(_ready(a), _ready(b))))
+
+
+def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
+    """Within-window necklace / contour occupation scores."""
+    empty = {
+        "S_rotation": 1.0 if not notes else 0.0,
+        "S_reflection": 1.0 if not notes else 0.0,
+        "rotation_offset": 0,
+        "reflection_axis": 0,
+        "S_ioi_palindrome": 1.0 if not notes else 0.0,
+        "S_pc_transposition_distribution": 1.0 if not notes else 0.0,
+        "S_pc_inversion_distribution": 1.0 if not notes else 0.0,
+        "n_notes": len(notes),
+        "n_pitched": sum(1 for n in notes if not n.is_drum),
+    }
+    if not notes:
+        return empty
+    hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar)
+    rot_res, rot_s = circular_rotation_break(hist)
+    ref_res, ref_a = circular_reflection_break(hist)
+    pitch = pitch_score(notes)
+    return {
+        "S_rotation": float(1.0 - rot_res),
+        "S_reflection": float(1.0 - ref_res),
+        "rotation_offset": int(rot_s),
+        "reflection_axis": int(ref_a),
+        "S_ioi_palindrome": float(1.0 - ioi_palindrome_break(notes)),
+        "S_pc_transposition_distribution": float(pitch["transpositional_symmetry"]),
+        "S_pc_inversion_distribution": float(pitch["inversion_symmetry"]),
+        "n_notes": len(notes),
+        "n_pitched": sum(1 for n in notes if not n.is_drum),
+    }
+
+
+def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str, Any]:
+    """How W_t continues W_{t-1}: score, params, error per group."""
+    blank = {
+        "S_repetition": 0.0,
+        "S_transposition": 0.0,
+        "S_inversion": 0.0,
+        "S_rotation_step": 0.0,
+        "S_reflection_step": 0.0,
+        "repetition_error": 1.0,
+        "transposition_k": None,
+        "transposition_n": 0,
+        "transposition_confidence": 0.0,
+        "inversion_axis": None,
+        "inversion_n": 0,
+        "inversion_confidence": 0.0,
+        "rotation_step_offset": None,
+        "reflection_step_axis": None,
+        "source_transposition": "none",
+        "source_inversion": "none",
+        "previous_window_error": 1.0,
+    }
+    if prev is None:
+        return blank
+    rep_r = _sim(prev["rhythm"], curr["rhythm"])
+    rep_c = _sim(prev["chroma"], curr["chroma"])
+    rot_off, rot_fit = _best_rotation(_ready(prev["rhythm"]), _ready(curr["rhythm"])) if _energy(prev["rhythm"]) and _energy(curr["rhythm"]) else (None, -1.0)
+    ref_ax, ref_fit = _best_reflection(_ready(prev["rhythm"]), _ready(curr["rhythm"])) if _energy(prev["rhythm"]) and _energy(curr["rhythm"]) else (None, -1.0)
+    tr_k, tr_fit = _best_rotation(_ready(prev["chroma"]), _ready(curr["chroma"])) if _energy(prev["chroma"]) and _energy(curr["chroma"]) else (None, -1.0)
+    inv_a, inv_fit = _best_reflection(_ready(prev["chroma"]), _ready(curr["chroma"])) if _energy(prev["chroma"]) and _energy(curr["chroma"]) else (None, -1.0)
+
+    mx = pitch_class_sequence(prev["notes"])
+    my = pitch_class_sequence(curr["notes"])
+    mel_t = align_melodic_transform(mx, my, kind="transpose", allow_identity=True)
+    mel_i = align_melodic_transform(mx, my, kind="invert", allow_identity=True)
+
+    # Identity continuation is repetition, not transposition.
+    seq_t = float(mel_t["score"]) if int(mel_t["parameter"]) != 0 else 0.0
+    seq_t_conf = float(mel_t["confidence"]) if int(mel_t["parameter"]) != 0 else 0.0
+    chroma_t = float(clamp01(max(0.0, tr_fit))) if tr_k not in (None, 0) else 0.0
+    if seq_t >= chroma_t:
+        t_score, t_src, t_k = seq_t, "melody", int(mel_t["parameter"]) if seq_t > 0 else None
+        t_conf = seq_t_conf
+    else:
+        t_score, t_src, t_k = chroma_t, "chroma", int(tr_k) if chroma_t > 0 else None
+        t_conf = chroma_t
+
+    seq_i = float(mel_i["score"])
+    chroma_i = float(clamp01(max(0.0, inv_fit)))
+    if seq_i >= chroma_i:
+        i_score, i_src, i_ax = seq_i, "melody", int(mel_i["parameter"])
+        i_conf = float(mel_i["confidence"])
+    else:
+        i_score, i_src, i_ax = chroma_i, "chroma", int(inv_a) if inv_a is not None else 0
+        i_conf = chroma_i
+
+    rot_score = float(clamp01(max(0.0, rot_fit))) if rot_off not in (None, 0) else 0.0
+    ref_score = float(clamp01(max(0.0, ref_fit)))
+    repetition = float(rep_c)
+    rhythm_repeat = float(rep_r)
+
+    return {
+        "S_repetition": float(repetition),
+        "S_rhythm_repeat": float(rhythm_repeat),
+        "S_transposition": float(t_score),
+        "S_inversion": float(i_score),
+        "S_rotation_step": float(rot_score),
+        "S_reflection_step": float(ref_score),
+        "repetition_error": float(1.0 - repetition),
+        "transposition_k": t_k,
+        "transposition_n": int(mel_t["n"]),
+        "transposition_confidence": float(t_conf),
+        "inversion_axis": i_ax,
+        "inversion_n": int(mel_i["n"]),
+        "inversion_confidence": float(i_conf),
+        "rotation_step_offset": int(rot_off) if rot_off is not None else None,
+        "reflection_step_axis": int(ref_ax) if ref_ax is not None else None,
+        "source_transposition": t_src,
+        "source_inversion": i_src,
+        "previous_window_error": float(1.0 - repetition),
+        "melody_k0_score": float(mel_t["score"]) if int(mel_t["parameter"]) == 0 else 0.0,
+    }
+
+
+def _soft_actives(scores: dict[str, float]) -> tuple[list[str], str, bool, str]:
+    """Soft multi-label. No forced single winner."""
+    ranked = sorted(scores.items(), key=lambda kv: -kv[1])
+    actives = [g for g, s in ranked if s >= ACTIVE_MIN]
+    if not ranked or ranked[0][1] < ACTIVE_MIN:
+        return [], "none", False, ""
+    top_g, top_s = ranked[0]
+    ambiguous = False
+    competitor = ""
+    if len(ranked) > 1 and (top_s - ranked[1][1]) < AMBIGUITY_GAP and ranked[1][1] >= ACTIVE_MIN - 0.05:
+        ambiguous = True
+        competitor = ranked[1][0]
+    return actives, top_g, ambiguous, competitor
+
+
+def _transition_type(
+    prior: list[str],
+    current: list[str],
+    prior_scores: dict[str, float],
+    current_scores: dict[str, float],
+) -> tuple[str, str, str]:
+    """Return (type, from_g, to_g). Types are not lumped as generic change."""
+    prior_set, cur_set = set(prior), set(current)
+    if not prior_set and not cur_set:
+        return "unestablished", "none", "none"
+    if not prior_set and cur_set:
+        return "new_established", "none", current[0]
+    if prior_set and not cur_set:
+        return "breaking", prior[0] if prior else "none", "none"
+    # Both nonempty.
+    dropped = [g for g in prior if g not in cur_set]
+    gained = [g for g in current if g not in prior_set]
+    shared = [g for g in current if g in prior_set]
+    if dropped and gained:
+        return "transform", dropped[0], gained[0]
+    if gained and not dropped:
+        return "new_established", prior[0] if prior else "none", gained[0]
+    if dropped and not gained:
+        return "breaking", dropped[0], "none"
+    # Same set: preservation vs weakening.
+    if shared:
+        g = shared[0]
+        drop = float(prior_scores.get(g, 0.0)) - float(current_scores.get(g, 0.0))
+        if drop >= WEAK_DROP:
+            return "weakening", g, g
+        return "preservation", g, g
+    return "unestablished", "none", "none"
+
+
+def _gated(score: float, confidence: float | None) -> float:
+    """Activation belief: a high fit with low exact-match confidence is not active g."""
+    s = float(score or 0.0)
+    if confidence is None:
+        return s
+    c = float(confidence)
+    if c >= 0.5:
+        return s
+    return s * c
+
+
+def _cont_map(row: dict[str, Any]) -> dict[str, float]:
+    """Active *transformation* candidates (how W_t continues W_{t-1})."""
+    return {
+        "repetition": float(row.get("S_repetition") or 0.0),
+        "transposition": _gated(row.get("S_transposition") or 0.0, row.get("transposition_confidence")),
+        "inversion": _gated(row.get("S_inversion") or 0.0, row.get("inversion_confidence")),
+    }
+
+
+def _occupy_map(row: dict[str, Any]) -> dict[str, float]:
+    """How the window occupies necklace states (not a continuation)."""
+    return {
+        "rotation": float(row.get("S_rotation") or 0.0),
+        "reflection": float(row.get("S_reflection") or 0.0),
+    }
+
+
+def _score_map(row: dict[str, Any]) -> dict[str, float]:
+    """Soft confidences reported for every g (occupy ∪ continuation)."""
+    return {**_occupy_map(row), **_cont_map(row)}
+
+
+def analyze_state_series(
+    notes: Sequence[Note],
+    *,
+    beats_per_bar: float = 4.0,
+    n_windows: int = 8,
+    song_id: str | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (state rows, transition rows)."""
+    notes = list(notes)
+    if len(notes) < 2:
+        return [], []
+    start, end = _span(notes)
+    k = max(2, int(n_windows))
+    width = (end - start) / k
+    buckets = notes_by_onset_window(notes, start, end, k)
+    chroma = chroma_windows(notes, start, end, k)
+    payloads = []
+    for i, bucket in enumerate(buckets):
+        payloads.append(
+            {
+                "notes": bucket,
+                "chroma": chroma[i],
+                "rhythm": beat_class_histogram(bucket, beats_per_bar=beats_per_bar),
+                "start_time": start + i * width,
+                "end_time": start + (i + 1) * width,
+            }
+        )
+
+    states: list[dict[str, Any]] = []
+    for t, cur in enumerate(payloads):
+        occupy = _window_occupy(cur["notes"], beats_per_bar)
+        prev = payloads[t - 1] if t else None
+        step = _continuation(prev, cur)
+        chroma_hist = [p["chroma"] for p in payloads[:t]]
+        lag = periodicity_lag_detail(chroma_hist, cur["chroma"])
+        note_d = abs(len(cur["notes"]) - (len(prev["notes"]) if prev else 0))
+        onset_d = abs(
+            len({round(n.onset, 5) for n in cur["notes"]})
+            - (len({round(n.onset, 5) for n in prev["notes"]}) if prev else 0)
+        )
+        pitch_d = predicted_distance(cur["chroma"], prev["chroma"] if prev else None)
+        chroma_mode = int(max(range(len(cur["chroma"])), key=lambda i: cur["chroma"][i])) if cur["chroma"] and max(cur["chroma"]) > 0 else None
+        row = {
+            "song_id": song_id,
+            "window_index": t,
+            "n_windows": k,
+            "start_time": cur["start_time"],
+            "end_time": cur["end_time"],
+            **occupy,
+            **step,
+            "S_rotation": occupy["S_rotation"],
+            "S_reflection": occupy["S_reflection"],
+            "periodicity_lag": lag["lag"],
+            "periodicity_lag_confidence": lag["lag_confidence"],
+            "periodicity_lag_error": lag["prediction_error"],
+            "periodicity_lag_is_one": lag["lag_is_one"],
+            "periodicity_beats_previous": lag["beats_previous_window"],
+            "periodicity_lag_margin": lag["lag_margin"],
+            "note_density_change": float(note_d),
+            "onset_density_change": float(onset_d),
+            "pitch_distribution_change": float(pitch_d),
+            "chroma_mode": chroma_mode,
+        }
+        scores = _score_map(row)
+        occupy = _occupy_map(row)
+        cont = _cont_map(row)
+        occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy)
+        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(cont)
+        # Combined display: continuation first, then occupy. No forced winner.
+        actives = list(dict.fromkeys(tr_act + occ_act))
+        if tr_dom != "none":
+            dominant, amb, rival = tr_dom, tr_amb, tr_rival
+        else:
+            dominant, amb, rival = occ_dom, occ_amb, occ_rival
+        row["active_groups"] = ",".join(actives) if actives else ""
+        row["occupy_actives"] = ",".join(occ_act)
+        row["transform_actives"] = ",".join(tr_act)
+        row["n_active"] = len(actives)
+        row["dominant_g"] = dominant
+        row["ambiguous"] = bool(amb or (len(tr_act) > 1))
+        row["competitor_g"] = rival
+        row["conf_rotation"] = scores["rotation"]
+        row["conf_reflection"] = scores["reflection"]
+        row["conf_repetition"] = scores["repetition"]
+        row["conf_transposition"] = scores["transposition"]
+        row["conf_inversion"] = scores["inversion"]
+        # Transform-specific breaking: C from prior occupancy/continuation, D now.
+        states.append(row)
+
+    # Fill B_g,t using prior confidence × current deviation from that g.
+    for t, row in enumerate(states):
+        prev = states[t - 1] if t else None
+        scores = _score_map(row)
+        for g in STATE_GROUPS:
+            if prev is None:
+                c_g = 0.0
+            else:
+                c_g = float(_score_map(prev)[g])
+            d_g = 1.0 - float(scores[g])
+            row[f"C_{g}"] = c_g
+            row[f"D_{g}"] = d_g
+            row[f"B_{g}"] = float(clamp01(c_g * d_g))
+        row["B_max"] = max(row[f"B_{g}"] for g in STATE_GROUPS)
+        row["B_argmax"] = max(STATE_GROUPS, key=lambda g: row[f"B_{g}"])
+
+    transitions = _build_transitions(states)
+    return states, transitions
+
+
+def _build_transitions(states: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out = []
+    for t, row in enumerate(states):
+        prev = states[t - 1] if t else None
+        prior_cont = (prev["transform_actives"].split(",") if prev and prev.get("transform_actives") else [])
+        cur_cont = row["transform_actives"].split(",") if row.get("transform_actives") else []
+        prior_occ = (prev["occupy_actives"].split(",") if prev and prev.get("occupy_actives") else [])
+        cur_occ = row["occupy_actives"].split(",") if row.get("occupy_actives") else []
+        prior_cont = [g for g in prior_cont if g]
+        cur_cont = [g for g in cur_cont if g]
+        prior_occ = [g for g in prior_occ if g]
+        cur_occ = [g for g in cur_occ if g]
+        prior_cs = _cont_map(prev) if prev else {g: 0.0 for g in ("repetition", "transposition", "inversion")}
+        cur_cs = _cont_map(row)
+        ttype, g_from, g_to = _transition_type(prior_cont, cur_cont, prior_cs, cur_cs)
+        occupy_type, occupy_from, occupy_to = _transition_type(
+            prior_occ,
+            cur_occ,
+            _occupy_map(prev) if prev else {"rotation": 0.0, "reflection": 0.0},
+            _occupy_map(row),
+        )
+        # Continuation-first, but occupy can still surface rotation↔reflection
+        # even when continuation called the step a break / empty.
+        if occupy_type == "transform" and ttype in {"preservation", "unestablished", "breaking"}:
+            ttype, g_from, g_to = occupy_type, occupy_from, occupy_to
+        elif ttype in {"preservation", "unestablished"} and occupy_type in {
+            "transform",
+            "breaking",
+            "new_established",
+        }:
+            ttype, g_from, g_to = occupy_type, occupy_from, occupy_to
+        prior_actives = list(dict.fromkeys(prior_cont + prior_occ))
+        cur_actives = list(dict.fromkeys(cur_cont + cur_occ))
+        prior_scores = {**(_occupy_map(prev) if prev else {}), **prior_cs}
+        cur_scores = {**_occupy_map(row), **cur_cs}
+        expected_g = prev["dominant_g"] if prev else "none"
+        expected_score = float(prior_scores.get(expected_g, 0.0)) if expected_g not in (None, "", "none") else 0.0
+        observed_score = float(cur_scores.get(expected_g, 0.0)) if expected_g not in (None, "", "none") else max(cur_scores.values() or [0.0])
+        deviation = float(expected_score - observed_score) if expected_g not in (None, "", "none") else float(row.get("previous_window_error") or 0.0)
+        # Recovery: broken g returns soon.
+        recovery = None
+        recovered = False
+        material_recovered = False
+        if ttype == "breaking" and g_from != "none":
+            prior_mode = prev.get("chroma_mode") if prev else None
+            for dt in range(1, RECOVERY_HORIZON + 1):
+                if t + dt < len(states):
+                    later = states[t + dt]["active_groups"].split(",") if states[t + dt]["active_groups"] else []
+                    if g_from in later:
+                        recovery = dt
+                        recovered = True
+                        material_recovered = prior_mode is not None and states[t + dt].get("chroma_mode") == prior_mode
+                        break
+        # Persistence of current dominant looking forward.
+        persist = 1
+        if row["dominant_g"] != "none":
+            for dt in range(1, len(states) - t):
+                if states[t + dt]["dominant_g"] == row["dominant_g"]:
+                    persist += 1
+                else:
+                    break
+        regime = persist >= PERSISTENCE_MIN and not recovered
+        out.append(
+            {
+                "song_id": row.get("song_id"),
+                "window_index": t,
+                "start_time": row["start_time"],
+                "end_time": row["end_time"],
+                "prior_actives": ",".join(prior_actives),
+                "current_actives": ",".join(cur_actives),
+                "prior_dominant": prev["dominant_g"] if prev else "none",
+                "current_dominant": row["dominant_g"],
+                "prior_confidence": (max(prior_scores.values()) if prev else 0.0),
+                "current_confidence": max(cur_scores.values()) if cur_scores else 0.0,
+                "expected_continuation_g": expected_g,
+                "expected_score": expected_score,
+                "observed_score": observed_score,
+                "deviation": deviation,
+                "transition_type": ttype,
+                "from_g": g_from,
+                "to_g": g_to,
+                "ambiguous": row["ambiguous"],
+                "competitor_g": row["competitor_g"],
+                "transposition_k": row.get("transposition_k"),
+                "inversion_axis": row.get("inversion_axis"),
+                "rotation_offset": row.get("rotation_offset"),
+                "reflection_axis": row.get("reflection_axis"),
+                "rotation_step_offset": row.get("rotation_step_offset"),
+                "periodicity_lag": row.get("periodicity_lag"),
+                "periodicity_lag_confidence": row.get("periodicity_lag_confidence"),
+                "periodicity_lag_error": row.get("periodicity_lag_error"),
+                "previous_window_error": row.get("previous_window_error"),
+                "prediction_error": row.get("repetition_error"),
+                "B_rotation": row.get("B_rotation"),
+                "B_reflection": row.get("B_reflection"),
+                "B_repetition": row.get("B_repetition"),
+                "B_transposition": row.get("B_transposition"),
+                "B_inversion": row.get("B_inversion"),
+                "B_max": row.get("B_max"),
+                "B_argmax": row.get("B_argmax"),
+                "recovery_time": recovery,
+                "recovered": recovered,
+                "material_recovered": material_recovered,
+                "state_persistence": persist,
+                "regime_change": regime and ttype in {"transform", "new_established", "breaking"} and not material_recovered,
+                "temporary_break": material_recovered,
+                "note_density_change": row.get("note_density_change"),
+                "onset_density_change": row.get("onset_density_change"),
+                "pitch_distribution_change": row.get("pitch_distribution_change"),
+                "n_active": row.get("n_active"),
+            }
+        )
+    for i, row in enumerate(out):
+        if row["transition_type"] != "breaking":
+            row["break_duration"] = 0
+            continue
+        dur = 0
+        for later in out[i:]:
+            if later["transition_type"] == "breaking":
+                dur += 1
+            else:
+                break
+        row["break_duration"] = dur
+    return out
+
+
+def summarize_transitions(rows: list[dict[str, Any]], source: str) -> dict[str, Any]:
+    types = {k: 0 for k in TRANSITION_TYPES}
+    for row in rows:
+        types[row["transition_type"]] = types.get(row["transition_type"], 0) + 1
+    return {
+        "source": source,
+        "n_windows": len(rows),
+        **{f"n_{k}": v for k, v in types.items()},
+        "n_ambiguous": sum(1 for r in rows if r.get("ambiguous")),
+        "n_recovered": sum(1 for r in rows if r.get("recovered")),
+        "n_regime": sum(1 for r in rows if r.get("regime_change")),
+        "mean_B_max": (sum(float(r.get("B_max") or 0) for r in rows) / len(rows)) if rows else 0.0,
+    }

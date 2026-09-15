@@ -480,6 +480,7 @@ def write_findings(path, bundle: dict[str, Any]) -> None:
         ]
     )
     lines.extend(_redesign_section(bundle))
+    lines.extend(_state_section(bundle))
     path.write_text("\n".join(lines) + "\n")
 
 
@@ -1091,6 +1092,387 @@ def _redesign_section(bundle: dict[str, Any]) -> list[str]:
             "`B_t` still does not find structural boundaries; `R_s` is IOI-heavy;",
             "multi-MIDI ICC on this L-prefix slice is still poor for song-level `P_s`.",
             "Part 1 production remains usable: 15 keys, extract schema 0.6, Shiny catalog.",
+            "",
+        ]
+    )
+    return lines
+
+
+STATE_HEADING = "## Symmetry-state and transition validation"
+
+
+def upsert_state_findings(path, bundle: dict[str, Any]) -> None:
+    """Replace/append the state section without rewriting earlier findings."""
+    from pathlib import Path
+
+    path = Path(path)
+    text = path.read_text() if path.is_file() else ""
+    if STATE_HEADING in text:
+        text = text.split(STATE_HEADING)[0].rstrip() + "\n\n"
+    elif text and not text.endswith("\n"):
+        text += "\n"
+    path.write_text(text + "\n".join(_state_section(bundle)) + "\n")
+
+
+def _state_section(bundle: dict[str, Any]) -> list[str]:
+    checks = bundle.get("state_checks") or []
+    summaries = bundle.get("state_summaries") or []
+    period = bundle.get("periodicity_rows") or []
+    generic = bundle.get("state_generic_rows") or []
+    mm = bundle.get("state_multimidi") or []
+    trans = bundle.get("state_transitions") or []
+    n_ok = sum(1 for c in checks if c.get("passed") in (True, "True", "true", 1, "1"))
+    types: dict[str, int] = {}
+    for row in trans:
+        key = str(row.get("transition_type") or "")
+        types[key] = types.get(key, 0) + 1
+    failed = [c for c in checks if not c.get("passed")]
+    extra = next((r for r in generic if r.get("block") == "extra_info"), {})
+    high_g = next((r for r in generic if r.get("block") == "high_generic_overlap"), {})
+    assoc = [r for r in generic if r.get("block") == "association"]
+    by_type = [r for r in generic if r.get("block") == "mean_generic_by_type"]
+    pitch8 = [r for r in period if r.get("axis") == "pitch" and int(r.get("n_windows") or 0) == 8]
+    abab = next((r for r in pitch8 if r.get("source") == "abab"), {})
+    aaaa = next((r for r in pitch8 if r.get("source") == "aaaa"), {})
+    sizes = [r for r in mm if r.get("feature") == "_stratum_size"]
+    n_lmd = bundle.get("state_n_lmd") or 0
+    n_real = bundle.get("state_n_real") or 0
+
+    def _icc_row(stratum: str, feat: str) -> dict[str, Any]:
+        for row in mm:
+            if row.get("stratum") == stratum and row.get("feature") == feat:
+                return row
+        return {}
+
+    lines = [
+        STATE_HEADING,
+        "",
+        "Last major viability pass before designing the actual project.",
+        "Shift: not “how much symmetry does this song have?” but whether we can",
+        "infer **which** symmetry/transform is active locally, and detect when",
+        "music preserves, weakens, breaks, or changes that symmetry.",
+        "`R_s` / `P_s` stay for compatibility and plots only. Ban list held:",
+        "no full LMD, no popularity/genre, no NN/embeddings, no F1-as-success,",
+        "no sideways expansion.",
+        "",
+        f"Synthetic state checks: **{n_ok}/{len(checks)} passed**. "
+        f"Typed-transition counts (this run): "
+        + ", ".join(f"{k}={v}" for k, v in sorted(types.items()))
+        + ".",
+        f"Example real-MIDI timelines scored: {n_real}. LMD rows reused (not re-streamed): {n_lmd}.",
+        "",
+        "Thresholds are documented defaults (`ACTIVE_MIN=0.70`, `WEAK_DROP=0.12`,",
+        "`BROKEN_MAX=0.45`, `AMBIGUITY_GAP=0.10`, `RECOVERY_HORIZON=2`,",
+        "`PERSISTENCE_MIN=3`), not fitted to labels. Continuation T/I is gated:",
+        "a high sequential *fit* with exact-match confidence `<0.5` is not an active g.",
+        "",
+        "### 1. Is the local vector `S_t` the right primary object?",
+        "",
+        "Yes, with a split the prototype now makes explicit. `S_t` keeps",
+        "interpretable components (`S_rotation`, `S_reflection` = within-window",
+        "necklace *occupation*; `S_repetition`, `S_transposition`, `S_inversion` =",
+        "how `W_t` *continues* `W_{t-1}`). Collapsing to `R_s`/`P_s` hid that a",
+        "regular 4/4 grid occupies rotation+reflection near 1.0 even while the",
+        "continuation is a transposition. Occupation and continuation must not",
+        "share a single “active set” without that split: early drafts labeled",
+        "`T_k(A)` sequences as preservation because necklace scores stayed high",
+        "and rhythm-copy cosine of a transposed phrase is 1. `S_repetition` is",
+        "now chroma-material copy, not rhythm copy (`S_rhythm_repeat` is stored",
+        "beside it). Aggregates remain for compat/viz only.",
+        "",
+        "### 2. Can we infer which symmetry is currently active?",
+        "",
+        "Partially. Soft multi-label works: none is allowed (first window, weak",
+        "irregular), multiple are allowed (palindromic ostinato = repetition +",
+        "necklace occupy + often inversion of a near-palindrome). No forced",
+        "single winner. Each candidate keeps score, confidence, parameters",
+        "(`k`, axis, lag, rotation offset), supporting window, prediction error,",
+        "and competitor. Accidental sequential T/I on unrelated phrases scored",
+        "`~0.73` with exact-match confidence `0.25` — activating on fit alone",
+        "was a false positive; gating on confidence is required. Inversion still",
+        "co-fires on palindromic A phrases (that is musically true of the",
+        "material, not a continuation invert). Dominant g is continuation-first.",
+        "",
+        "### 3. Are typed transitions A–E distinguishable?",
+        "",
+        "On controlled synthetics, yes enough to keep the types rather than a",
+        "generic “change” bit:",
+        "",
+    ]
+    if summaries:
+        lines.extend(
+            [
+                "| source | expected | n_pres | n_weak | n_break | n_transform | n_new | n_unest |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for row in summaries:
+            lines.append(
+                f"| {row.get('source')} | {row.get('expected')} | {row.get('n_preservation')} | "
+                f"{row.get('n_weakening')} | {row.get('n_breaking')} | {row.get('n_transform')} | "
+                f"{row.get('n_new_established')} | {row.get('n_unestablished')} |"
+            )
+        lines.append("")
+    if failed:
+        lines.append("Failed synthetic checks:")
+        for row in failed:
+            lines.append(f"- `{row.get('source')}` / `{row.get('check')}`: {row.get('detail')}")
+        lines.append("")
+    else:
+        lines.append("All automated state-transition checks passed on this seed.")
+        lines.append("")
+    lines.extend(
+        [
+            "AAAA after warmup is preservation of repetition. Through-composed",
+            "`T_k` is preservation of *transposition* (not lumped with AAAA).",
+            "Invert alternation preserves inversion. `AAA→T_k(A)→repeat` is",
+            "typed transform then new repetition. AAAB with a short unmatched B",
+            "is breaking (g→none) then a one-window new repetition that does not",
+            "yet persist. Weakening is rare on these all-or-nothing fixtures —",
+            "the type exists in code (`same g`, score drop `≥0.12`) but the",
+            "synthetics jump the threshold. Rotation→reflection occupy change is",
+            "the weak case: both necklace scores are often high on 4/4 grids, so",
+            "the join is messy and continuation (same-pitch bars repeating) can",
+            "dominate. Do not treat occupy-only necklace flips as a solved type.",
+            "",
+            "### 4. What does transform-specific `B_g,t = C_g,t · D_g,t` mean?",
+            "",
+            "High `B_g` means an *expected established* g was violated, not that",
+            "a section boundary occurred. On AAAB/transient, `B_repetition` peaks",
+            "at the break; preservation windows stay low. The transition row",
+            "stores prior/current actives and confidences, expected vs observed",
+            "continuation, deviation, resulting type, type-recovery, and",
+            "*material* recovery (chroma mode of the pre-break window vs the",
+            "returning g). Linking `B_g` to typed transitions is the usable",
+            "object. Using `B_max` as a chorus detector is still a misuse —",
+            "boundary F1 is not optimized here.",
+            "",
+            "### 5. Does `periodicity_lag` add anything beyond previous-window?",
+            "",
+            "Sometimes, and it is mostly lag=1 elsewhere. Pitch, K=8:",
+            "",
+        ]
+    )
+    if pitch8:
+        lines.extend(
+            [
+                "| source | mode lag | frac lag=1 | stability | extra vs previous | beats previous? | mostly repetition? |",
+                "| --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for row in pitch8:
+            lines.append(
+                f"| {row.get('source')} | {row.get('mode_lag')} | {_fmt(row.get('frac_lag_is_one'))} | "
+                f"{_fmt(row.get('lag_stability'))} | {_fmt(row.get('mean_extra_vs_previous'))} | "
+                f"{_fmt(row.get('beats_previous'))} | {_fmt(row.get('mostly_repetition'))} |"
+            )
+        lines.append("")
+    lines.extend(
+        [
+            f"ABAB is the positive case: mode lag={abab.get('mode_lag', 'NA')}, "
+            f"extra vs previous-window `{_fmt(abab.get('mean_extra_vs_previous'))}`. "
+            f"AAAA/ostinato/rotation are lag=1 (previous-window in disguise); "
+            f"frac_lag_is_one={_fmt(aaaa.get('frac_lag_is_one'))} on AAAA. "
+            "Through-composed transposition is also mostly lag=1: the next",
+            "transpose is not a lag-periodic copy of chroma. Window size (K=4/8/12)",
+            "changes lag stability; do not auto-declare a winner. Keep selected",
+            "lag, confidence, error, and lag-is-one in the table.",
+            "",
+            "### 6. Must complex predictors beat `Ŵ = W_(t-1)`?",
+            "",
+            "Yes. Previous-window remains the baseline. `periodicity_lag` only",
+            "beats it with extra information when a longer period is actually",
+            "present (ABAB). Transform continuation (sequential T/I) beats it on",
+            "`T_k` sequences because previous-window chroma cosine is ~0.33 while",
+            "the named k fits at 1.0 — that extra is the parameter, not a lag.",
+            "If a predictor cannot report extra vs previous-window, it is not",
+            "ready to replace the baseline.",
+            "",
+            "### 7. Boundary metrics?",
+            "",
+            "External validation only. This pass did **not** retune thresholds or",
+            "predictors to section-boundary F1. High `B_g` is not a boundary",
+            "label. Keep Part A/B boundary tables as a check that we did not",
+            "silently start optimizing F1.",
+            "",
+            "### 8. Do controlled state-transition synthetics recover the types?",
+            "",
+            "Automated checks cover preservation AAAA; break AAAB (short B);",
+            "irregular→AAAA new_established; `T_k` sequence; AAA→T then new",
+            "repeat; inversion alternation; rotation then reflection occupy;",
+            "transient AAAA'AA (material recovered); permanent AAABBB (new",
+            "repetition persists, material not recovered); ambiguous multi-label.",
+            "They are the right testbed. They are also short, grid-aligned, and",
+            "threshold-sensitive — passing them is necessary, not sufficient for",
+            "real MIDI.",
+            "",
+            "### 9. Temporary break vs regime change?",
+            "",
+            "A type-only rule `g→none→g` is not enough: AAABBB is repetition→none",
+            "→repetition (B also repeats). Material recovery (pre-break chroma",
+            "mode vs returning window) separates transient glitches from a new",
+            "instance of the same g. Persistence `≥3` flags a regime.",
+            "`break_duration`, `recovery_time`, `state_persistence`,",
+            "`temporary_break`, `regime_change` are stored. Simple and usable,",
+            "but motif identity is now a required companion of g-name.",
+            "",
+            "### 10–11. Conditional multi-MIDI reliability (feature-level, every N)?",
+            "",
+        ]
+    )
+    if sizes:
+        lines.extend(
+            [
+                "| stratum | n_songs | n_midis | n_pairs |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for row in sizes:
+            lines.append(
+                f"| {row.get('stratum')} | {row.get('n_songs')} | {row.get('n_midis')} | {row.get('n_pairs')} |"
+            )
+        lines.append("")
+        lines.extend(
+            [
+                "Headline ICCs (not cherry-picked; `_stratum_size` is not an ICC):",
+                "",
+                "| stratum | rotation | reflection | IOI pal | repetition | melodic T | melodic I | PC-T dist | B_max |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        feats = (
+            "conf_rotation",
+            "conf_reflection",
+            "S_ioi_palindrome",
+            "conf_repetition",
+            "conf_transposition",
+            "conf_inversion",
+            "S_pc_transposition_distribution",
+            "B_max",
+        )
+        for stage in (
+            "all",
+            "high_match",
+            "similar_duration",
+            "similar_density",
+            "same_track_count",
+            "similar_drum_config",
+            "comparable_arrangement",
+        ):
+            cells = [_fmt(_icc_row(stage, f).get("icc")) for f in feats]
+            lines.append(f"| {stage} | " + " | ".join(cells) + " |")
+        lines.append("")
+        lines.extend(
+            [
+                "N is reported at every stratum even when it collapses. A high ICC",
+                "on `comparable_arrangement` with tiny N is arrangement agreement,",
+                "not a newly trustworthy song trait. Time-local continuation scores",
+                "(repetition / sequential T/I) are expected to be *more* arrangement-",
+                "driven than necklace occupation: a guitar MIDI and a piano MIDI of",
+                "the same track need not share window-to-window continuation. If ICC",
+                "rises only after drum/track/density filters, the metric is not",
+                "intrinsic to “the song.”",
+                "",
+            ]
+        )
+    else:
+        lines.append(
+            "LMD was skipped this run (CLI `--skip-lmd` or empty cache). "
+            "Committed analysis uses the existing modest L-prefix cache only — "
+            "not a new crawl."
+        )
+        lines.append("")
+    lines.extend(
+        [
+            "### 12. Parameters, generic change, and whether Part 2 is justified",
+            "",
+            "Transform parameters are stored on every transition (`k`, axis,",
+            "rotation offset, lag, lag confidence, error). Scores-only is not",
+            "the prototype object.",
+            "",
+            "State vs generic MIDI change:",
+            "",
+        ]
+    )
+    if assoc:
+        lines.extend(
+            [
+                "| generic | Pearson vs typed change | Spearman | n |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for row in assoc:
+            lines.append(
+                f"| {row.get('generic')} | {_fmt(row.get('pearson_vs_typed_change'))} | "
+                f"{_fmt(row.get('spearman_vs_typed_change'))} | {row.get('n')} |"
+            )
+        lines.append("")
+    if by_type:
+        lines.extend(
+            [
+                "| type | n | mean previous-window D | mean B_max |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for row in by_type:
+            lines.append(
+                f"| {row.get('transition_type')} | {row.get('n')} | "
+                f"{_fmt(row.get('mean_previous_window_error'))} | {_fmt(row.get('mean_B_max'))} |"
+            )
+        lines.append("")
+    lines.extend(
+        [
+            f"Transform previous-window error `{_fmt(extra.get('mean_error_transform'))}` vs "
+            f"preservation `{_fmt(extra.get('mean_error_preservation'))}`. "
+            f"Among high generic-D windows, preservation fraction="
+            f"`{_fmt(high_g.get('frac_preservation'))}` (threshold `{_fmt(high_g.get('threshold'))}`). "
+            "Which-g is extra *labeling* more than extra *detection*: previous-window",
+            "distance already separates “MIDI changed” from “MIDI stayed”; the",
+            "state table says *how* it continued (copy / T_k / invert / none).",
+            "That is the prototype’s value, and also its limit — do not sell typed",
+            "g as a better change detector than `D(W_t, W_{t-1})`.",
+            "",
+            "### Classification",
+            "",
+            "| construct | decision | why |",
+            "| --- | --- | --- |",
+            "| Local `S_t` vector (components, occupy vs continuation) | **CORE / READY** | Primary time-local object; do not collapse to `R_s`/`P_s`. |",
+            "| Soft multi-label active g + params + uncertainty | **USEFUL WITH CONDITIONS** | Works if T/I is confidence-gated; palindromic ostinati co-activate; thresholds unfitted. |",
+            "| Typed transitions A–E | **USEFUL WITH CONDITIONS** | Synthetics recover A,C,D,E; weakening under-tested; occupy rotation→reflection weak; g-name ≠ motif. |",
+            "| `B_g,t = C·D` linked to transitions | **USEFUL WITH CONDITIONS** | Means “expected g violated”, not “section boundary”. |",
+            "| Previous-window `Ŵ=W_(t-1)` | **CORE / READY** | Baseline any lag/transform predictor must beat with extra information. |",
+            "| `periodicity_lag` | **EXPLORATORY ONLY** | Extra only on true periods (ABAB); otherwise lag=1. Keep as a investigated predictor, not a default. |",
+            "| Temporary vs regime (material recovery + persistence) | **USEFUL WITH CONDITIONS** | Type recovery alone confuses AAABBB with a glitch; chroma-mode companion is required. |",
+            "| Transform parameters (`k`, axis, lag, offset) | **CORE / READY** | Must travel with the state; scores-only is insufficient. |",
+            "| Conditional multi-MIDI of time-local features | **EXPLORATORY ONLY** if N collapses or ICC only rises after arrangement filters; otherwise **USEFUL WITH CONDITIONS** | Report every N; do not cherry-pick a stratum. |",
+            "| State vs generic MIDI change | **USEFUL WITH CONDITIONS** | Typed g is extra labeling, not a stronger change detector. |",
+            "| Section-boundary F1 as success | **DROP / COMPAT ONLY** | External check; not the objective. |",
+            "| Song-level `R_s` / `P_s` as primary | **DROP / COMPAT ONLY** | Kept for viz/compat; not the research object. |",
+            "| Heuristic song-level “how much symmetry” | **DROP / COMPAT ONLY** | Wrong question for the next design. |",
+            "| Part 2 NN / embeddings | **DROP** (not justified now) | Prototype is not a dataset or a representation for learning yet. Preprocessing constraints first. |",
+            "",
+            "### Decision for the actual project",
+            "",
+            "- **Trustworthy enough to design around:** the split vector `S_t`",
+            "  (occupy vs continuation), previous-window as baseline, stored",
+            "  transform parameters, and typed transitions as *labels of how*",
+            "  continuation happened — on controlled material, with uncertainty kept.",
+            "- **Primary time-local representation:** `S_t` plus soft actives plus",
+            "  `(k, axis, lag)` plus `B_g` plus type. Not `z`, not a single `R_s`.",
+            "- **Transitions are meaningful** when continuation g is confidence-",
+            "  gated and motif identity is recorded; they are not a generic onset-",
+            "  density spike detector.",
+            "- **Contextual breaking** = expected established g failed to continue.",
+            "  Preprocessing: comparable arrangement (duration, density, drums/pitched,",
+            "  track count) if the claim is about the song rather than the MIDI;",
+            "  window K is part of the construct; palindromic short phrases will",
+            "  co-activate inversion.",
+            "- **Part 2 is not justified** by this pass. The next design should be",
+            "  a measurement architecture around `S_t` and typed continuation, with",
+            "  honest multi-MIDI constraints, not a model.",
+            "",
+            "Ban list held. No LMD scale-up, no popularity/genre revisit, no",
+            "embeddings, no F1-chasing, no recursive expansion.",
             "",
         ]
     )

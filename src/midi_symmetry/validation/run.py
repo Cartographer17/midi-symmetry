@@ -51,6 +51,10 @@ from midi_symmetry.validation.redesign import (
     targeted_perturbations,
     transform_breaking_tables,
 )
+from midi_symmetry.validation.state_prototype import (
+    build_state_bundle,
+    write_state_artifacts,
+)
 
 
 def _named_fixtures() -> dict:
@@ -291,6 +295,11 @@ def run_validation(
     vplots.plot_targeted_perturbations(targeted, plots_dir / "targeted_perturbations.png")
     vplots.plot_transform_breaking(tb_sum, plots_dir / "transformation_breaking.png")
 
+    # --- Symmetry-state prototype (final viability pass) ---
+    # skip_lmd: synthetics only. Do not quietly re-score the on-disk LMD cache.
+    state_bundle = build_state_bundle(lmd_rows=lmd_rel, n_windows=8, n_real=3, run_conditional=bool(lmd_rel))
+    write_state_artifacts(out_dir, state_bundle, plots_dir=plots_dir)
+
     bundle = {
         "seed": seed,
         "synthetic_rows": synthetic_rows,
@@ -320,6 +329,14 @@ def run_validation(
         "schema_version": SCHEMA_VERSION,
         "v2_ctx": v2_ctx,
         "boundary_v2_note": "includes pitch_distribution_change and predictor_ownC:*",
+        "state_checks": state_bundle["state_checks"],
+        "state_summaries": state_bundle["state_summaries"],
+        "periodicity_rows": state_bundle["periodicity_analysis"],
+        "state_generic_rows": state_bundle["state_vs_generic_change"],
+        "state_multimidi": state_bundle["conditional_multimidi_reliability"],
+        "state_transitions": state_bundle["symmetry_transitions"],
+        "state_n_real": state_bundle["n_real_timelines"],
+        "state_n_lmd": state_bundle["n_lmd_rows"],
     }
     write_findings(out_dir / "VALIDATION_FINDINGS.md", bundle)
     write_json(

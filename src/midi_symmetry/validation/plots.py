@@ -330,3 +330,122 @@ def plot_transform_breaking(rows: Sequence[dict[str, Any]], path: Path) -> None:
     ax.legend(fontsize=8)
     _save(fig, path)
     plt.close(fig)
+
+
+def plot_state_components(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None or not rows:
+        return
+    by_src: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        by_src.setdefault(str(row.get("source") or row.get("song_id") or ""), []).append(row)
+    names = [n for n in by_src if n and not str(n).startswith("TR")][:6]
+    if not names:
+        names = list(by_src)[:6]
+    fig, axes = plt.subplots(len(names), 1, figsize=(10, 2.2 * max(len(names), 1)), sharex=False)
+    if len(names) == 1:
+        axes = [axes]
+    keys = (
+        ("S_repetition", "#1d3557"),
+        ("S_transposition", "#e07a5f"),
+        ("S_inversion", "#2a9d8f"),
+        ("S_rotation", "#457b9d"),
+        ("S_reflection", "#e9c46a"),
+    )
+    for ax, name in zip(axes, names):
+        items = sorted(by_src[name], key=lambda r: int(r.get("window_index") or 0))
+        xs = [int(r["window_index"]) for r in items]
+        for key, color in keys:
+            ax.plot(xs, [float(r.get(key) or 0) for r in items], marker="o", linewidth=1.2, label=key[2:], color=color)
+        ax.set_ylim(-0.05, 1.05)
+        ax.set_ylabel(name[:22])
+        ax.set_yticks([0, 0.7, 1])
+        ax.axhline(0.70, color="gray", linewidth=0.6, linestyle="--")
+    axes[0].set_title("Local S_t components (dashed = ACTIVE_MIN)")
+    axes[0].legend(fontsize=7, ncol=5, loc="upper right")
+    axes[-1].set_xlabel("window")
+    _save(fig, path)
+    plt.close(fig)
+
+
+def plot_transition_types(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None or not rows:
+        return
+    order = ["preservation", "weakening", "breaking", "transform", "new_established", "unestablished"]
+    counts = {k: 0 for k in order}
+    for row in rows:
+        key = str(row.get("transition_type") or "")
+        if key in counts:
+            counts[key] += 1
+        else:
+            counts[key] = 1
+    labels = [k for k in order if counts.get(k)]
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.bar(range(len(labels)), [counts[k] for k in labels], color="#3c6e71")
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=20, ha="right")
+    ax.set_ylabel("n windows")
+    ax.set_title("Typed transitions (not lumped as generic change)")
+    _save(fig, path)
+    plt.close(fig)
+
+
+def plot_periodicity(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None or not rows:
+        return
+    pitch = [r for r in rows if r.get("axis") == "pitch" and r.get("n_windows") == 8]
+    if not pitch:
+        pitch = list(rows)
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    names = [str(r.get("source")) for r in pitch]
+    extras = [float(r.get("mean_extra_vs_previous") or 0) for r in pitch]
+    colors = ["#2a9d8f" if x > 0.02 else "#c1121f" for x in extras]
+    ax.bar(range(len(names)), extras, color=colors)
+    ax.axhline(0.0, color="black", linewidth=0.8)
+    ax.set_xticks(range(len(names)))
+    ax.set_xticklabels(names, rotation=30, ha="right", fontsize=8)
+    ax.set_ylabel("mean extra vs previous-window")
+    ax.set_title("periodicity_lag extra information (K=8, pitch)")
+    _save(fig, path)
+    plt.close(fig)
+
+
+def plot_example_timeline(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None or not rows:
+        return
+    xs = [int(r["window_index"]) for r in rows]
+    fig, axes = plt.subplots(2, 1, figsize=(9, 5.5), sharex=True)
+    for key, color in (
+        ("S_repetition", "#1d3557"),
+        ("S_transposition", "#e07a5f"),
+        ("S_inversion", "#2a9d8f"),
+        ("S_rotation", "#457b9d"),
+        ("S_reflection", "#e9c46a"),
+    ):
+        axes[0].plot(xs, [float(r.get(key) or 0) for r in rows], marker="o", linewidth=1.2, label=key[2:], color=color)
+    axes[0].axhline(0.70, color="gray", linewidth=0.6, linestyle="--")
+    axes[0].set_ylim(-0.05, 1.05)
+    axes[0].set_ylabel("S_g")
+    axes[0].legend(fontsize=7, ncol=5, loc="upper right")
+    axes[0].set_title(str(rows[0].get("song_id") or "timeline"))
+    bvals = [float(r.get("B_max") or 0) for r in rows]
+    axes[1].bar(xs, bvals, color="#e76f51")
+    axes[1].set_ylabel("B_max")
+    axes[1].set_xlabel("window")
+    axes[1].set_ylim(0, 1.05)
+    for r in rows:
+        lab = str(r.get("transition") or "")
+        if lab and lab not in {"preservation", "unestablished"}:
+            axes[1].text(
+                int(r["window_index"]),
+                min(0.98, float(r.get("B_max") or 0) + 0.04),
+                lab[:3],
+                ha="center",
+                fontsize=7,
+            )
+    _save(fig, path)
+    plt.close(fig)
+

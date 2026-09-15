@@ -21,6 +21,12 @@ REQUIRED = (
     "targeted_perturbations.csv",
     "aggregate_comparison.csv",
     "symmetry_transition_examples.csv",
+    "symmetry_states.csv",
+    "symmetry_transitions.csv",
+    "state_transition_synthetics.csv",
+    "periodicity_analysis.csv",
+    "conditional_multimidi_reliability.csv",
+    "state_vs_generic_change.csv",
 )
 
 
@@ -46,6 +52,9 @@ def test_validate_cli_writes_required_outputs(tmp_path: Path):
     assert "### 12." in findings
     assert "Measurement redesign results" in findings
     assert "Classification table" in findings
+    assert "Symmetry-state and transition validation" in findings
+    assert "CORE / READY" in findings
+    assert (out / "example_timelines").is_dir()
     assert (out / "plots" / "synthetic_scores.png").is_file()
 
 

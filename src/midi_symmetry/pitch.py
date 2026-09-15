@@ -79,6 +79,17 @@ def circular_pc_distance(a: int, b: int) -> int:
     return min(d, 12 - d)
 
 
+def align_melodic_transform(
+    x: list[int],
+    y: list[int],
+    *,
+    kind: str,
+    allow_identity: bool = True,
+) -> dict[str, float | int]:
+    """Public wrapper: best k / axis for ``y_i ≈ T(x_i)`` on Z_12."""
+    return _align_transform(x, y, kind=kind, allow_identity=allow_identity)
+
+
 def _align_transform(
     x: list[int],
     y: list[int],
