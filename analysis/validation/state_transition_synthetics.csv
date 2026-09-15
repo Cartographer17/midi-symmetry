@@ -1,0 +1,34 @@
+source,n_windows,n_preservation,n_weakening,n_breaking,n_transform,n_new_established,n_unestablished,n_ambiguous,n_recovered,n_regime,mean_B_max,expected,check,passed,detail
+preservation_aaaa,8,6,0,0,0,2,0,8,0,1,0.16666666666666663,preservation after warmup,,,
+break_aaab,8,4,0,1,0,3,0,8,1,1,0.18874782986111108,breaking at A→B,,,
+new_irregular_then_aaaa,8,3,0,1,1,2,1,5,1,1,0.24551638108271864,new_established then preservation,,,
+transform_sequence,8,6,0,0,0,2,0,8,0,1,0.16666666666666663,ongoing transposition,,,
+transform_then_repeat,8,4,0,0,2,2,0,8,0,1,0.24305555555555547,T then new repetition,,,
+invert_sequence,8,6,0,0,0,2,0,8,0,1,0.18367346938775508,inversion alternation,,,
+rotation_to_reflection,8,2,0,1,2,3,0,8,0,2,0.3278113353168302,occupy rotation then reflection,,,
+transient_break,8,3,0,1,0,3,1,8,1,1,0.21338813210850424,temporary AAAA'AA recovery,,,
+permanent_regime,8,4,0,1,0,3,0,8,1,2,0.19395616319444445,AAABBB regime change,,,
+ambiguous_multi,8,6,0,0,0,2,0,1,0,1,0.16666666666666666,multiple actives allowed,,,
+preservation_aaaa,,,,,,,,,,,,,mostly_preservation,True,preservation=6/6
+preservation_aaaa,,,,,,,,,,,,,repetition_active,True,repetition in actives
+preservation_aaaa,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+break_aaab,,,,,,,,,,,,,has_breaking_or_transform,True,"new_established,new_established,preservation,preservation,preservation,preservation,breaking,new_established"
+break_aaab,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+new_irregular_then_aaaa,,,,,,,,,,,,,has_new_established,True,"new_established,unestablished,new_established,breaking,transform,preservation,preservation,preservation"
+new_irregular_then_aaaa,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+transform_sequence,,,,,,,,,,,,,transposition_seen,True,"new_established,new_established,preservation,preservation,preservation,preservation,preservation,preservation"
+transform_sequence,,,,,,,,,,,,,not_lumped_as_one_change,True,"new_established,preservation"
+transform_sequence,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+transform_then_repeat,,,,,,,,,,,,,has_transform_or_new,True,"new_established,new_established,preservation,transform,transform,preservation,preservation,preservation"
+transform_then_repeat,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+invert_sequence,,,,,,,,,,,,,inversion_seen,True,"new_established,new_established,preservation,preservation,preservation,preservation,preservation,preservation"
+invert_sequence,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+rotation_to_reflection,,,,,,,,,,,,,occupy_rotation_then_reflection,True,rot=True ref=True
+rotation_to_reflection,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+transient_break,,,,,,,,,,,,,recovers,True,material_recovered=True
+transient_break,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+permanent_regime,,,,,,,,,,,,,regime_or_breaking,True,"new_established,new_established,preservation,preservation,breaking,new_established,preservation,preservation"
+permanent_regime,,,,,,,,,,,,,not_all_recovered,True,permanent vs transient
+permanent_regime,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
+ambiguous_multi,,,,,,,,,,,,,allows_multiple_or_none_forced,True,multi-label preserved
+ambiguous_multi,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0

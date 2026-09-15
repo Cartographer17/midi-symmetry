@@ -767,3 +767,267 @@ distributional PC names were overclaims and are now aliases;
 multi-MIDI ICC on this L-prefix slice is still poor for song-level `P_s`.
 Part 1 production remains usable: 15 keys, extract schema 0.6, Shiny catalog.
 
+## Symmetry-state and transition validation
+
+Last major viability pass before designing the actual project.
+Shift: not “how much symmetry does this song have?” but whether we can
+infer **which** symmetry/transform is active locally, and detect when
+music preserves, weakens, breaks, or changes that symmetry.
+`R_s` / `P_s` stay for compatibility and plots only. Ban list held:
+no full LMD, no popularity/genre, no NN/embeddings, no F1-as-success,
+no sideways expansion.
+
+Synthetic state checks: **23/23 passed**. Typed-transition counts (this run): breaking=7, new_established=32, preservation=58, transform=5, unestablished=2.
+Example real-MIDI timelines scored: 3. LMD rows reused (not re-streamed): 58.
+
+Thresholds are documented defaults (`ACTIVE_MIN=0.70`, `WEAK_DROP=0.12`,
+`BROKEN_MAX=0.45`, `AMBIGUITY_GAP=0.10`, `RECOVERY_HORIZON=2`,
+`PERSISTENCE_MIN=3`), not fitted to labels. Continuation T/I is gated:
+a high sequential *fit* with exact-match confidence `<0.5` is not an active g.
+
+### 1. Is the local vector `S_t` the right primary object?
+
+Yes, with a split the prototype now makes explicit. `S_t` keeps
+interpretable components (`S_rotation`, `S_reflection` = within-window
+necklace *occupation*; `S_repetition`, `S_transposition`, `S_inversion` =
+how `W_t` *continues* `W_{t-1}`). Collapsing to `R_s`/`P_s` hid that a
+regular 4/4 grid occupies rotation+reflection near 1.0 even while the
+continuation is a transposition. Occupation and continuation must not
+share a single “active set” without that split: early drafts labeled
+`T_k(A)` sequences as preservation because necklace scores stayed high
+and rhythm-copy cosine of a transposed phrase is 1. `S_repetition` is
+now chroma-material copy, not rhythm copy (`S_rhythm_repeat` is stored
+beside it). Aggregates remain for compat/viz only.
+
+### 2. Can we infer which symmetry is currently active?
+
+Partially. Soft multi-label works: none is allowed (first window, weak
+irregular), multiple are allowed (palindromic ostinato = repetition +
+necklace occupy + often inversion of a near-palindrome). No forced
+single winner. Each candidate keeps score, confidence, parameters
+(`k`, axis, lag, rotation offset), supporting window, prediction error,
+and competitor. Accidental sequential T/I on unrelated phrases scored
+`~0.73` with exact-match confidence `0.25` — activating on fit alone
+was a false positive; gating on confidence is required. Inversion still
+co-fires on palindromic A phrases (that is musically true of the
+material, not a continuation invert). Dominant g is continuation-first.
+On the three real LMD examples, occupy rotation+reflection is almost
+always on, and sequential T/I often co-activate with repetition
+(`k` around 5–7 on diatonic material). The label set is crowded;
+the prototype still refuses a forced single winner. A later design
+should treat necklace occupy as saturated-on-grid unless it is
+*distinctive* (rotation without reflection, or residual vs uniform).
+
+### 3. Are typed transitions A–E distinguishable?
+
+On controlled synthetics, yes enough to keep the types rather than a
+generic “change” bit:
+
+| source | expected | n_pres | n_weak | n_break | n_transform | n_new | n_unest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| preservation_aaaa | preservation after warmup | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
+| break_aaab | breaking at A→B | 4.0 | 0.0 | 1.0 | 0.0 | 3.0 | 0.0 |
+| new_irregular_then_aaaa | new_established then preservation | 3.0 | 0.0 | 1.0 | 1.0 | 2.0 | 1.0 |
+| transform_sequence | ongoing transposition | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
+| transform_then_repeat | T then new repetition | 4.0 | 0.0 | 0.0 | 2.0 | 2.0 | 0.0 |
+| invert_sequence | inversion alternation | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
+| rotation_to_reflection | occupy rotation then reflection | 2.0 | 0.0 | 1.0 | 2.0 | 3.0 | 0.0 |
+| transient_break | temporary AAAA'AA recovery | 3.0 | 0.0 | 1.0 | 0.0 | 3.0 | 1.0 |
+| permanent_regime | AAABBB regime change | 4.0 | 0.0 | 1.0 | 0.0 | 3.0 | 0.0 |
+| ambiguous_multi | multiple actives allowed | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
+
+All automated state-transition checks passed on this seed.
+
+AAAA after warmup is preservation of repetition. Through-composed
+`T_k` is preservation of *transposition* (not lumped with AAAA).
+Invert alternation preserves inversion. `AAA→T_k(A)→repeat` is
+typed transform then new repetition. AAAB with a short unmatched B
+is breaking (g→none) then a one-window new repetition that does not
+yet persist. Weakening is rare on these all-or-nothing fixtures —
+the type exists in code (`same g`, score drop `≥0.12`) but the
+synthetics jump the threshold. Rotation→reflection occupy change is
+the weak case: both necklace scores are often high on 4/4 grids, so
+the join is messy and continuation (same-pitch bars repeating) can
+dominate. Do not treat occupy-only necklace flips as a solved type.
+
+### 4. What does transform-specific `B_g,t = C_g,t · D_g,t` mean?
+
+High `B_g` means an *expected established* g was violated, not that
+a section boundary occurred. On AAAB/transient, `B_repetition` peaks
+at the break; preservation windows stay low. The transition row
+stores prior/current actives and confidences, expected vs observed
+continuation, deviation, resulting type, type-recovery, and
+*material* recovery (chroma mode of the pre-break window vs the
+returning g). Linking `B_g` to typed transitions is the usable
+object. Using `B_max` as a chorus detector is still a misuse —
+boundary F1 is not optimized here.
+
+### 5. Does `periodicity_lag` add anything beyond previous-window?
+
+Sometimes, and it is mostly lag=1 elsewhere. Pitch, K=8:
+
+| source | mode lag | frac lag=1 | stability | extra vs previous | beats previous? | mostly repetition? |
+| --- | --- | --- | --- | --- | --- | --- |
+| aaaa | 1.0 | 1.000 | 1.000 | 0.000 | False | True |
+| abab | 2.0 | 0.286 | 0.714 | 0.228 | True | False |
+| sequence | 1.0 | 0.857 | 0.857 | 0.048 | True | True |
+| irregular | 1.0 | 0.429 | 0.429 | -0.007 | False | False |
+| verse_chorus | 1.0 | 0.571 | 0.571 | 0.107 | True | True |
+| rotation | 1.0 | 1.000 | 1.000 | 0.000 | False | True |
+| ostinato | 1.0 | 1.000 | 1.000 | 0.000 | False | True |
+
+ABAB is the positive case: mode lag=2.0, extra vs previous-window `0.228`. AAAA/ostinato/rotation are lag=1 (previous-window in disguise); frac_lag_is_one=1.000 on AAAA. Through-composed transposition is also mostly lag=1: the next
+transpose is not a lag-periodic copy of chroma. Window size (K=4/8/12)
+changes lag stability; do not auto-declare a winner. Keep selected
+lag, confidence, error, and lag-is-one in the table.
+
+### 6. Must complex predictors beat `Ŵ = W_(t-1)`?
+
+Yes. Previous-window remains the baseline. `periodicity_lag` only
+beats it with extra information when a longer period is actually
+present (ABAB). Transform continuation (sequential T/I) beats it on
+`T_k` sequences because previous-window chroma cosine is ~0.33 while
+the named k fits at 1.0 — that extra is the parameter, not a lag.
+If a predictor cannot report extra vs previous-window, it is not
+ready to replace the baseline.
+
+### 7. Boundary metrics?
+
+External validation only. This pass did **not** retune thresholds or
+predictors to section-boundary F1. High `B_g` is not a boundary
+label. Keep Part A/B boundary tables as a check that we did not
+silently start optimizing F1.
+
+### 8. Do controlled state-transition synthetics recover the types?
+
+Automated checks cover preservation AAAA; break AAAB (short B);
+irregular→AAAA new_established; `T_k` sequence; AAA→T then new
+repeat; inversion alternation; rotation then reflection occupy;
+transient AAAA'AA (material recovered); permanent AAABBB (new
+repetition persists, material not recovered); ambiguous multi-label.
+They are the right testbed. They are also short, grid-aligned, and
+threshold-sensitive — passing them is necessary, not sufficient for
+real MIDI.
+
+### 9. Temporary break vs regime change?
+
+A type-only rule `g→none→g` is not enough: AAABBB is repetition→none
+→repetition (B also repeats). Material recovery (pre-break chroma
+mode vs returning window) separates transient glitches from a new
+instance of the same g. Persistence `≥3` flags a regime.
+`break_duration`, `recovery_time`, `state_persistence`,
+`temporary_break`, `regime_change` are stored. Simple and usable,
+but motif identity is now a required companion of g-name.
+
+### 10–11. Conditional multi-MIDI reliability (feature-level, every N)?
+
+| stratum | n_songs | n_midis | n_pairs |
+| --- | --- | --- | --- |
+| all | 16.0 | 58.0 | 81.0 |
+| high_match | 12.0 | 40.0 | 52.0 |
+| similar_duration | 15.0 | 49.0 | 48.0 |
+| similar_density | 14.0 | 43.0 | 38.0 |
+| same_track_count | 10.0 | 23.0 | 16.0 |
+| similar_drum_config | 15.0 | 53.0 | 67.0 |
+| comparable_arrangement | 4.0 | 8.0 | 4.0 |
+
+Headline ICCs (not cherry-picked; `_stratum_size` is not an ICC):
+
+| stratum | rotation | reflection | IOI pal | repetition | melodic T | melodic I | PC-T dist | B_max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all | 0.310 | 0.525 | 0.440 | 0.833 | 0.566 | 0.380 | 0.573 | 0.439 |
+| high_match | 0.373 | 0.625 | 0.454 | 0.838 | 0.519 | 0.313 | 0.490 | 0.357 |
+| similar_duration | 0.308 | 0.510 | 0.416 | 0.886 | 0.610 | 0.474 | 0.589 | 0.528 |
+| similar_density | 0.595 | 0.608 | 0.546 | 0.925 | 0.469 | 0.604 | 0.531 | 0.726 |
+| same_track_count | 0.611 | 0.675 | 0.505 | 0.746 | 0.731 | 0.456 | 0.766 | 0.013 |
+| similar_drum_config | 0.471 | 0.621 | 0.471 | 0.843 | 0.480 | 0.512 | 0.508 | 0.509 |
+| comparable_arrangement | 0.991 | 0.522 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0.977 |
+
+N is reported at every stratum even when it collapses. A high ICC
+on `comparable_arrangement` with tiny N is arrangement agreement,
+not a newly trustworthy song trait. Time-local continuation scores
+(repetition / sequential T/I) are expected to be *more* arrangement-
+driven than necklace occupation: a guitar MIDI and a piano MIDI of
+the same track need not share window-to-window continuation. If ICC
+rises only after drum/track/density filters, the metric is not
+intrinsic to “the song.”
+
+This cache: ALL n_songs=16. `conf_repetition` ICC is already high
+on ALL (~0.83); necklace rotation is not (~0.31). Comparable-arrangement
+collapses to n_songs=4 / n_pairs=4 with near-1 ICCs — arrangement
+twins, not a license to claim intrinsic song traits. Do not
+cherry-pick that stratum. Continuation-repetition looks more
+MIDI-stable as a *song-mean of windows* than rotation; sequential
+T/I and inversion sit in between and remain arrangement-sensitive.
+
+### 12. Parameters, generic change, and whether Part 2 is justified
+
+Transform parameters are stored on every transition (`k`, axis,
+rotation offset, lag, lag confidence, error). Scores-only is not
+the prototype object.
+
+State vs generic MIDI change:
+
+| generic | Pearson vs typed change | Spearman | n |
+| --- | --- | --- | --- |
+| previous_window_error | 0.161 | 0.134 | 91.0 |
+| pitch_distribution_change | 0.161 | 0.134 | 91.0 |
+| note_density_change | 0.116 | 0.123 | 91.0 |
+| onset_density_change | -0.074 | 0.131 | 91.0 |
+
+| type | n | mean previous-window D | mean B_max |
+| --- | --- | --- | --- |
+| preservation | 58.0 | 0.112 | 0.209 |
+| breaking | 7.0 | 0.375 | 0.468 |
+| transform | 5.0 | 0.307 | 0.613 |
+| new_established | 19.0 | 0.113 | 0.088 |
+| unestablished | 2.0 | 0.582 | 0.220 |
+
+Transform previous-window error `0.307` vs preservation `0.112`. Among high generic-D windows, preservation fraction=`0.483` (threshold `0.174`). Which-g is extra *labeling* more than extra *detection*: previous-window
+distance already separates “MIDI changed” from “MIDI stayed”; the
+state table says *how* it continued (copy / T_k / invert / none).
+That is the prototype’s value, and also its limit — do not sell typed
+g as a better change detector than `D(W_t, W_{t-1})`.
+
+### Classification
+
+| construct | decision | why |
+| --- | --- | --- |
+| Local `S_t` vector (components, occupy vs continuation) | **CORE / READY** | Primary time-local object; do not collapse to `R_s`/`P_s`. |
+| Soft multi-label active g + params + uncertainty | **USEFUL WITH CONDITIONS** | Works if T/I is confidence-gated; palindromic ostinati co-activate; thresholds unfitted. |
+| Typed transitions A–E | **USEFUL WITH CONDITIONS** | Synthetics recover A,C,D,E; weakening under-tested; occupy rotation→reflection weak; g-name ≠ motif. |
+| `B_g,t = C·D` linked to transitions | **USEFUL WITH CONDITIONS** | Means “expected g violated”, not “section boundary”. |
+| Previous-window `Ŵ=W_(t-1)` | **CORE / READY** | Baseline any lag/transform predictor must beat with extra information. |
+| `periodicity_lag` | **EXPLORATORY ONLY** | Extra only on true periods (ABAB); otherwise lag=1. Keep as a investigated predictor, not a default. |
+| Temporary vs regime (material recovery + persistence) | **USEFUL WITH CONDITIONS** | Type recovery alone confuses AAABBB with a glitch; chroma-mode companion is required. |
+| Transform parameters (`k`, axis, lag, offset) | **CORE / READY** | Must travel with the state; scores-only is insufficient. |
+| Conditional multi-MIDI of time-local features | **EXPLORATORY ONLY** if N collapses or ICC only rises after arrangement filters; otherwise **USEFUL WITH CONDITIONS** | Report every N; do not cherry-pick a stratum. |
+| State vs generic MIDI change | **USEFUL WITH CONDITIONS** | Typed g is extra labeling, not a stronger change detector. |
+| Section-boundary F1 as success | **DROP / COMPAT ONLY** | External check; not the objective. |
+| Song-level `R_s` / `P_s` as primary | **DROP / COMPAT ONLY** | Kept for viz/compat; not the research object. |
+| Heuristic song-level “how much symmetry” | **DROP / COMPAT ONLY** | Wrong question for the next design. |
+| Part 2 NN / embeddings | **DROP** (not justified now) | Prototype is not a dataset or a representation for learning yet. Preprocessing constraints first. |
+
+### Decision for the actual project
+
+- **Trustworthy enough to design around:** the split vector `S_t`
+  (occupy vs continuation), previous-window as baseline, stored
+  transform parameters, and typed transitions as *labels of how*
+  continuation happened — on controlled material, with uncertainty kept.
+- **Primary time-local representation:** `S_t` plus soft actives plus
+  `(k, axis, lag)` plus `B_g` plus type. Not `z`, not a single `R_s`.
+- **Transitions are meaningful** when continuation g is confidence-
+  gated and motif identity is recorded; they are not a generic onset-
+  density spike detector.
+- **Contextual breaking** = expected established g failed to continue.
+  Preprocessing: comparable arrangement (duration, density, drums/pitched,
+  track count) if the claim is about the song rather than the MIDI;
+  window K is part of the construct; palindromic short phrases will
+  co-activate inversion.
+- **Part 2 is not justified** by this pass. The next design should be
+  a measurement architecture around `S_t` and typed continuation, with
+  honest multi-MIDI constraints, not a model.
+
+Ban list held. No LMD scale-up, no popularity/genre revisit, no
+embeddings, no F1-chasing, no recursive expansion.
+
