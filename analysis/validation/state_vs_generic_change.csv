@@ -1,0 +1,12 @@
+block,generic,pearson_vs_typed_change,spearman_vs_typed_change,n,transition_type,mean_previous_window_error,mean_pitch_distribution_change,mean_B_max,frac_with_named_g,mean_error_transform,mean_error_preservation,frac_transform_named_g,note,n_high_generic,frac_preservation,frac_typed,threshold
+association,previous_window_error,0.16110825389990982,0.13392523523609073,91,,,,,,,,,,,,,
+association,pitch_distribution_change,0.16110825389990982,0.13392523523609073,91,,,,,,,,,,,,,
+association,note_density_change,0.11564557241026036,0.12319772462710421,91,,,,,,,,,,,,,
+association,onset_density_change,-0.0740027132070948,0.13101108722104637,91,,,,,,,,,,,,,
+mean_generic_by_type,,,,58,preservation,0.11211088179035757,0.11211088179035757,0.2088215106635141,1.0,,,,,,,,
+mean_generic_by_type,,,,7,breaking,0.37497336659609326,0.37497336659609326,0.4676714999081006,1.0,,,,,,,,
+mean_generic_by_type,,,,5,transform,0.3070000290915374,0.3070000290915374,0.6134158667624442,1.0,,,,,,,,
+mean_generic_by_type,,,,19,new_established,0.11284358344105205,0.11284358344105205,0.08780541350737811,1.0,,,,,,,,
+mean_generic_by_type,,,,2,unestablished,0.5823378187478767,0.5823378187478767,0.21994226174617199,0.0,,,,,,,,
+extra_info,previous_window_error,,,,,,,,,0.3070000290915374,0.11211088179035757,1.0,"If transform error ≈ preservation error, which-g is extra. If transform error ≫ preservation, detection is mostly generic change.",,,,
+high_generic_overlap,,,,,,,,,,,,,High previous-window D that is still preservation = generic change without state change.,29,0.4827586206896552,0.4482758620689655,0.17415406775337416

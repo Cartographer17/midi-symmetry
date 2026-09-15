@@ -8,8 +8,8 @@ from midi_symmetry.fixtures import write_midi, write_sample_dir, symmetric_notes
 TITLES = [
     "Rhythmic rotational symmetry",
     "Rhythmic reflection symmetry",
-    "Pitch transpositional symmetry",
-    "Pitch inversion symmetry",
+    "Pitch-class transposition (distributional) [alias]",
+    "Pitch-class inversion (distributional) [alias]",
     "Temporal / phrase reflection symmetry",
     "Repetition / self-similarity",
     "Overall rhythmic symmetry",
@@ -39,6 +39,9 @@ def test_cli_json_and_output_file(tmp_path: Path, capsys):
     assert main([str(path), "--json", "-o", str(out_file)]) == 0
     printed = json.loads(capsys.readouterr().out)
     assert set(printed["scores"]) == set(ALL_METRIC_KEYS)
+    assert printed["schema_version"] == "0.8.0"
+    assert "pitch_class_transposition_distribution_similarity" in printed["canonical_pitch"]
+    assert "melodic_transposition_symmetry" in printed["sequential_pitch"]
     saved = json.loads(out_file.read_text())
     assert saved["scores"]["overall_pitch_symmetry"] == printed["scores"]["overall_pitch_symmetry"]
     assert "deprecated_aliases" in printed
@@ -60,6 +63,7 @@ def test_cli_demo(tmp_path: Path, capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "Rhythmic rotational symmetry" in out
     assert "Number of major symmetry-breaking events" in out
+    assert "Melodic transposition symmetry" in out
 
 
 def test_cli_missing_file_returns_error(tmp_path: Path):

@@ -21,6 +21,7 @@ from midi_symmetry.fixtures import write_sample_dir
 from midi_symmetry.lmd import LmdPaths, merge_paths
 from midi_symmetry.popularity import run_cli as analyze_popularity_main
 from midi_symmetry.studies import run_cli as analyze_studies_main
+from midi_symmetry.validation.run import run_cli as validate_main
 
 MIDI_SUFFIXES = {".mid", ".midi"}
 
@@ -52,7 +53,10 @@ def explain(scores: Scores) -> str:
         "Convention: metrics 1–8 higher = more symmetric [0, 1]; "
         "metrics 9–14 higher = more breaking [0, 1] "
         "(variance is population variance of a [0, 1] series, so [0, 0.25]); "
-        "metric 15 is a count of local events.",
+        "metric 15 is a count of local events. "
+        "Metrics 3–4 are distributional pitch-class necklace scores "
+        "(schema 0.8 canonical names); sequential pitch is printed after "
+        "the 15-metric Part 1 surface and is not folded into R_s/P_s.",
         "",
         "Symmetry",
     ]
@@ -61,6 +65,15 @@ def explain(scores: Scores) -> str:
     lines.extend(["", "Symmetry-breaking"])
     for i, (key, title) in enumerate(BREAKING_METRICS, start=9):
         lines.append(_line(i, title, getattr(scores, key)))
+    seq = scores.details.get("sequential_pitch") or {}
+    lines.extend(
+        [
+            "",
+            "Sequence-aware pitch (schema 0.8; not in the Part 1 15-metric mean)",
+            _line(16, "Melodic transposition symmetry", float(seq.get("melodic_transposition_symmetry") or 0.0)),
+            _line(17, "Melodic inversion symmetry", float(seq.get("melodic_inversion_symmetry") or 0.0)),
+        ]
+    )
     return "\n".join(lines)
 
 
@@ -222,6 +235,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return extract_main(raw[1:])
     if raw and raw[0] == "analyze-studies":
         return analyze_studies_main(raw[1:])
+    if raw and raw[0] == "validate":
+        return validate_main(raw[1:])
 
     parser = build_parser()
     args = parser.parse_args(raw)
@@ -245,7 +260,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             if not args.paths:
                 parser.print_help()
-                print("\nProvide a MIDI path, --demo, --lmd-matched, fetch-lmd, extract, analyze-popularity, or analyze-studies.", file=sys.stderr)
+                print("\nProvide a MIDI path, --demo, --lmd-matched, fetch-lmd, extract, analyze-popularity, analyze-studies, or validate.", file=sys.stderr)
                 return 2
             paths = _collect_paths(list(args.paths))
     except FileNotFoundError as exc:

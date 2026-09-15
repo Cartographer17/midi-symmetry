@@ -22,8 +22,8 @@ METRIC_CATALOG <- tibble::tibble(
   title = c(
     "Rhythmic rotational symmetry",
     "Rhythmic reflection symmetry",
-    "Pitch transpositional symmetry",
-    "Pitch inversion symmetry",
+    "Pitch transpositional symmetry (distributional alias)",
+    "Pitch inversion symmetry (distributional alias)",
     "Temporal / phrase reflection symmetry",
     "Repetition / self-similarity",
     "Overall rhythmic symmetry",
@@ -50,8 +50,8 @@ METRIC_CATALOG <- tibble::tibble(
   definition = c(
     "16-bin beat-class histogram of onsets in the bar. Score is 1 minus the smallest non-zero rotation residual. A regular quarter-note grid is invariant under a 90° spin; a single downbeat is not.",
     "Same beat-class necklace, 1 minus the smallest reflection residual. This is cyclic timeline symmetry (a rhythmic palindrome around the bar), not whole-piece retrograde.",
-    "Duration×velocity pitch-class histogram on the chromatic circle. Score is 1 minus the best non-identity transposition residual. Whole-tone, diminished, and chromatic aggregates score high; a single pitch class scores 0.",
-    "Same pitch-class histogram under inversion (circular reflection). The diatonic collection is inversion-symmetric around D; a tight {0,1,4} cluster is not.",
+    "Duration×velocity pitch-class histogram on the chromatic circle. Score is 1 minus the best non-identity transposition residual. Canonical name (schema 0.8): pitch_class_transposition_distribution_similarity. This is a necklace of the PC histogram, not a sequential transposition of a motive. Whole-tone, diminished, and chromatic aggregates score high; a single pitch class scores 0.",
+    "Same pitch-class histogram under inversion (circular reflection). Canonical name: pitch_class_inversion_distribution_similarity. The diatonic collection is inversion-symmetric around D; a tight {0,1,4} cluster is not. Sequential “I inverted the tune” is a different object (CLI metrics 16–17, not in songs.csv).",
     "Slice the piece into K ∈ {4,6,8,9,12} equal-time windows. Each window is a chroma vector. Score is the mean cosine of window i vs window K−1−i (arch / retrograde of material).",
     "Best of: first half vs second half (AA), first third vs last third (ABA), and the best positive-lag mean cosine (ostinato or sequence).",
     "Mean of rhythmic rotation, rhythmic reflection, and the whole-span inter-onset palindrome (IOIs vs their reverse).",

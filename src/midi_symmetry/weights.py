@@ -4,7 +4,8 @@ Song coordinates are ``z = (R_s, P_s, R_b, P_b)`` with
 ``R_b = 1 - R_s`` and ``P_b = 1 - P_s``.
 
 Component scores are never discarded: overalls are documented
-equal-weight means of the named parts.
+equal-weight means of the named parts. Schema 0.8 sequential
+melody transposition/inversion scores are **not** in these means.
 """
 
 from __future__ import annotations

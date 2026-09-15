@@ -15,6 +15,7 @@ def test_all_fifteen_metrics_are_present():
     payload = scores.as_dict()
     assert set(payload["scores"]) == set(ALL_METRIC_KEYS)
     assert set(payload["symmetry"]) == set(SYMMETRY_KEYS)
+    assert payload["schema_version"] == "0.8.0"
 
 
 def test_symmetric_fixture_is_more_symmetric_on_core_axes():
