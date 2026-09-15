@@ -39,7 +39,19 @@ def test_targeted_perturbation_records_accidental_symmetry():
         assert "target_delta" in row
 
 
-def test_transform_tables_include_transition_labels():
+def test_similar_stratum_groups_by_track():
+    from midi_symmetry.validation.redesign import _similar
+
+    rows = [
+        {"msd_track_id": "TRAAAAA1234567890", "duration_beats": 100.0},
+        {"msd_track_id": "TRAAAAA1234567890", "duration_beats": 105.0},
+        {"msd_track_id": "TRBBBBB1234567890", "duration_beats": 50.0},
+        {"msd_track_id": "TRBBBBB1234567890", "duration_beats": 200.0},
+    ]
+    kept = _similar(rows, "duration_beats", 0.15)
+    ids = {r["msd_track_id"] for r in kept}
+    assert "TRAAAAA1234567890" in ids
+    assert "TRBBBBB1234567890" not in ids
     notes = {"regular_then_break": build_case("regular_then_break")}
     long_rows, summaries, transitions = transform_breaking_tables(notes)
     assert long_rows and summaries and transitions

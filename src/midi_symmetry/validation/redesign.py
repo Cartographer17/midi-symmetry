@@ -386,7 +386,7 @@ def _similar(rows: list[dict[str, Any]], key: str, rel: float, *, integer: bool 
     for row in rows:
         sid = str(row.get("msd_track_id") or "")
         if sid:
-            by[sid].append(row)
+            by.setdefault(sid, []).append(row)
     keep = []
     for items in by.values():
         vals = [float(i[key]) for i in items if isinstance(i.get(key), (int, float))]
