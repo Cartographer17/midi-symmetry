@@ -186,6 +186,21 @@ midi-symmetry analyze-studies --songs analysis/features/songs.csv \
 
 This VM sample: stratified draw of 2500 LMD-matched tracks (seed `20260914`, letter × year-decade) → **2481** scored MIDI rows, **19** unreadable (recorded), **29748** windows, **2481** MSD tracks for inference. tagtraum CD2 majority labeled **762** tracks; unmatched genre/listening ids are in `exclusions.csv`, not dropped. `song_hotttnesss` N=1306 (`msd_summary_file.h5`); Taste Profile `play_count` N=951. Studies A–I live in [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md). Do not commit the multi-GB archives.
 
+## Validation (does the measurement mean what it claims?)
+
+Part 1 production scores, CLI, `songs.csv` / `windows.csv`, and Shiny are unchanged. This suite asks whether those numbers correspond to the musical symmetries they are named for — not whether we can squeeze a larger popularity correlation out of them.
+
+```bash
+# synthetic + perturbation + sensitivity + committed song-table analyses
+midi-symmetry validate --out-dir analysis/validation --skip-lmd
+
+# optional modest multi-MIDI reliability slice (does not rescore the whole LMD)
+midi-symmetry validate --out-dir analysis/validation \
+  --lmd-root "$LMD_ROOT" --match-scores "$LMD_ROOT/match_scores.json"
+```
+
+Seed `20260915`. Outputs: `analysis/validation/*.csv`, `plots/`, and the blunt writeup [`analysis/validation/VALIDATION_FINDINGS.md`](analysis/validation/VALIDATION_FINDINGS.md). Experimental contextual predictors (previous window, ABAB, nearest motif, lag, transform) and surprise \(U_t\) are compared **separately** from the production mean-of-priors \(B_t\). They are not auto-combined and they do not change extract columns.
+
 ## Metric definitions
 
 Times are quarter-note beats. The MIDI time signature sets bar length (default 4/4). General MIDI channel 10 (index 9) is percussion: it counts for rhythm, not for pitch-class or melody.
@@ -300,7 +315,7 @@ write_sample_dir("samples/")
 pytest
 ```
 
-Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree, stratified sampling, Taste Profile / tagtraum joins, popularity join/FDR plumbing, window export and contextual breaking (\(C_t=0\) until a pattern is established; groove-then-break vs irregular-from-start), extract/exclusions, studies smoke tables, and the Shiny demo-data bundle.
+Coverage includes rotation vs reflection, transposition vs inversion, the 15-key surface, MIDI round-trip, the CLI, a miniature LMD-matched tree, stratified sampling, Taste Profile / tagtraum joins, popularity join/FDR plumbing, window export and contextual breaking (\(C_t=0\) until a pattern is established; groove-then-break vs irregular-from-start), extract/exclusions, studies smoke tables, the Shiny demo-data bundle, and the validation suite (synthetic orderings, perturbations, experimental predictors).
 
 ## Limitations
 

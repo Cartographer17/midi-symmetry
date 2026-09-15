@@ -1,0 +1,48 @@
+from pathlib import Path
+
+from midi_symmetry.cli import main
+
+
+REQUIRED = (
+    "synthetic_validation.csv",
+    "perturbation_results.csv",
+    "multimidi_reliability.csv",
+    "window_sensitivity.csv",
+    "quantization_sensitivity.csv",
+    "drum_polyphony_sensitivity.csv",
+    "contextual_predictor_comparison.csv",
+    "boundary_detection.csv",
+    "feature_correlations.csv",
+    "feature_reliability_summary.csv",
+    "VALIDATION_FINDINGS.md",
+)
+
+
+def test_validate_cli_writes_required_outputs(tmp_path: Path):
+    out = tmp_path / "validation"
+    songs = Path("analysis/features/songs.csv")
+    argv = [
+        "validate",
+        "--out-dir",
+        str(out),
+        "--songs",
+        str(songs),
+        "--skip-lmd",
+        "--seed",
+        "20260915",
+    ]
+    assert main(argv) == 0
+    for name in REQUIRED:
+        assert (out / name).is_file(), name
+    findings = (out / "VALIDATION_FINDINGS.md").read_text()
+    assert "Adviser questions" in findings
+    assert "### 1." in findings
+    assert "### 12." in findings
+    assert (out / "plots" / "synthetic_scores.png").is_file()
+
+
+def test_production_cli_demo_still_works(capsys):
+    assert main(["--demo"]) == 0
+    out = capsys.readouterr().out
+    assert "Rhythmic rotational symmetry" in out
+    assert "Number of major symmetry-breaking events" in out

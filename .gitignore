@@ -19,6 +19,9 @@ htmlcov/
 # OS
 .DS_Store
 
+# Validation caches (extracted LMD slices; never commit MIDI dumps)
+analysis/validation/lmd_multimidi_cache/
+
 # Local dataset caches (never commit LMD/MSD archives)
 /data/
 /lmd_full/

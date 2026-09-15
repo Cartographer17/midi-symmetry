@@ -21,6 +21,7 @@ from midi_symmetry.fixtures import write_sample_dir
 from midi_symmetry.lmd import LmdPaths, merge_paths
 from midi_symmetry.popularity import run_cli as analyze_popularity_main
 from midi_symmetry.studies import run_cli as analyze_studies_main
+from midi_symmetry.validation.run import run_cli as validate_main
 
 MIDI_SUFFIXES = {".mid", ".midi"}
 
@@ -222,6 +223,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return extract_main(raw[1:])
     if raw and raw[0] == "analyze-studies":
         return analyze_studies_main(raw[1:])
+    if raw and raw[0] == "validate":
+        return validate_main(raw[1:])
 
     parser = build_parser()
     args = parser.parse_args(raw)
@@ -245,7 +248,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             if not args.paths:
                 parser.print_help()
-                print("\nProvide a MIDI path, --demo, --lmd-matched, fetch-lmd, extract, analyze-popularity, or analyze-studies.", file=sys.stderr)
+                print("\nProvide a MIDI path, --demo, --lmd-matched, fetch-lmd, extract, analyze-popularity, analyze-studies, or validate.", file=sys.stderr)
                 return 2
             paths = _collect_paths(list(args.paths))
     except FileNotFoundError as exc:

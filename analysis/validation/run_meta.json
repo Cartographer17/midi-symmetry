@@ -1,0 +1,18 @@
+{
+  "seed": 20260915,
+  "ordering_passed": 17,
+  "ordering_total": 18,
+  "n_perturbation_rows": 240,
+  "reliability": {
+    "source": "streamed_lmd_matched_tar",
+    "n_tracks_requested": 16,
+    "note": "scored 16 songs / 58 MIDIs from streamed_lmd_matched_tar (tar-order slice; folder letters L; \u22644 MIDIs/track)",
+    "n_eligible_multi_tracks": 16699,
+    "n_picked": 16,
+    "n_scored": 58,
+    "n_songs": 16,
+    "folder_letters": "L"
+  },
+  "magnitude_surprise_r": 0.709123971498192,
+  "songs_csv": "analysis/features/songs.csv"
+}
