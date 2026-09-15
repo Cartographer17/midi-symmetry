@@ -335,5 +335,9 @@ def aggregate_comparison(
         pack("Ps_vs_reliability_weighted", p_rel, p_s),
         pack("Rs_vs_PC1_rhythm_components", pc1_r, r_s),
         pack("Ps_vs_PC1_pitch_components", pc1_p, p_s),
+        pack("Rs_vs_rotation_reflection_mean", [
+            (float(r["rhythmic_rotational_symmetry"]) + float(r["rhythmic_reflection_symmetry"])) / 2.0
+            for r in complete
+        ], r_s),
     ]
     return out

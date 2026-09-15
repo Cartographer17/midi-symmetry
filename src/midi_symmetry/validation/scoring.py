@@ -24,6 +24,9 @@ def score_notes(
             row[key] = value
     row["n_notes"] = details.get("n_notes", len(notes))
     row["beats_per_bar"] = beats_per_bar
+    for block in ("sequential_pitch", "canonical_pitch"):
+        for key, value in (details.get(block) or {}).items():
+            row[key] = value
     return row
 
 

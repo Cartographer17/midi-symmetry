@@ -197,7 +197,13 @@ def plot_boundaries(rows: Sequence[dict[str, Any]], path: Path) -> None:
     plt = _plt()
     if plt is None:
         return
-    methods = sorted({r["method"] for r in rows if not str(r["method"]).startswith("predictor:")})
+    methods = sorted(
+        {
+            r["method"]
+            for r in rows
+            if not str(r["method"]).startswith("predictor")
+        }
+    )
     pieces = sorted({r["piece"] for r in rows})
     fig, ax = plt.subplots(figsize=(9, 4.5))
     x = range(len(pieces))
@@ -232,5 +238,95 @@ def plot_magnitude_vs_surprise(rows: Sequence[dict[str, Any]], path: Path) -> No
     ax.set_xlabel("breaking magnitude D_t")
     ax.set_ylabel("surprise U_t = -log P(obs|context)")
     ax.set_title("Magnitude vs surprise stay separate")
+    _save(fig, path)
+    plt.close(fig)
+
+
+def plot_pitch_sequence(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None:
+        return
+    scores = [r for r in rows if r.get("row_type") == "score" or r.get("name") not in (None, "__check__")]
+    scores = [r for r in scores if r.get("melodic_transposition_symmetry") is not None and r.get("name") != "__check__"]
+    if not scores:
+        return
+    names = [r["name"] for r in scores]
+    fig, ax = plt.subplots(figsize=(9, 4.5))
+    x = range(len(names))
+    w = 0.35
+    ax.bar(
+        [i - w / 2 for i in x],
+        [float(r["melodic_transposition_symmetry"]) for r in scores],
+        width=w,
+        label="melodic transposition (sequential)",
+        color="#1d3557",
+    )
+    ax.bar(
+        [i + w / 2 for i in x],
+        [float(r.get("pitch_class_transposition_distribution_similarity") or 0) for r in scores],
+        width=w,
+        label="PC transposition (distributional)",
+        color="#e07a5f",
+    )
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(names, rotation=30, ha="right", fontsize=8)
+    ax.set_ylim(0, 1.05)
+    ax.set_ylabel("score")
+    ax.set_title("Sequential vs distributional pitch (order matters)")
+    ax.legend(fontsize=8)
+    _save(fig, path)
+    plt.close(fig)
+
+
+def plot_targeted_perturbations(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None:
+        return
+    if not rows:
+        return
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    names = [r["target_g"] for r in rows]
+    deltas = [float(r.get("target_delta") or 0) for r in rows]
+    colors = ["#2a9d8f" if d >= 0 else "#c1121f" for d in deltas]
+    ax.bar(range(len(names)), deltas, color=colors)
+    ax.axhline(0.0, color="black", linewidth=0.8)
+    ax.set_xticks(range(len(names)))
+    ax.set_xticklabels(names)
+    ax.set_ylabel("Δ target S_g")
+    ax.set_title("Targeted perturbations (negative = target destroyed)")
+    _save(fig, path)
+    plt.close(fig)
+
+
+def plot_transform_breaking(rows: Sequence[dict[str, Any]], path: Path) -> None:
+    plt = _plt()
+    if plt is None:
+        return
+    if not rows:
+        return
+    groups = []
+    for row in rows:
+        if row.get("group") not in groups:
+            groups.append(row["group"])
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    x = range(len(groups))
+    w = 0.25
+    mean_c = []
+    mean_d = []
+    mean_b = []
+    for g in groups:
+        items = [r for r in rows if r.get("group") == g]
+        n = max(len(items), 1)
+        mean_c.append(sum(float(r.get("mean_C") or 0) for r in items) / n)
+        mean_d.append(sum(float(r.get("mean_D") or 0) for r in items) / n)
+        mean_b.append(sum(float(r.get("mean_B") or 0) for r in items) / n)
+    ax.bar([i - w for i in x], mean_c, width=w, label="mean C_g", color="#457b9d")
+    ax.bar(list(x), mean_d, width=w, label="mean D_g", color="#e9c46a")
+    ax.bar([i + w for i in x], mean_b, width=w, label="mean B_g=C·D", color="#e76f51")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(groups)
+    ax.set_ylim(0, 1.05)
+    ax.set_title("Transformation-specific breaking (C and D stay separate)")
+    ax.legend(fontsize=8)
     _save(fig, path)
     plt.close(fig)

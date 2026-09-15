@@ -181,20 +181,28 @@ def evaluate_piece(
     rng = random.Random(seed + sum(ord(ch) for ch in name))
     random_series = [rng.random() for _ in range(n_windows)]
 
+    from midi_symmetry.validation.redesign import pitch_distribution_change
+
+    pitch_d = pitch_distribution_change(notes, start, end, n_windows)
     methods = {
         "contextual_breaking": ctx,
         "note_density_change": note_d,
         "onset_density_change": onset_d,
+        "pitch_distribution_change": pitch_d,
         "random": random_series,
     }
-    # Also production vs previous-window predictor peaks.
+    # Predictors compared separately (baseline C_t * D and each predictor's own C*D).
     pitch_series = series_for_notes(notes, n_windows=n_windows, axis="pitch")
     pred_rows = evaluate_predictors(pitch_series)
     by_pred: dict[str, list[float]] = {}
+    by_own: dict[str, list[float]] = {}
     for row in pred_rows:
         by_pred.setdefault(row["predictor"], []).append(row["contextual_breaking"])
+        by_own.setdefault(row["predictor"], []).append(row.get("predictor_breaking", row["contextual_breaking"]))
     for pname, series in by_pred.items():
         methods[f"predictor:{pname}"] = series
+    for pname, series in by_own.items():
+        methods[f"predictor_ownC:{pname}"] = series
 
     tol = width  # one window of tolerance
     out = []

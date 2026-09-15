@@ -41,6 +41,16 @@ from midi_symmetry.validation.tables import (
     read_csv,
     redundancy_report,
 )
+from midi_symmetry.schema import SCHEMA_VERSION
+from midi_symmetry.validation.redesign import (
+    aggregate_diagnosis,
+    context_predictor_v2_rows,
+    multimidi_diagnostics,
+    pitch_sequence_checks,
+    pitch_sequence_validation,
+    targeted_perturbations,
+    transform_breaking_tables,
+)
 
 
 def _named_fixtures() -> dict:
@@ -129,6 +139,10 @@ def run_validation(
                 "mean_surprise": _avg(items, "mean_surprise"),
                 "max_surprise": max(float(i["max_surprise"]) for i in items),
                 "mean_breaking_magnitude": _avg(items, "mean_breaking_magnitude"),
+                "mean_predictor_confidence": _avg(items, "mean_predictor_confidence"),
+                "mean_predictor_breaking": _avg(items, "mean_predictor_breaking"),
+                "role": items[0].get("role"),
+                "pattern_type": items[0].get("pattern_type"),
             }
         )
     write_csv(out_dir / "contextual_predictor_comparison.csv", predictor_comparison)
@@ -192,9 +206,13 @@ def run_validation(
         write_json(out_dir / "feature_pca.json", {k: v for k, v in pca.items() if k != "pc_scores"})
         icc_map = {r["feature"]: r.get("icc") for r in (rel_lmd or rel_synth)}
         agg_rows = aggregate_comparison(songs, icc_map)
-        write_csv(out_dir / "aggregate_comparison.csv", agg_rows)
+        diag_rows = aggregate_diagnosis(songs, icc_map)
+        write_csv(out_dir / "aggregate_comparison.csv", agg_rows + diag_rows)
     else:
         write_csv(out_dir / "feature_correlations.csv", [])
+        songs = []
+        icc_map = {}
+        diag_rows = []
 
     # Reliability summary across corpora + redundancy class.
     summary = []
@@ -224,12 +242,37 @@ def run_validation(
                 "within_var": row.get("within_var"),
                 "between_var": row.get("between_var"),
                 "between_over_within_absdiff": row.get("between_over_within_absdiff"),
+                "rank_stability": row.get("rank_stability"),
+                "median_abs_diff_same_song": row.get("median_abs_diff_same_song"),
                 "redundancy_class": red,
                 "stability": stability,
                 "corpus": row.get("corpus"),
             }
         )
     write_csv(out_dir / "feature_reliability_summary.csv", summary)
+
+    # --- Measurement redesign (schema 0.8) ---
+    pitch_seq_rows = pitch_sequence_validation(seed=seed)
+    pitch_seq_checks = pitch_sequence_checks(pitch_seq_rows)
+    write_csv(out_dir / "pitch_sequence_validation.csv", pitch_seq_rows + [{"name": "__check__", **c} for c in pitch_seq_checks])
+
+    targeted = targeted_perturbations(seed=seed)
+    write_csv(out_dir / "targeted_perturbations.csv", targeted)
+
+    tb_long, tb_sum, transitions = transform_breaking_tables(fixtures)
+    write_csv(out_dir / "transformation_breaking.csv", tb_sum)
+    write_csv(out_dir / "transformation_breaking_windows.csv", tb_long)
+    write_csv(out_dir / "symmetry_transition_examples.csv", transitions)
+
+    v2_ctx = context_predictor_v2_rows(fixtures)
+    write_csv(out_dir / "context_predictor_v2.csv", v2_ctx)
+
+    infl, strat, pairs = ([], [], [])
+    if lmd_rel:
+        infl, strat, pairs = multimidi_diagnostics(lmd_rel)
+    write_csv(out_dir / "multimidi_diagnostics.csv", infl)
+    write_csv(out_dir / "multimidi_strata.csv", strat)
+    write_csv(out_dir / "multimidi_pairs.csv", pairs)
 
     # Plots
     vplots.plot_synthetic_bars(synthetic_rows, plots_dir / "synthetic_scores.png")
@@ -244,6 +287,9 @@ def run_validation(
     # Magnitude vs surprise: one series to keep the scatter readable.
     sample_ms = [r for r in pred_window_rows if r.get("predictor") == "mean_of_priors"]
     vplots.plot_magnitude_vs_surprise(sample_ms, plots_dir / "magnitude_vs_surprise.png")
+    vplots.plot_pitch_sequence(pitch_seq_rows, plots_dir / "pitch_sequence.png")
+    vplots.plot_targeted_perturbations(targeted, plots_dir / "targeted_perturbations.png")
+    vplots.plot_transform_breaking(tb_sum, plots_dir / "transformation_breaking.png")
 
     bundle = {
         "seed": seed,
@@ -263,6 +309,17 @@ def run_validation(
         "match_split": match_split,
         "magnitude_surprise_r": mag_r,
         "pca": pca,
+        "pitch_seq_rows": pitch_seq_rows,
+        "pitch_seq_checks": pitch_seq_checks,
+        "targeted": targeted,
+        "transform_summary": tb_sum,
+        "transitions": transitions,
+        "aggregate_diag": diag_rows,
+        "multimidi_influence": infl,
+        "multimidi_strata": strat,
+        "schema_version": SCHEMA_VERSION,
+        "v2_ctx": v2_ctx,
+        "boundary_v2_note": "includes pitch_distribution_change and predictor_ownC:*",
     }
     write_findings(out_dir / "VALIDATION_FINDINGS.md", bundle)
     write_json(
@@ -274,6 +331,7 @@ def run_validation(
             "n_perturbation_rows": len(pert_rows),
             "reliability": rel_meta,
             "magnitude_surprise_r": mag_r,
+            "schema_version": SCHEMA_VERSION,
             "songs_csv": str(songs_path),
         },
     )

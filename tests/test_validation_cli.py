@@ -15,6 +15,12 @@ REQUIRED = (
     "feature_correlations.csv",
     "feature_reliability_summary.csv",
     "VALIDATION_FINDINGS.md",
+    "pitch_sequence_validation.csv",
+    "transformation_breaking.csv",
+    "context_predictor_v2.csv",
+    "targeted_perturbations.csv",
+    "aggregate_comparison.csv",
+    "symmetry_transition_examples.csv",
 )
 
 
@@ -38,6 +44,8 @@ def test_validate_cli_writes_required_outputs(tmp_path: Path):
     assert "Adviser questions" in findings
     assert "### 1." in findings
     assert "### 12." in findings
+    assert "Measurement redesign results" in findings
+    assert "Classification table" in findings
     assert (out / "plots" / "synthetic_scores.png").is_file()
 
 

@@ -53,7 +53,10 @@ def explain(scores: Scores) -> str:
         "Convention: metrics 1–8 higher = more symmetric [0, 1]; "
         "metrics 9–14 higher = more breaking [0, 1] "
         "(variance is population variance of a [0, 1] series, so [0, 0.25]); "
-        "metric 15 is a count of local events.",
+        "metric 15 is a count of local events. "
+        "Metrics 3–4 are distributional pitch-class necklace scores "
+        "(schema 0.8 canonical names); sequential pitch is printed after "
+        "the 15-metric Part 1 surface and is not folded into R_s/P_s.",
         "",
         "Symmetry",
     ]
@@ -62,6 +65,15 @@ def explain(scores: Scores) -> str:
     lines.extend(["", "Symmetry-breaking"])
     for i, (key, title) in enumerate(BREAKING_METRICS, start=9):
         lines.append(_line(i, title, getattr(scores, key)))
+    seq = scores.details.get("sequential_pitch") or {}
+    lines.extend(
+        [
+            "",
+            "Sequence-aware pitch (schema 0.8; not in the Part 1 15-metric mean)",
+            _line(16, "Melodic transposition symmetry", float(seq.get("melodic_transposition_symmetry") or 0.0)),
+            _line(17, "Melodic inversion symmetry", float(seq.get("melodic_inversion_symmetry") or 0.0)),
+        ]
+    )
     return "\n".join(lines)
 
 

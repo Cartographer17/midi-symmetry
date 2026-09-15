@@ -45,6 +45,8 @@ MAJOR_FEATURES = (
     *ALL_METRIC_KEYS,
     "ioi_palindrome_symmetry",
     "sequential_contour_symmetry",
+    "melodic_transposition_symmetry",
+    "melodic_inversion_symmetry",
     "R_s",
     "P_s",
     "contextual_breaking_mean",

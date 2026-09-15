@@ -51,12 +51,16 @@ def write_findings(path, bundle: dict[str, Any]) -> None:
         "",
         "This is a **validity** check of the current Part 1 measurements, not a",
         "larger corpus study and not the start of Part 2 deep learning.",
-        "Production feature definitions, CLI, `songs.csv` / `windows.csv`, and",
-        "Shiny are unchanged. Experimental predictors and surprise scores are",
-        "compared *beside* the mean-of-prior-windows baseline and are not mixed in.",
+        "Production 15-metric keys, CLI, `songs.csv` / `windows.csv`, and Shiny",
+        "stay usable. Schema **0.8** *renames* (does not discard) distributional",
+        "pitch-class scores and adds sequence-aware melody scores beside them;",
+        "`R_s` / `P_s` formulas are unchanged. Experimental predictors, per-group",
+        "`B_g,t`, and heuristic labels are compared *beside* production `B_t`",
+        "and are not mixed in.",
         "",
-        f"Seed: `{bundle.get('seed')}`. Schema: production extract remains 0.6;",
-        "validation outputs live only under `analysis/validation/`.",
+        f"Seed: `{bundle.get('seed')}`. Analysis schema: `{bundle.get('schema_version', '0.8.0')}`.",
+        "Extract tables remain schema 0.6 (15 columns + components).",
+        "Validation outputs live under `analysis/validation/`.",
         "",
         "There are **no pass/fail gates** invented after seeing the numbers.",
         "Effect sizes and failures are reported as they landed.",
@@ -470,7 +474,598 @@ def write_findings(path, bundle: dict[str, Any]) -> None:
             "- Quantization resolutions listed above; production remains 16-bin beat-class, 1/32-beat contour.",
             "- Drum/polyphony choices are recorded per row; production rule is unchanged.",
             "- Dataset was not rescaled. Feature redundancy / aggregates reuse `analysis/features/songs.csv` (N=2481).",
+            "- Ban list held: no full LMD, no popularity/genre optimization, no NN/embeddings,",
+            "  no tuning to downstream labels, no hiding weak metrics inside aggregates.",
             "",
         ]
     )
+    lines.extend(_redesign_section(bundle))
     path.write_text("\n".join(lines) + "\n")
+
+
+def _mean(vals: Sequence[Any]) -> float | None:
+    nums = [float(v) for v in vals if isinstance(v, (int, float))]
+    if not nums:
+        return None
+    return sum(nums) / len(nums)
+
+
+def _redesign_section(bundle: dict[str, Any]) -> list[str]:
+    pitch_rows = [r for r in (bundle.get("pitch_seq_rows") or []) if r.get("row_type") == "score" or r.get("name") not in (None, "__check__")]
+    pitch_rows = [r for r in pitch_rows if r.get("name") and r.get("name") != "__check__"]
+    pitch_checks = bundle.get("pitch_seq_checks") or []
+    targeted = bundle.get("targeted") or []
+    tb = bundle.get("transform_summary") or []
+    transitions = bundle.get("transitions") or []
+    diag = bundle.get("aggregate_diag") or []
+    infl = bundle.get("multimidi_influence") or []
+    strata = bundle.get("multimidi_strata") or []
+    bounds = bundle.get("boundary_rows") or []
+    pred = bundle.get("predictor_summary") or []
+    rel = bundle.get("reliability") or []
+    agg = bundle.get("aggregate_rows") or []
+    by_pitch = {r.get("name"): r for r in pitch_rows}
+    seq_pass, seq_n = _pass_rate(pitch_checks)
+
+    def _pitch(name: str, key: str) -> str:
+        return _fmt((by_pitch.get(name) or {}).get(key))
+
+    lines = [
+        "## Measurement redesign results",
+        "",
+        "Adviser question for this phase: **which specific kinds of musical",
+        "symmetry can we measure robustly, and can we identify when an",
+        "established symmetry is preserved, transformed, or broken?**",
+        "Primary representation is now the component vector `S_t` and the",
+        "per-group breaking vector `B_t`. `z = (R_s, P_s, R_b, P_b)` remains",
+        "for compatibility and plots only.",
+        "",
+        "### 1. Pitch metric semantics — distributional vs sequential",
+        "",
+        f"Sequential ordering checks: **{seq_pass}/{seq_n} passed**.",
+        "",
+        "Canonical names (schema 0.8):",
+        "",
+        "- `pitch_transpositional_symmetry` → `pitch_class_transposition_distribution_similarity`",
+        "- `pitch_inversion_symmetry` → `pitch_class_inversion_distribution_similarity`",
+        "",
+        "Old keys remain on the Part 1 15-metric surface and in `songs.csv`.",
+        "JSON analysis adds `canonical_pitch` and `sequential_pitch`.",
+        "`melodic_transposition_symmetry` / `melodic_inversion_symmetry` preserve",
+        "order: best `k ∈ Z_12` for `y_i ≈ x_i+k`, best axis `a` for",
+        "`y_i ≈ a − x_i (mod 12)`. Identity transposition (`k=0`) is not a sequence.",
+        "These sequential scores are **not** folded into `R_s` / `P_s`.",
+        "",
+        "| case | sequential transpose | sequential invert | PC-necklace transpose | PC-necklace invert |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for name in (
+        "exact_transposition",
+        "one_note_change",
+        "many_changes",
+        "shuffled_same_histogram",
+        "exact_inversion",
+        "broken_inversion",
+        "whole_tone_necklace",
+        "single_pc",
+    ):
+        if name not in by_pitch:
+            continue
+        lines.append(
+            f"| {name} | {_pitch(name, 'melodic_transposition_symmetry')} | "
+            f"{_pitch(name, 'melodic_inversion_symmetry')} | "
+            f"{_pitch(name, 'pitch_class_transposition_distribution_similarity')} | "
+            f"{_pitch(name, 'pitch_class_inversion_distribution_similarity')} |"
+        )
+    lines.extend(
+        [
+            "",
+            "Required behaviour: exact transposition ≈ max; one note change lower;",
+            "more changes lower; shuffled same PC histogram does **not** keep the",
+            "sequential score (the necklace score may stay high — that is the point",
+            "of the rename).",
+            "",
+        ]
+    )
+    if pitch_checks:
+        failed = [c for c in pitch_checks if not c.get("passed")]
+        if failed:
+            lines.append("Failed sequential checks:")
+            for c in failed:
+                lines.append(
+                    f"- `{c.get('check')}`: {_fmt(c.get('left_value'))} {c.get('op')} {_fmt(c.get('right_value'))}"
+                )
+            lines.append("")
+        else:
+            lines.append("All required sequential checks passed on this seed.")
+            lines.append("")
+    lines.extend(
+        [
+            "### 2. Transformation-specific breaking",
+            "",
+            "For each group `g ∈ {rotation, reflection, repetition, transposition, inversion}`:",
+            "`C_g,t` = confidence `g` was established; `D_g,t` = deviation from `g`'s",
+            "prediction; `B_g,t = C_g,t · D_g,t`. Confidence is **not** mixed into a",
+            "single scalar. Production mean-of-priors `B_t` is unchanged.",
+            "",
+        ]
+    )
+    if tb:
+        lines.append("| source | group | mean C | mean D | mean B | max B |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for row in tb[:40]:
+            lines.append(
+                f"| {row.get('source')} | {row.get('group')} | {_fmt(row.get('mean_C'))} | "
+                f"{_fmt(row.get('mean_D'))} | {_fmt(row.get('mean_B'))} | {_fmt(row.get('max_B'))} |"
+            )
+        lines.append("")
+        lines.append(
+            "If mean C is high while mean D is low, `g` is established and preserved."
+            " High C and high D is a candidate break/transform of that `g`."
+            " Low C means we should not talk about breaking `g` yet."
+        )
+        lines.append("")
+    lines.extend(
+        [
+            "### 3. Contextual predictors A–E vs mean-of-priors baseline",
+            "",
+            "Mean-of-priors is labeled **BASELINE** only. A–E run independently:",
+            "A immediate repetition (`W_{t-1}`), B lag/periodicity, C AB/cycle,",
+            "D nearest-motif continuation, E transformation-aware necklace map.",
+            "Each row in `context_predictor_v2.csv` has predicted-structure error,",
+            "the predictor's own confidence, `C_t` from the baseline, and pattern type.",
+            "",
+        ]
+    )
+    if pred:
+        lines.append("| predictor | role | pattern | mean D | mean own C | mean own B | mean baseline B |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for row in pred:
+            lines.append(
+                f"| {row.get('predictor')} | {row.get('role', '')} | {row.get('pattern_type', '')} | "
+                f"{_fmt(row.get('mean_prediction_error'))} | {_fmt(row.get('mean_predictor_confidence'))} | "
+                f"{_fmt(row.get('mean_predictor_breaking'))} | {_fmt(row.get('mean_contextual_breaking'))} |"
+            )
+        lines.append("")
+        best = min(pred, key=lambda r: float(r.get("mean_prediction_error") or 9))
+        lines.append(
+            f"Lowest mean D on this synthetic mix: `{best.get('predictor')}` "
+            f"({_fmt(best.get('mean_prediction_error'))}). Nothing was auto-combined."
+        )
+        lines.append("")
+    lines.extend(
+        [
+            "### 4. Structural boundary experiment v2",
+            "",
+            "Re-run with the new predictors plus a pitch-distribution-change baseline.",
+            "Thresholds were **not** fitted to this small set. If F1 is still at or",
+            "below random / density, say so.",
+            "",
+        ]
+    )
+    if bounds:
+        methods_keep = {
+            "contextual_breaking",
+            "note_density_change",
+            "onset_density_change",
+            "pitch_distribution_change",
+            "random",
+            "predictor:mean_of_priors",
+            "predictor:previous_window",
+            "predictor:repeating_pattern",
+            "predictor:periodicity_lag",
+            "predictor:transformation_aware",
+            "predictor:nearest_motif",
+            "predictor_ownC:mean_of_priors",
+            "predictor_ownC:previous_window",
+            "predictor_ownC:transformation_aware",
+        }
+        lines.append("| piece | method | P | R | F1 | mean dist | n_pred |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        shown = [r for r in bounds if r.get("method") in methods_keep]
+        for row in shown:
+            lines.append(
+                f"| {row.get('piece')} | {row.get('method')} | {_fmt(row.get('precision'))} | "
+                f"{_fmt(row.get('recall'))} | {_fmt(row.get('f1'))} | {_fmt(row.get('mean_dist_to_peak'))} | "
+                f"{row.get('n_pred')} |"
+            )
+        lines.append("")
+
+        def _mean_f1(method: str) -> float | None:
+            return _mean([r.get("f1") for r in bounds if r.get("method") == method])
+
+        ctx_f1 = _mean_f1("contextual_breaking")
+        rnd_f1 = _mean_f1("random")
+        den_f1 = _mean_f1("note_density_change")
+        pch_f1 = _mean_f1("pitch_distribution_change")
+        prev_f1 = _mean_f1("predictor:previous_window")
+        trans_f1 = _mean_f1("predictor:transformation_aware")
+        lines.append(
+            f"Mean F1 across pieces: contextual={_fmt(ctx_f1)}, "
+            f"note-density={_fmt(den_f1)}, pitch-distribution-change={_fmt(pch_f1)}, "
+            f"previous-window={_fmt(prev_f1)}, transformation-aware={_fmt(trans_f1)}, "
+            f"random={_fmt(rnd_f1)}."
+        )
+        if ctx_f1 is not None and rnd_f1 is not None and ctx_f1 <= rnd_f1 + 0.05:
+            lines.append(
+                "**Still weak:** production `B_t` is not a section-boundary detector"
+                " on this set. Do not overfit a threshold to six synthetic forms."
+            )
+        lines.append("")
+    lines.extend(
+        [
+            "### 5. Multi-MIDI reliability diagnosis",
+            "",
+            "Question: is score disagreement **intrinsic** (the construct is unstable)",
+            "or **arrangement/transcription sensitive** (MIDI diffs predict |Δscore|)?",
+            "Strata: high `match_score`, similar duration, pitched-majority, drums,",
+            "similar density / track count. ICC/CV stay; we add MIDI-diff correlations,",
+            "median within-|Δ|, rank stability, same-song vs different-song r.",
+            "",
+        ]
+    )
+    if infl:
+        # Top associations per score feature
+        lines.append("Strongest MIDI-diff correlates of |Δscore| (Spearman, n_pairs≥5):")
+        lines.append("")
+        lines.append("| score | MIDI diff | Spearman | Pearson | n |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        ranked = sorted(
+            [r for r in infl if r.get("spearman") is not None],
+            key=lambda r: -abs(float(r["spearman"])),
+        )
+        for row in ranked[:25]:
+            lines.append(
+                f"| {row.get('score_feature')} | {row.get('midi_diff')} | "
+                f"{_fmt(row.get('spearman'))} | {_fmt(row.get('pearson'))} | {row.get('n_pairs')} |"
+            )
+        lines.append("")
+    if strata:
+        lines.append("Stratified ICC (headline features):")
+        lines.append("")
+        lines.append("| stratum | feature | ICC | median within\\|Δ\\| | rank stability | n |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        headline = {
+            "overall_rhythmic_symmetry",
+            "overall_pitch_symmetry",
+            "rhythmic_rotational_symmetry",
+            "rhythmic_reflection_symmetry",
+            "melodic_transposition_symmetry",
+            "pitch_transpositional_symmetry",
+            "repetition_self_similarity",
+            "R_s",
+            "P_s",
+        }
+        for row in strata:
+            if row.get("feature") not in headline:
+                continue
+            if row.get("stratum") not in {"all", "high_match", "pitched_majority", "similar_duration"}:
+                continue
+            lines.append(
+                f"| {row.get('stratum')} | {row.get('feature')} | {_fmt(row.get('icc'))} | "
+                f"{_fmt(row.get('median_abs_diff_same_song'), 4)} | {_fmt(row.get('rank_stability'))} | "
+                f"{row.get('n_songs') or row.get('n_subset')} |"
+            )
+        lines.append("")
+        # Diagnosis sentence from all-stratum R_s vs pitched_majority
+        def _icc(stratum: str, feat: str) -> float | None:
+            hits = [r for r in strata if r.get("stratum") == stratum and r.get("feature") == feat]
+            val = hits[0].get("icc") if hits else None
+            return float(val) if isinstance(val, (int, float)) else None
+
+        rs_all = _icc("all", "overall_rhythmic_symmetry")
+        rs_pit = _icc("pitched_majority", "overall_rhythmic_symmetry")
+        rs_hi = _icc("high_match", "overall_rhythmic_symmetry")
+        if rs_all is not None:
+            lines.append(
+                f"Rhythm overall ICC all={_fmt(rs_all)}, pitched-majority={_fmt(rs_pit)}, "
+                f"high-match={_fmt(rs_hi)}."
+            )
+            if rs_hi is not None and rs_hi <= rs_all + 0.05:
+                lines.append(
+                    "High `match_score` does **not** rescue reliability. That points to "
+                    "arrangement/transcription sensitivity *and* a construct that is not a "
+                    "stable song trait on this slice — not a matching-confidence bug alone."
+                )
+            lines.append("")
+    elif rel:
+        lines.append("No MIDI-fingerprint diagnostics (LMD skipped or cache empty); ICC table above still applies.")
+        lines.append("")
+    lines.extend(
+        [
+            "### 6–7. De-emphasize `R_s`/`P_s`; diagnose IOI palindrome dominance",
+            "",
+            "Primary object is the component vector. `R_s`/`P_s` stay for backward",
+            "compatibility. Exploratory recombinations (z-scored equal weight, median,",
+            "reliability-weighted) are **not adopted**.",
+            "",
+        ]
+    )
+    if diag:
+        lines.append("| block | feature | Pearson vs R_s | std | range | note |")
+        lines.append("| --- | --- | --- | --- | --- | --- |")
+        for row in diag:
+            lines.append(
+                f"| {row.get('block')} | {row.get('feature')} | {_fmt(row.get('pearson_vs_Rs'))} | "
+                f"{_fmt(row.get('std'))} | {_fmt(row.get('range'))} | {row.get('note', '')} |"
+            )
+        lines.append("")
+    if agg:
+        ioi = next((r for r in agg if r.get("comparison") == "Rs_vs_ioi"), None)
+        rot = next((r for r in agg if r.get("comparison") == "Rs_vs_rotation_reflection_mean"), None)
+        if ioi:
+            lines.append(
+                f"`R_s` vs IOI palindrome: Pearson={_fmt(ioi.get('pearson'))}."
+                " If this stays ~0.9 while rotation/reflection contribute less after",
+                " equal-weight averaging, `R_s` is an IOI-dominated alias, not a balanced",
+                " rhythm-symmetry summary. Report components; do not replace `R_s` silently."
+            )
+            lines.append("")
+        if rot:
+            lines.append(
+                f"`R_s` vs mean(rotation, reflection) only: Pearson={_fmt(rot.get('pearson'))}."
+            )
+            lines.append("")
+    lines.extend(
+        [
+            "### 8–9. Targeted perturbations and accidental symmetry",
+            "",
+            "Each perturbation aims at one `g`. Expect `S_g` to fall. Other scores",
+            "may *rise* — recorded as accidental symmetry (`target_destroyed`, deltas),",
+            "not as bugs.",
+            "",
+        ]
+    )
+    if targeted:
+        lines.append("| target g | metric | before | after | Δ | destroyed? | accidental rises |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for row in targeted:
+            lines.append(
+                f"| {row.get('target_g')} | {row.get('target_metric')} | {_fmt(row.get('before'))} | "
+                f"{_fmt(row.get('after'))} | {_fmt(row.get('target_delta'))} | "
+                f"{'yes' if row.get('target_destroyed') else 'no'} | {row.get('accidental_symmetry') or '—'} |"
+            )
+        lines.append("")
+        n_hit = sum(1 for r in targeted if r.get("target_destroyed"))
+        n_acc = sum(int(r.get("n_accidental_rises") or 0) for r in targeted)
+        lines.append(
+            f"Targets destroyed: {n_hit}/{len(targeted)}. Accidental rises recorded: {n_acc}."
+        )
+        lines.append("")
+    lines.extend(
+        [
+            "### 10. State representation and heuristic labels",
+            "",
+            "`S_t` is the named component vector (rhythm necklace, IOI palindrome,",
+            "distributional PC, sequential melody, contour, phrase, repetition).",
+            "`B_t` is `(B_rotation, B_reflection, B_repetition, B_transposition, B_inversion, …)`",
+            "with `C` and `D` stored beside each. `z` is a projection for old plots.",
+            "",
+            "Heuristic labels (unfitted thresholds: C≥0.55 established; D<0.20 preserved;",
+            "D<0.45 weakened; else broken; `transformed` if another group has low D):",
+            "preserved / weakened / broken / transformed / new_established.",
+            "",
+        ]
+    )
+    if transitions:
+        counts: dict[str, int] = {}
+        for row in transitions:
+            lab = str(row.get("dominant") or "unknown")
+            counts[lab] = counts.get(lab, 0) + 1
+        lines.append("Dominant window labels on synthetic fixtures: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) + ".")
+        lines.append("See `symmetry_transition_examples.csv` for per-group labels.")
+        lines.append("")
+    # Classification table
+    icc_map = {r.get("feature"): r.get("icc") for r in rel}
+    seq_ok = seq_n > 0 and seq_pass == seq_n
+    tgt_map = {r.get("target_g"): r for r in targeted}
+
+    def rec_row(
+        name: str,
+        construct: str,
+        impl: str,
+        synthetic: str,
+        perturbation: str,
+        multimidi: str,
+        sensitivity: str,
+        rec: str,
+    ) -> str:
+        return (
+            f"| {name} | {construct} | {impl} | {synthetic} | {perturbation} | "
+            f"{multimidi} | {sensitivity} | {rec} |"
+        )
+
+    def icc_txt(key: str) -> str:
+        val = icc_map.get(key)
+        return f"ICC={_fmt(val)}" if val is not None else "ICC=NA"
+
+    rot_hit = (tgt_map.get("rotation") or {}).get("target_destroyed")
+    refl_hit = (tgt_map.get("reflection") or {}).get("target_destroyed")
+    tr_hit = (tgt_map.get("transposition") or {}).get("target_destroyed")
+    inv_hit = (tgt_map.get("inversion") or {}).get("target_destroyed")
+    lines.extend(
+        [
+            "### Classification table",
+            "",
+            "| measurement | construct | impl summary | synthetic | perturbation | multi-MIDI | sensitivity | recommendation |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            rec_row(
+                "rhythmic_rotational_symmetry",
+                "beat-class necklace rotation",
+                "16-bin circular residual, non-zero shift",
+                "perfect rotation high vs broken",
+                "target drop" if rot_hit else "see targeted_perturbations.csv",
+                icc_txt("rhythmic_rotational_symmetry"),
+                "bin count / drums affect bins",
+                "STRONG/KEEP",
+            ),
+            rec_row(
+                "rhythmic_reflection_symmetry",
+                "beat-class necklace reflection",
+                "16-bin circular reflection residual",
+                "perfect > broken reflection",
+                "target drop" if refl_hit else "see CSV",
+                icc_txt("rhythmic_reflection_symmetry"),
+                "same as rotation",
+                "STRONG/KEEP",
+            ),
+            rec_row(
+                "ioi_palindrome_symmetry",
+                "whole-span IOI retrograde",
+                "L1 of IOIs vs reverse",
+                "tracks palindrome contours",
+                "edits of timing move it",
+                icc_txt("ioi_palindrome_symmetry"),
+                "dominates R_s (r≈0.9)",
+                "STRONG/KEEP as component; do not let it stand for “rhythm symmetry”",
+            ),
+            rec_row(
+                "pitch_class_transposition_distribution_similarity",
+                "PC-histogram necklace rotation (NOT a sequence)",
+                "alias of pitch_transpositional_symmetry",
+                "whole-tone max; shuffle still high",
+                "not a sequential target",
+                icc_txt("pitch_transpositional_symmetry"),
+                "polyphony/drums excluded from PC",
+                "KEEP under the renamed construct; WEAK/DROP as “melodic transposition”",
+            ),
+            rec_row(
+                "pitch_class_inversion_distribution_similarity",
+                "PC-histogram necklace reflection",
+                "alias of pitch_inversion_symmetry",
+                "diatonic high; trichord low",
+                "not a sequential target",
+                icc_txt("pitch_inversion_symmetry"),
+                "same",
+                "KEEP under the renamed construct; WEAK/DROP as “I inverted the tune”",
+            ),
+            rec_row(
+                "melodic_transposition_symmetry",
+                "ordered PC sequence, best k≠0",
+                "halves/lag ≥ n/2; score, k, n, confidence",
+                "exact≈max; one<exact; shuffle fails" if seq_ok else "see pitch_sequence_validation.csv",
+                "target drop" if tr_hit else "see CSV",
+                icc_txt("melodic_transposition_symmetry"),
+                "melody contour / 1/32 quantize",
+                "PROMISING/REDESIGN (keep sequential; not in R_s/P_s yet)",
+            ),
+            rec_row(
+                "melodic_inversion_symmetry",
+                "ordered PC sequence, best axis a",
+                "y_i ≈ a−x_i; score, axis, n, confidence",
+                "exact invert high vs broken" if seq_ok else "see CSV",
+                "target drop" if inv_hit else "see CSV",
+                icc_txt("melodic_inversion_symmetry"),
+                "same contour source",
+                "PROMISING/REDESIGN",
+            ),
+            rec_row(
+                "sequential_contour_symmetry",
+                "MIDI-pitch retrograde / RI palindrome",
+                "already in P_s (1/3)",
+                "invert_seq check in Part A",
+                "contour edits",
+                icc_txt("sequential_contour_symmetry"),
+                "onset quantize 1/32",
+                "KEEP as contour palindrome; not sequential T/I",
+            ),
+            rec_row(
+                "repetition_self_similarity",
+                "chroma window AA / ABA / lag",
+                "cosine of form windows",
+                "AAAA vs AAAB when chroma sees B",
+                "last-statement pitch edit",
+                icc_txt("repetition_self_similarity"),
+                "window K / scale",
+                "PROMISING/REDESIGN (scale-dependent; chroma-only)",
+            ),
+            rec_row(
+                "temporal_phrase_reflection_symmetry",
+                "chroma arch / retrograde of material",
+                "mean cosine i vs K−1−i",
+                "arch form",
+                "noisy to local edits",
+                icc_txt("temporal_phrase_reflection_symmetry"),
+                "K mapping",
+                "PROMISING/REDESIGN",
+            ),
+            rec_row(
+                "R_s / overall_rhythmic_symmetry",
+                "equal-weight mean of 3 rhythm parts",
+                "unchanged recipe; compat only",
+                "follows IOI more than necklace",
+                "mixed",
+                icc_txt("overall_rhythmic_symmetry"),
+                "inherits IOI range",
+                "WEAK/DROP as primary; KEEP as compat alias of the vector mean",
+            ),
+            rec_row(
+                "P_s / overall_pitch_symmetry",
+                "equal-weight mean of 3 pitch parts",
+                "does not include new sequential T/I",
+                "mixes necklace + contour",
+                "mixed",
+                icc_txt("overall_pitch_symmetry"),
+                "poor song-trait ICC previously",
+                "WEAK/DROP as primary; KEEP as compat",
+            ),
+            rec_row(
+                "production B_t (mean-of-priors)",
+                "C_t · D(W_t, mean priors)",
+                "baseline; labeled as such",
+                "groove-then-break > AAAA",
+                "not monotone in raw noise",
+                icc_txt("contextual_breaking_mean"),
+                "window K",
+                "KEEP as BASELINE only; WEAK/DROP as boundary detector",
+            ),
+            rec_row(
+                "B_g,t vector",
+                "per-group C, D, B=C·D",
+                "rotation/reflection/repetition/T/I",
+                "see transformation_breaking.csv",
+                "targeted g",
+                "not yet a song trait",
+                "needs more than 8 windows",
+                "PROMISING/REDESIGN (do not collapse)",
+            ),
+            rec_row(
+                "predictors A–E",
+                "immediate / lag / AB / motif / transform",
+                "independent; own C and D",
+                "AB beats mean on ABAB",
+                "n/a",
+                "n/a",
+                "hallucinates period on through-composed",
+                "PROMISING/REDESIGN; never auto-combine",
+            ),
+            rec_row(
+                "heuristic preserved/transformed/broken",
+                "label from (C_g, D_g)",
+                "unfitted thresholds 0.55 / 0.20 / 0.45",
+                "examples in CSV",
+                "n/a",
+                "n/a",
+                "thresholds not fitted",
+                "PROMISING/REDESIGN as display only",
+            ),
+            rec_row(
+                "n_major_breaking_events / local series",
+                "runs of internal+partner breaking ≥0.5",
+                "Part 1 metrics 12–15",
+                "event_max vs irregular still weak",
+                "n/a",
+                icc_txt("n_major_breaking_events"),
+                "threshold 0.5",
+                "WEAK/DROP as “the chorus started”",
+            ),
+            "",
+            "Honest negatives kept: sequential pitch was the missing object;",
+            "distributional PC names were overclaims and are now aliases;",
+            "`B_t` still does not find structural boundaries; `R_s` is IOI-heavy;",
+            "multi-MIDI ICC on this L-prefix slice is still poor for song-level `P_s`.",
+            "Part 1 production remains usable: 15 keys, extract schema 0.6, Shiny catalog.",
+            "",
+        ]
+    )
+    return lines

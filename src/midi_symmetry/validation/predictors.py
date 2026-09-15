@@ -137,6 +137,57 @@ PREDICTORS = {
     "transformation_aware": predict_transformation,
 }
 
+PREDICTOR_PATTERN = {
+    "mean_of_priors": "baseline_mean_texture",
+    "previous_window": "immediate_repetition",
+    "repeating_pattern": "ab_cycle_period2",
+    "nearest_motif": "nearest_motif_continuation",
+    "periodicity_lag": "lag_periodicity",
+    "transformation_aware": "necklace_transform",
+}
+
+
+def predictor_own_confidence(name: str, priors: list[list[float]]) -> float:
+    """Confidence that *this* predictor's pattern is established. Not mixed."""
+    live = [_ready(v) for v in priors if _energy(v) > 0]
+    if name == "mean_of_priors":
+        return pattern_confidence(priors)
+    if name == "previous_window":
+        if len(live) < 2:
+            return 0.0
+        return clamp01(max(0.0, cosine_similarity(live[-2], live[-1])))
+    if name == "repeating_pattern":
+        if len(live) < 4:
+            return 0.0
+        sims = [cosine_similarity(live[i], live[i + 2]) for i in range(len(live) - 2)]
+        return clamp01(safe_mean(sims))
+    if name == "periodicity_lag":
+        if len(live) < 3:
+            return 0.0
+        best = 0.0
+        for lag in range(1, len(live)):
+            sims = [cosine_similarity(live[i], live[i + lag]) for i in range(len(live) - lag)]
+            best = max(best, safe_mean(sims) if sims else 0.0)
+        return clamp01(best)
+    if name == "nearest_motif":
+        if len(live) < 2:
+            return 0.0
+        last = live[-1]
+        sims = [cosine_similarity(v, last) for v in live[:-1]]
+        return clamp01(max(sims) if sims else 0.0)
+    if name == "transformation_aware":
+        if len(live) < 2:
+            return 0.0
+        prev, last = live[-2], live[-1]
+        best = cosine_similarity(prev, last)
+        n = len(last)
+        for shift in range(n):
+            best = max(best, cosine_similarity(_rotate(prev, shift), last))
+        for axis in range(n):
+            best = max(best, cosine_similarity(_reflect(prev, axis), last))
+        return clamp01(max(0.0, best))
+    return 0.0
+
 
 def _discrete_key(vector: Sequence[float], bins: int = 6) -> tuple[int, ...]:
     """Cheap histogram signature for empirical P(obs|context)."""
@@ -169,14 +220,19 @@ def evaluate_predictors(vectors: list[list[float]]) -> list[dict]:
         for name in PREDICTOR_NAMES:
             predicted = PREDICTORS[name](priors)
             distance = predicted_distance(current, predicted)
-            magnitude = distance  # geometric / structural breaking vs expected
+            own_c = predictor_own_confidence(name, priors)
+            magnitude = distance
             rows.append(
                 {
                     "window_index": t,
                     "predictor": name,
+                    "role": "baseline" if name == "mean_of_priors" else "experimental",
+                    "pattern_type": PREDICTOR_PATTERN[name],
                     "established_pattern_confidence": confidence,
+                    "predictor_confidence": own_c,
                     "prediction_error": distance,
                     "contextual_breaking": clamp01(confidence * distance),
+                    "predictor_breaking": clamp01(own_c * distance),
                     "breaking_magnitude": magnitude,
                     "surprise": u,
                     "current_energy": _energy(current),
@@ -194,18 +250,25 @@ def predictor_summaries(rows: list[dict]) -> list[dict]:
     for name, items in by_name.items():
         errors = [float(r["prediction_error"]) for r in items]
         breaks = [float(r["contextual_breaking"]) for r in items]
+        own_breaks = [float(r.get("predictor_breaking") or 0.0) for r in items]
+        confs = [float(r.get("predictor_confidence") or 0.0) for r in items]
         surprises = [float(r["surprise"]) for r in items]
         mags = [float(r["breaking_magnitude"]) for r in items]
         # Peak location (fraction of series).
         peak_i = max(range(len(items)), key=lambda i: items[i]["contextual_breaking"])
+        sample = items[0]
         out.append(
             {
                 "predictor": name,
+                "role": sample.get("role"),
+                "pattern_type": sample.get("pattern_type"),
                 "n_windows": len(items),
                 "mean_prediction_error": safe_mean(errors),
                 "max_prediction_error": max(errors) if errors else 0.0,
                 "mean_contextual_breaking": safe_mean(breaks),
                 "max_contextual_breaking": max(breaks) if breaks else 0.0,
+                "mean_predictor_confidence": safe_mean(confs),
+                "mean_predictor_breaking": safe_mean(own_breaks),
                 "mean_surprise": safe_mean(surprises),
                 "max_surprise": max(surprises) if surprises else 0.0,
                 "mean_breaking_magnitude": safe_mean(mags),

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "midi-symmetry"
-version = "0.7.0"
+version = "0.8.0"
 description = "Measure pitch, rhythm, and form symmetry in MIDI files; export time windows and contextual breaking; batch-score Lakh MIDI / Million Song Dataset trees; validate those measurements."
 readme = "README.md"
 requires-python = ">=3.10"

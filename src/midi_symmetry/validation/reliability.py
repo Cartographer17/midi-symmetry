@@ -15,7 +15,7 @@ from midi_symmetry.analyze import ALL_METRIC_KEYS, analyze_midi
 from midi_symmetry.download import MIRROR
 from midi_symmetry.lmd import midi_md5_from_path, msd_id_from_path, msd_id_to_matched_subpath
 from midi_symmetry.notes import Note
-from midi_symmetry.statsutil import pearson_r
+from midi_symmetry.statsutil import pearson_r, spearman_rho
 from midi_symmetry.validation.constants import MAJOR_FEATURES, VALIDATION_SEED
 from midi_symmetry.validation.notesutil import clone
 from midi_symmetry.validation.scoring import score_notes
@@ -81,6 +81,8 @@ def synthetic_multirealization_rows(
             for key in (
                 "ioi_palindrome_symmetry",
                 "sequential_contour_symmetry",
+                "melodic_transposition_symmetry",
+                "melodic_inversion_symmetry",
                 "R_s",
                 "P_s",
                 "contextual_breaking_mean",
@@ -170,6 +172,18 @@ def reliability_table(rows: list[dict[str, Any]], *, group_key: str = "msd_track
         mean_same = sum(same_diffs) / len(same_diffs) if same_diffs else None
         mean_between = sum(between_diffs) / len(between_diffs) if between_diffs else None
         ratio = (mean_between / mean_same) if mean_same and mean_same > 1e-12 and mean_between is not None else None
+        same_sorted = sorted(same_diffs)
+        median_same = same_sorted[len(same_sorted) // 2] if same_sorted else None
+        firsts, seconds = [], []
+        for g in grouped:
+            if len(g) >= 2:
+                firsts.append(g[0])
+                seconds.append(g[1])
+        rank_stab = spearman_rho(firsts, seconds) if len(firsts) >= 3 else None
+        pair = pairwise_correlations(
+            [item for items in multi.values() for item in items],
+            feature,
+        )
         out.append(
             {
                 "feature": feature,
@@ -180,8 +194,12 @@ def reliability_table(rows: list[dict[str, Any]], *, group_key: str = "msd_track
                 "between_var": stats["between_var"],
                 "mean_within_cv": (sum(cvs_f) / len(cvs_f) if cvs_f else None),
                 "mean_abs_diff_same_song": mean_same,
+                "median_abs_diff_same_song": median_same,
                 "mean_abs_diff_between_song": mean_between,
                 "between_over_within_absdiff": ratio,
+                "rank_stability": rank_stab,
+                "same_song_r": pair.get("same_song_r"),
+                "diff_song_r": pair.get("diff_song_r"),
                 "same_gt_between": (False if ratio is None else ratio > 1.0),
                 "hypothesis_same_much_closer": (False if ratio is None else ratio > 1.5),
             }
@@ -391,7 +409,7 @@ def stream_multi_from_url(
 
     found_by_track: dict[str, list[dict[str, Any]]] = defaultdict(list)
     kept_tracks: set[str] = set()
-    request = urllib.request.Request(url, headers={"User-Agent": "midi-symmetry-validation/0.7"})
+    request = urllib.request.Request(url, headers={"User-Agent": "midi-symmetry-validation/0.8"})
     import gzip
 
     with urllib.request.urlopen(request, timeout=120) as response:
@@ -457,7 +475,7 @@ def score_midi_rows(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         row = dict(item)
         row.update(result.metric_values())
         details = result.details or {}
-        for block in ("components", "coords", "window_summary"):
+        for block in ("components", "coords", "window_summary", "sequential_pitch", "canonical_pitch"):
             for key, value in (details.get(block) or {}).items():
                 row[key] = value
         scored.append(row)
@@ -523,6 +541,28 @@ def try_lmd_multimidi(
     if len({i["msd_track_id"] for i in items}) < 8 and tar and tar.is_file():
         items = extract_multi_from_tar(tar, picked, dest)
         meta["source"] = "lmd_matched.tar.gz"
+    if dest.is_dir() and len({i["msd_track_id"] for i in items}) < 8:
+        cached_items: list[dict[str, Any]] = []
+        by_cached: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for path in dest.rglob("*.mid"):
+            track = msd_id_from_path(path)
+            md5 = midi_md5_from_path(path)
+            if not track or not md5:
+                continue
+            by_cached[track].append(
+                {
+                    "msd_track_id": track,
+                    "midi_md5": md5,
+                    "match_score": None,
+                    "midi_path": str(path),
+                }
+            )
+        for track, rows in by_cached.items():
+            if len(rows) >= 2:
+                cached_items.extend(rows)
+        if len({r["msd_track_id"] for r in cached_items}) >= 8:
+            items = cached_items
+            meta["source"] = "lmd_multimidi_cache"
     if len({i["msd_track_id"] for i in items}) < 8:
         try:
             streamed = stream_multi_from_url(picked, dest, max_tracks=n_tracks)

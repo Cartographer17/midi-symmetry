@@ -61,7 +61,9 @@ samples/asymmetric.mid    irregular IOIs, jagged register, through-composed
   15          1         one contiguous breaking region
 ```
 
-Pitch **transpositional** symmetry is not expected to rank those two files the same way: a scattered chromatic texture can be *more* transpositional than a diatonic melody. That is a property of the metric, not a bug. Unit tests use a single pitch class (inversion yes, transposition no) and a whole-tone collection (transposition yes).
+Pitch **transpositional** symmetry is a **distributional pitch-class necklace** (schema 0.8 canonical name: `pitch_class_transposition_distribution_similarity`). A scattered chromatic texture can score *higher* than a diatonic melody. Sequential “this motive moves by *k* semitones” is a different object: CLI metrics 16–17 (`melodic_transposition_symmetry`, `melodic_inversion_symmetry`), not folded into `R_s`/`P_s`. Unit tests use a single pitch class (inversion yes, transposition no) and a whole-tone collection (distributional transposition yes).
+
+JSON analysis reports `schema_version` **0.8**. Extract tables (`songs.csv` / `windows.csv`) stay schema **0.6** so Part 1 batch/Shiny keep working. See [`SCHEMA.md`](SCHEMA.md).
 
 ## Lakh MIDI Dataset and Million Song Dataset
 
