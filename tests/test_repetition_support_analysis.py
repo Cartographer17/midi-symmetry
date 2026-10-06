@@ -34,7 +34,7 @@ def _supported(rule: str, prior: WindowSupport, current: WindowSupport) -> bool:
 
 
 CASES = {
-    "sparse_one_note": (
+    "one_onset_single_pitch": (
         WindowSupport(True, 1, 1),
         WindowSupport(True, 1, 1),
         {"A"},

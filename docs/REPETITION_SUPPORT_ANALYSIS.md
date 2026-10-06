@@ -75,8 +75,15 @@ minimum remains \(U_p\ge1\), so either of these is supported:
 - a repeated single-pitch ostinato over two or more onsets, because repeated
   pitch class does not mean insufficient evidence.
 
+Rule B treats simultaneous distinct pitched note events as evidence for a
+chroma-distribution continuation, so a repeated dyad/chord may qualify even
+with one onset. This is intentional because `S_repetition` measures
+pitch/chroma material similarity rather than temporal recurrence.
+
 This rejects sparse one-note→one-note continuation and a single sustained note
-spanning both windows. It does not require two or three pitch classes.
+spanning both windows. A one-onset single pitch does not satisfy Rule B, while
+a single-pitch ostinato with two or more attacks does. Rule B does not require
+two or three pitch classes.
 
 Rule B is a candidate default, not a validated count threshold. Polyphonic
 notes at one onset and successive attacks are two different evidence shapes;
@@ -103,7 +110,7 @@ repetitions.
 
 | Adjacent-window case | Rule A | Rule B | Rule C | Interpretation |
 | --- | --- | --- | --- | --- |
-| Positive pitched chroma, one note attack in each | supported | unsupported | unsupported | Sparse one-note→one-note is too little evidence for B/C. |
+| One-onset single pitch in each | supported | unsupported | unsupported | Sparse one-note→one-note is too little evidence for B/C. |
 | Same one-onset dyad/chord in each | supported | supported | unsupported | B accepts harmonic repetition; C requires temporal recurrence. |
 | Same single pitch at 3 onsets in each | supported | supported | supported | No distinct-PC minimum; a one-pitch ostinato is legitimate. |
 | Same multi-note motif over 3+ onsets | supported | supported | supported | Normal positive case. |
