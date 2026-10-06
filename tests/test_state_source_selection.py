@@ -6,6 +6,7 @@ import pytest
 
 from midi_symmetry.symmetry_state import (
     ACTIVE_MIN,
+    _activation_cont_map,
     _build_transitions,
     _occupy_map,
     _raw_cont_map,
@@ -80,7 +81,7 @@ def test_policy_b_can_recover_an_active_supported_runner_up(group: str):
     assert source == "chroma"
 
 
-def test_policy_b_diagnostics_do_not_change_policy_a_activation_inputs():
+def test_policy_b_activation_inputs_do_not_overwrite_raw_winner_fits():
     row = {
         "S_repetition": 0.0,
         "S_transposition": 0.90,
@@ -88,8 +89,8 @@ def test_policy_b_diagnostics_do_not_change_policy_a_activation_inputs():
         "rotation_support_eligible": False,
         "reflection_support_eligible": False,
         "repetition_support_eligible": False,
-        "transposition_support_eligible": False,
-        "inversion_support_eligible": False,
+        "transposition_support_eligible": True,
+        "inversion_support_eligible": True,
         "transposition_activation_fit": 0.80,
         "transposition_activation_source": "chroma",
         "inversion_activation_fit": 0.80,
@@ -97,30 +98,38 @@ def test_policy_b_diagnostics_do_not_change_policy_a_activation_inputs():
     }
     assert _raw_cont_map(row)["transposition"] == 0.90
     assert _raw_cont_map(row)["inversion"] == 0.90
-    assert not _support_map(row)["transposition"]
-    assert not _support_map(row)["inversion"]
+    assert _activation_cont_map(row)["transposition"] == 0.80
+    assert _activation_cont_map(row)["inversion"] == 0.80
+    assert _support_map(row)["transposition"]
+    assert _support_map(row)["inversion"]
 
 
-def policy_b_rows(states: list[dict]) -> tuple[list[dict], list[dict]]:
-    """Recompute activation only; retain the current legacy transition logic."""
+def policy_a_rows(states: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Reconstruct winner-first activation from shipped Policy-B rows."""
     states = deepcopy(states)
     for row in states:
+        def raw_winner_supported(group: str) -> bool:
+            source = row[f"source_{group}"]
+            return source in {"melody", "chroma"} and bool(
+                row[f"{group}_{source}_support_eligible"]
+            )
+
         support = _support_map(row)
         occupy = _occupy_map(row)
         continuation = {
             "repetition": float(row.get("S_repetition") or 0),
-            "transposition": float(row.get("transposition_activation_fit") or 0),
-            "inversion": float(row.get("inversion_activation_fit") or 0),
+            "transposition": float(row.get("S_transposition") or 0),
+            "inversion": float(row.get("S_inversion") or 0),
         }
-        policy_b_support = {
+        policy_a_support = {
             "repetition": support["repetition"],
-            "transposition": row["transposition_activation_source"] != "none",
-            "inversion": row["inversion_activation_source"] != "none",
+            "transposition": raw_winner_supported("transposition"),
+            "inversion": raw_winner_supported("inversion"),
         }
         occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy, support)
         tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(
             continuation,
-            policy_b_support,
+            policy_a_support,
         )
         actives = list(dict.fromkeys(tr_act + occ_act))
         if tr_dom != "none":
@@ -153,8 +162,8 @@ def test_policy_a_vs_b_state_case_differences_are_explicit():
 
     actual = {}
     for name in STATE_CASES:
-        policy_a_states, policy_a_transitions = score_state_case(name)
-        policy_b_states, policy_b_transitions = policy_b_rows(policy_a_states)
+        policy_b_states, policy_b_transitions = score_state_case(name)
+        policy_a_states, policy_a_transitions = policy_a_rows(policy_b_states)
         actual[name] = {
             "state_windows": [
                 index

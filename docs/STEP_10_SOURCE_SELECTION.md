@@ -3,9 +3,9 @@
 This analysis compares two activation policies without changing raw
 transposition/inversion scores or their winning sources.
 
-- **A — winner-first (shipped by this PR):** choose the greater raw melodic or
+- **A — winner-first (comparison baseline):** choose the greater raw melodic or
   chroma candidate, then apply that winner's support predicate.
-- **B — support-first (diagnostic candidate):** evaluate melodic and chroma
+- **B — support-first (shipped by this PR):** evaluate melodic and chroma
   support independently, then choose the greater raw fit among supported
   candidates.
 
@@ -14,9 +14,10 @@ The fields `S_transposition`, `S_inversion`, `source_transposition`, and
 reported separately as additive state diagnostics:
 `transposition_activation_fit`,
 `transposition_activation_source`, `inversion_activation_fit`, and
-`inversion_activation_source`. These diagnostics do not vote in the active set
-in this PR. Existing columns are not renamed or removed; `B_g`, production
-schemas, and the 15 production metrics retain their current inputs.
+`inversion_activation_source`. These separate values now drive T/I activation
+and dominance. Existing columns are not renamed or removed; the raw winner,
+`B_g`, production schemas, and the 15 production metrics retain their current
+inputs.
 
 ## Construct-level counterexamples
 
@@ -71,5 +72,4 @@ source unchanged for scientific inspection, and use the separate activation
 fit/source only for the supported active-state decision.
 
 This recommendation is based on measurement semantics, not the 23-predicate
-pass count. The PR intentionally continues to ship policy A until the owner
-chooses the policy; B remains an inspectable diagnostic.
+pass count. The owner selected Policy B for the shipped Step 10 behavior.

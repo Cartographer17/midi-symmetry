@@ -155,6 +155,31 @@ def _support_first_candidate(
     return fit, source
 
 
+def _source_support_summary(
+    melodic_supported: bool,
+    melodic_reason: str,
+    chroma_supported: bool,
+    chroma_reason: str,
+) -> tuple[bool, str, str]:
+    """Summarize independently evaluated Policy-B source support."""
+    eligible = [
+        source
+        for source, supported in (
+            ("melody", melodic_supported),
+            ("chroma", chroma_supported),
+        )
+        if supported
+    ]
+    if eligible:
+        sources = ",".join(eligible)
+        return True, f"eligible:{sources}", sources
+    return (
+        False,
+        f"ineligible:melody({melodic_reason}),chroma({chroma_reason})",
+        "none",
+    )
+
+
 def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
     """Within-window necklace / contour occupation scores."""
     hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar)
@@ -303,8 +328,6 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
     rhythm_repeat = float(rep_r)
 
     repetition_supported, repetition_support_reason = _repetition_support(prev, curr)
-    t_supported, t_support_reason = _transform_support(t_src, mel_t, prev, curr)
-    i_supported, i_support_reason = _transform_support(i_src, mel_i, prev, curr)
     t_mel_supported, t_mel_reason = _transform_support("melody", mel_t, prev, curr)
     t_chroma_supported, t_chroma_reason = _transform_support("chroma", mel_t, prev, curr)
     i_mel_supported, i_mel_reason = _transform_support("melody", mel_i, prev, curr)
@@ -320,6 +343,18 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         chroma_i,
         i_mel_supported,
         i_chroma_supported,
+    )
+    t_supported, t_support_reason, t_support_sources = _source_support_summary(
+        t_mel_supported,
+        t_mel_reason,
+        t_chroma_supported,
+        t_chroma_reason,
+    )
+    i_supported, i_support_reason, i_support_sources = _source_support_summary(
+        i_mel_supported,
+        i_mel_reason,
+        i_chroma_supported,
+        i_chroma_reason,
     )
 
     return {
@@ -350,7 +385,7 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "repetition_support_current_pitched_attacks": int(curr.get("n_pitched_attacks", 0)),
         "transposition_support_eligible": t_supported,
         "transposition_support_reason": t_support_reason,
-        "transposition_support_source": t_src,
+        "transposition_support_source": t_support_sources,
         "transposition_support_alignment_n": int(mel_t["n"]),
         "transposition_support_alignment_confidence": float(mel_t["confidence"]),
         "transposition_support_exact_matches": float(int(mel_t["n"]) * float(mel_t["confidence"])),
@@ -362,7 +397,7 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "transposition_activation_source": t_activation_source,
         "inversion_support_eligible": i_supported,
         "inversion_support_reason": i_support_reason,
-        "inversion_support_source": i_src,
+        "inversion_support_source": i_support_sources,
         "inversion_support_alignment_n": int(mel_i["n"]),
         "inversion_support_alignment_confidence": float(mel_i["confidence"]),
         "inversion_support_exact_matches": float(int(mel_i["n"]) * float(mel_i["confidence"])),
@@ -459,6 +494,15 @@ def _raw_cont_map(row: dict[str, Any]) -> dict[str, float]:
         "repetition": float(row.get("S_repetition") or 0.0),
         "transposition": float(row.get("S_transposition") or 0.0),
         "inversion": float(row.get("S_inversion") or 0.0),
+    }
+
+
+def _activation_cont_map(row: dict[str, Any]) -> dict[str, float]:
+    """Policy-B continuation fits selected only among supported sources."""
+    return {
+        "repetition": float(row.get("S_repetition") or 0.0),
+        "transposition": float(row.get("transposition_activation_fit") or 0.0),
+        "inversion": float(row.get("inversion_activation_fit") or 0.0),
     }
 
 
@@ -561,9 +605,9 @@ def analyze_state_series(
         scores = _score_map(row)
         support = _support_map(row)
         occupy = _occupy_map(row)
-        raw_cont = _raw_cont_map(row)
+        activation_cont = _activation_cont_map(row)
         occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy, support)
-        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(raw_cont, support)
+        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(activation_cont, support)
         # Combined display: continuation first, then occupy. No forced winner.
         actives = list(dict.fromkeys(tr_act + occ_act))
         if tr_dom != "none":
