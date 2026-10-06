@@ -155,8 +155,16 @@ def test_state_rows_expose_auditable_support_fields():
         "transposition_support_eligible",
         "transposition_support_source",
         "transposition_support_reason",
+        "transposition_melodic_support_eligible",
+        "transposition_chroma_support_eligible",
+        "transposition_activation_fit",
+        "transposition_activation_source",
         "inversion_support_eligible",
         "inversion_support_source",
         "inversion_support_reason",
+        "inversion_melodic_support_eligible",
+        "inversion_chroma_support_eligible",
+        "inversion_activation_fit",
+        "inversion_activation_source",
     }
     assert required <= states[1].keys()

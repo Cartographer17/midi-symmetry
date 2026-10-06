@@ -135,6 +135,24 @@ def _transform_support(
     return all(passed for _name, passed in checks), _support_reason(checks)
 
 
+def _support_first_candidate(
+    melodic_fit: float,
+    chroma_fit: float,
+    melodic_supported: bool,
+    chroma_supported: bool,
+) -> tuple[float, str]:
+    """Policy-B diagnostic: best raw candidate among independently supported sources."""
+    candidates = [
+        (float(melodic_fit), "melody", bool(melodic_supported)),
+        (float(chroma_fit), "chroma", bool(chroma_supported)),
+    ]
+    supported = [candidate for candidate in candidates if candidate[2]]
+    if not supported:
+        return 0.0, "none"
+    fit, source, _eligible = max(supported, key=lambda candidate: candidate[0])
+    return fit, source
+
+
 def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
     """Within-window necklace / contour occupation scores."""
     hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar)
@@ -222,12 +240,24 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "transposition_support_alignment_n": 0,
         "transposition_support_alignment_confidence": 0.0,
         "transposition_support_exact_matches": 0.0,
+        "transposition_melodic_support_eligible": False,
+        "transposition_melodic_support_reason": "ineligible:no_previous_window",
+        "transposition_chroma_support_eligible": False,
+        "transposition_chroma_support_reason": "ineligible:no_previous_window",
+        "transposition_activation_fit": 0.0,
+        "transposition_activation_source": "none",
         "inversion_support_eligible": False,
         "inversion_support_reason": "ineligible:no_previous_window",
         "inversion_support_source": "none",
         "inversion_support_alignment_n": 0,
         "inversion_support_alignment_confidence": 0.0,
         "inversion_support_exact_matches": 0.0,
+        "inversion_melodic_support_eligible": False,
+        "inversion_melodic_support_reason": "ineligible:no_previous_window",
+        "inversion_chroma_support_eligible": False,
+        "inversion_chroma_support_reason": "ineligible:no_previous_window",
+        "inversion_activation_fit": 0.0,
+        "inversion_activation_source": "none",
         "support_prior_occupied_pitch_classes": 0,
         "support_current_occupied_pitch_classes": int(curr.get("n_occupied_pitch_classes", 0)),
     }
@@ -273,6 +303,22 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
     repetition_supported, repetition_support_reason = _repetition_support(prev, curr)
     t_supported, t_support_reason = _transform_support(t_src, mel_t, prev, curr)
     i_supported, i_support_reason = _transform_support(i_src, mel_i, prev, curr)
+    t_mel_supported, t_mel_reason = _transform_support("melody", mel_t, prev, curr)
+    t_chroma_supported, t_chroma_reason = _transform_support("chroma", mel_t, prev, curr)
+    i_mel_supported, i_mel_reason = _transform_support("melody", mel_i, prev, curr)
+    i_chroma_supported, i_chroma_reason = _transform_support("chroma", mel_i, prev, curr)
+    t_activation_fit, t_activation_source = _support_first_candidate(
+        seq_t,
+        chroma_t,
+        t_mel_supported,
+        t_chroma_supported,
+    )
+    i_activation_fit, i_activation_source = _support_first_candidate(
+        seq_i,
+        chroma_i,
+        i_mel_supported,
+        i_chroma_supported,
+    )
 
     return {
         "S_repetition": float(repetition),
@@ -306,12 +352,24 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "transposition_support_alignment_n": int(mel_t["n"]),
         "transposition_support_alignment_confidence": float(mel_t["confidence"]),
         "transposition_support_exact_matches": float(int(mel_t["n"]) * float(mel_t["confidence"])),
+        "transposition_melodic_support_eligible": t_mel_supported,
+        "transposition_melodic_support_reason": t_mel_reason,
+        "transposition_chroma_support_eligible": t_chroma_supported,
+        "transposition_chroma_support_reason": t_chroma_reason,
+        "transposition_activation_fit": t_activation_fit,
+        "transposition_activation_source": t_activation_source,
         "inversion_support_eligible": i_supported,
         "inversion_support_reason": i_support_reason,
         "inversion_support_source": i_src,
         "inversion_support_alignment_n": int(mel_i["n"]),
         "inversion_support_alignment_confidence": float(mel_i["confidence"]),
         "inversion_support_exact_matches": float(int(mel_i["n"]) * float(mel_i["confidence"])),
+        "inversion_melodic_support_eligible": i_mel_supported,
+        "inversion_melodic_support_reason": i_mel_reason,
+        "inversion_chroma_support_eligible": i_chroma_supported,
+        "inversion_chroma_support_reason": i_chroma_reason,
+        "inversion_activation_fit": i_activation_fit,
+        "inversion_activation_source": i_activation_source,
         "support_prior_occupied_pitch_classes": int(prev.get("n_occupied_pitch_classes", 0)),
         "support_current_occupied_pitch_classes": int(curr.get("n_occupied_pitch_classes", 0)),
     }
