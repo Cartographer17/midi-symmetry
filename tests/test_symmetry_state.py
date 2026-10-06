@@ -1,12 +1,102 @@
 """Prototype symmetry-state and typed transitions."""
 
-from midi_symmetry.symmetry_state import ACTIVE_MIN, analyze_state_series
+import ast
+from pathlib import Path
+
+from midi_symmetry.symmetry_state import (
+    ACTIVE_MIN,
+    AMBIGUITY_GAP,
+    BROKEN_MAX,
+    PERSISTENCE_MIN,
+    RECOVERY_HORIZON,
+    WEAK_DROP,
+    _gated,
+    analyze_state_series,
+)
 from midi_symmetry.validation.state_prototype import (
+    STATE_CASES,
     run_state_synthetics,
     score_state_case,
     synth_preservation_aaaa,
     synth_transform_sequence,
 )
+
+
+def test_current_state_threshold_contract():
+    """Lock today's defaults; these are current behavior, not the scientific target."""
+    assert ACTIVE_MIN == 0.70
+    assert WEAK_DROP == 0.12
+    assert BROKEN_MAX == 0.45
+    assert AMBIGUITY_GAP == 0.10
+    assert RECOVERY_HORIZON == 2
+    assert PERSISTENCE_MIN == 3
+
+
+def test_current_confidence_gate_contract():
+    """Lock today's gate; this is current behavior, not the scientific target."""
+    assert _gated(0.73, 0.25) == 0.73 * 0.25
+    assert _gated(0.73, 0.5) == 0.73
+
+
+def test_current_transition_vocabulary_by_state_case():
+    """Lock today's labels; these are current behavior, not the scientific target."""
+    expected = {
+        "preservation_aaaa": {"new_established", "preservation"},
+        "break_aaab": {"new_established", "preservation", "breaking"},
+        "new_irregular_then_aaaa": {
+            "new_established",
+            "unestablished",
+            "breaking",
+            "transform",
+            "preservation",
+        },
+        "transform_sequence": {"new_established", "preservation"},
+        "transform_then_repeat": {"new_established", "preservation", "transform"},
+        "invert_sequence": {"new_established", "preservation"},
+        "rotation_to_reflection": {
+            "new_established",
+            "preservation",
+            "transform",
+            "breaking",
+        },
+        "transient_break": {
+            "new_established",
+            "preservation",
+            "breaking",
+            "unestablished",
+        },
+        "permanent_regime": {"new_established", "preservation", "breaking"},
+        "ambiguous_multi": {"new_established", "preservation"},
+    }
+    assert set(STATE_CASES) == set(expected)
+    for name in STATE_CASES:
+        _states, transitions = score_state_case(name)
+        assert {row["transition_type"] for row in transitions} == expected[name]
+
+
+def test_broken_max_is_assigned_but_never_read():
+    """Keep BROKEN_MAX visibly dead until its scientific meaning is approved."""
+    source = Path(__file__).parents[1] / "src" / "midi_symmetry" / "symmetry_state.py"
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    assignments = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name)
+        and node.id == "BROKEN_MAX"
+        and isinstance(node.ctx, ast.Store)
+    ]
+    reads = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name)
+        and node.id == "BROKEN_MAX"
+        and isinstance(node.ctx, ast.Load)
+    ]
+    assert len(assignments) == 1
+    assert not reads
+
+
+# Empty-window behavior disagrees with the intended science; do not fix it here.
 
 
 def test_preservation_is_not_generic_change():
