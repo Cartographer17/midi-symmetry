@@ -9,6 +9,14 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 from midi_symmetry.schema import COMPONENT_VECTOR_KEYS, TRANSFORM_GROUPS
+from midi_symmetry.thresholds import (
+    LABEL_BROKEN_DEVIATION_MIN,
+    LABEL_ESTABLISHED_CONFIDENCE_MIN,
+    LABEL_LOW_MAX,
+    LABEL_NEW_CONFIDENCE_MIN,
+    LABEL_OTHER_CONFIDENCE_MIN,
+    LABEL_PRESERVED_DEVIATION_MAX,
+)
 
 
 def component_vector(row: dict[str, Any]) -> dict[str, float]:
@@ -31,15 +39,15 @@ def label_step(confidence: float, deviation: float, *, other_low_d: bool = False
 
     Thresholds are documented defaults, not fitted to a labeled set.
     """
-    if confidence < 0.25 and deviation < 0.25:
-        return "new_established" if confidence > 0.05 else "unestablished"
-    if confidence >= 0.55 and deviation < 0.20:
+    if confidence < LABEL_LOW_MAX and deviation < LABEL_LOW_MAX:
+        return "new_established" if confidence > LABEL_NEW_CONFIDENCE_MIN else "unestablished"
+    if confidence >= LABEL_ESTABLISHED_CONFIDENCE_MIN and deviation < LABEL_PRESERVED_DEVIATION_MAX:
         return "preserved"
-    if confidence >= 0.55 and deviation < 0.45:
+    if confidence >= LABEL_ESTABLISHED_CONFIDENCE_MIN and deviation < LABEL_BROKEN_DEVIATION_MIN:
         return "weakened"
-    if confidence >= 0.55 and deviation >= 0.45:
+    if confidence >= LABEL_ESTABLISHED_CONFIDENCE_MIN and deviation >= LABEL_BROKEN_DEVIATION_MIN:
         return "transformed" if other_low_d else "broken"
-    if confidence < 0.55 and deviation >= 0.45:
+    if confidence < LABEL_ESTABLISHED_CONFIDENCE_MIN and deviation >= LABEL_BROKEN_DEVIATION_MIN:
         return "broken"
     return "weakened"
 
@@ -50,7 +58,12 @@ def label_windows(transform_rows: Sequence[dict[str, Any]]) -> list[dict[str, An
         by_t.setdefault(int(row["window_index"]), []).append(row)
     out = []
     for t, items in sorted(by_t.items()):
-        low_d = [r["group"] for r in items if r["deviation"] < 0.20 and r["confidence"] >= 0.4]
+        low_d = [
+            r["group"]
+            for r in items
+            if r["deviation"] < LABEL_PRESERVED_DEVIATION_MAX
+            and r["confidence"] >= LABEL_OTHER_CONFIDENCE_MIN
+        ]
         labels = {}
         for row in items:
             other = any(g != row["group"] and g in low_d for g in TRANSFORM_GROUPS)

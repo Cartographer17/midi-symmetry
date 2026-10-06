@@ -130,7 +130,7 @@ def parse_midi(source: str | Path | BinaryIO) -> MidiPerformance:
 
 
 def melody_contour(notes: list[Note] | tuple[Note, ...], quantize: float = 32.0) -> list[int]:
-    """Highest pitch at each quantized onset; a simple melody-line heuristic."""
+    """Top-voice contour (highest pitch at each quantized onset)."""
     pitched = [n for n in notes if not n.is_drum]
     if not pitched:
         return []
