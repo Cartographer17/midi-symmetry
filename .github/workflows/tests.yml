@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    name: pytest (Python 3.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install project
+        run: |
+          pip install -e ".[dev]"
+          pip install -e ".[analysis,datasets]"
+      - name: Run pytest
+        run: pytest
+
+  shiny-smoke:
+    name: Shiny smoke (optional)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run when R is available
+        shell: bash
+        run: |
+          if command -v Rscript >/dev/null 2>&1; then
+            Rscript shiny/smoke.R
+          else
+            echo "Rscript is unavailable; skipping optional Shiny smoke test."
+          fi
