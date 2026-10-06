@@ -19,6 +19,7 @@ def test_default_sweep_preserves_current_labels_and_constants():
         for name in PARAMETERS
         if name != "CONFIDENCE_GATE"
     }
+    original["AMBIGUITY_FLOOR"] = state_model.AMBIGUITY_FLOOR
     expected = {
         case: [row["transition_type"] for row in score_state_case(case)[1]]
         for case in STATE_CASES
@@ -30,6 +31,7 @@ def test_default_sweep_preserves_current_labels_and_constants():
     assert len(rows) == len(STATE_CASES) + 1
     for row in rows[1:]:
         assert row["is_default"] is True
+        assert row["AMBIGUITY_FLOOR"] == pytest.approx(row["ACTIVE_MIN"] - 0.05)
         assert row["transition_types"].split("|") == expected[row["case"]]
     assert {
         name: getattr(state_model, name)
@@ -43,6 +45,10 @@ def test_grid_varies_every_classifier_parameter():
         rows = sweep_rows(_single_value_grid(**{name: (DEFAULTS[name], alternate)}))
         assert len(rows) == 2 * len(STATE_CASES) + 1
         assert {row[name] for row in rows[1:]} == {DEFAULTS[name], alternate}
+        assert all(
+            row["AMBIGUITY_FLOOR"] == pytest.approx(row["ACTIVE_MIN"] - 0.05)
+            for row in rows[1:]
+        )
 
 
 def test_module_cli_requires_local_out_and_writes_csv(tmp_path):

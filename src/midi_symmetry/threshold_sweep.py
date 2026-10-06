@@ -1,7 +1,9 @@
 """Standalone sensitivity sweep for the ten symmetry-state synthetics.
 
-This module does not change classifier defaults or validation findings. Run it
-explicitly with ``python -m midi_symmetry.threshold_sweep --out PATH``.
+This module does not change classifier defaults or validation findings.
+``AMBIGUITY_FLOOR`` remains the classifier rule ``ACTIVE_MIN - 0.05`` for each
+grid point. Run explicitly with
+``python -m midi_symmetry.threshold_sweep --out PATH``.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ FIELDNAMES = (
     "record_type",
     "case",
     *PARAMETERS,
+    "AMBIGUITY_FLOOR",
     "is_default",
     "active_groups_by_window",
     "transition_types",
@@ -61,10 +64,16 @@ FIELDNAMES = (
 )
 
 
+def _ambiguity_floor(active_min: float | int) -> float:
+    """Preserve the decimal classifier rule without binary-float drift."""
+    return round(float(active_min) - 0.05, 12)
+
+
 @contextmanager
 def _temporary_thresholds(values: dict[str, float | int]) -> Iterator[None]:
     original = {
         "ACTIVE_MIN": state_model.ACTIVE_MIN,
+        "AMBIGUITY_FLOOR": state_model.AMBIGUITY_FLOOR,
         "WEAK_DROP": state_model.WEAK_DROP,
         "AMBIGUITY_GAP": state_model.AMBIGUITY_GAP,
         "RECOVERY_HORIZON": state_model.RECOVERY_HORIZON,
@@ -79,6 +88,7 @@ def _temporary_thresholds(values: dict[str, float | int]) -> Iterator[None]:
         "PERSISTENCE_MIN",
     ):
         setattr(state_model, name, values[name])
+    state_model.AMBIGUITY_FLOOR = _ambiguity_floor(values["ACTIVE_MIN"])
 
     confidence_gate = float(values["CONFIDENCE_GATE"])
 
@@ -124,6 +134,7 @@ def sweep_rows(
                     "record_type": "result",
                     "case": case,
                     **values,
+                    "AMBIGUITY_FLOOR": _ambiguity_floor(values["ACTIVE_MIN"]),
                     "is_default": values == DEFAULTS,
                     "active_groups_by_window": "|".join(
                         str(item["active_groups"]) for item in states
