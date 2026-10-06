@@ -36,7 +36,7 @@ def test_lag_columns_and_transition_types_match_pre_move_snapshots():
     snapshots = {
         "preservation_aaaa": "ee2c54c1222321bf275679f7d4e20c2813a5f05efdea9eb83f53292d421e1885",
         "break_aaab": "2b870614791e0c9ae6411f3175c7c46622e715000467f2e04d2da1256030afb9",
-        "new_irregular_then_aaaa": "5f2ed2190c3684ba079b88b90284a82b51c91eb6f46cdb047cad79d7697e5055",
+        "new_irregular_then_aaaa": "fdaf59cd5ac1c8ab17c0db0af2e4e64e71ec1bc231b7f719a016f8b5cc8fe1f1",
         "transform_sequence": "2ab1d5463fe19fe8b89dc788e602d32cab5354e4ee28cb7c8bf842d1b6eb159e",
         "transform_then_repeat": "63f5299d8a150494a7833af6b10d3eab40bad3f096460f277766fd8f8bb605dd",
         "invert_sequence": "5906224ecbc85019e0abc220dc0dcf6c63348e3f973b1381125e48e704140439",

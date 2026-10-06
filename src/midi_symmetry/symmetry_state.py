@@ -28,7 +28,7 @@ from midi_symmetry.mathutil import (
     cosine_similarity,
     l1_normalize,
 )
-from midi_symmetry.notes import Note
+from midi_symmetry.notes import Note, unique_onsets
 from midi_symmetry.pitch import align_melodic_transform, pitch_class_sequence, pitch_score
 from midi_symmetry.predict import periodicity_lag_detail
 from midi_symmetry.rhythm import beat_class_histogram, ioi_palindrome_break
@@ -75,8 +75,123 @@ def _sim(a: Sequence[float], b: Sequence[float]) -> float:
     return clamp01(max(0.0, cosine_similarity(_ready(a), _ready(b))))
 
 
+def _support_reason(checks: Sequence[tuple[str, bool]]) -> str:
+    failed = [name for name, passed in checks if not passed]
+    return "eligible" if not failed else "ineligible:" + ",".join(failed)
+
+
+def _pitched_chroma_support(
+    notes: Sequence[Note],
+    start: float,
+    end: float,
+) -> tuple[float, int]:
+    """Return pitched chroma energy and occupied PCs overlapping a window."""
+    chroma = [0.0] * 12
+    for note in notes:
+        if note.is_drum:
+            continue
+        overlap = min(note.offset, end) - max(note.onset, start)
+        if overlap > 0:
+            chroma[note.pitch_class] += overlap * (note.velocity / 127.0)
+    return float(sum(chroma)), sum(value > 0 for value in chroma)
+
+
+def _repetition_support(
+    prev: dict[str, Any],
+    curr: dict[str, Any],
+) -> tuple[bool, str]:
+    checks = (
+        ("prior_pitched_chroma_energy", float(prev.get("pitched_chroma_energy", 0)) > 0),
+        ("current_pitched_chroma_energy", float(curr.get("pitched_chroma_energy", 0)) > 0),
+        ("prior_pitched_attacks", int(prev.get("n_pitched_attacks", 0)) >= 2),
+        ("current_pitched_attacks", int(curr.get("n_pitched_attacks", 0)) >= 2),
+    )
+    return all(passed for _name, passed in checks), _support_reason(checks)
+
+
+def _transform_support(
+    source: str,
+    alignment: dict[str, Any],
+    prev: dict[str, Any],
+    curr: dict[str, Any],
+) -> tuple[bool, str]:
+    if source == "melody":
+        n = int(alignment["n"])
+        confidence = float(alignment["confidence"])
+        checks = (
+            ("alignment_n", n >= 3),
+            ("alignment_confidence", confidence >= 0.50),
+            ("exact_matches", n * confidence >= 2),
+        )
+    elif source == "chroma":
+        checks = (
+            ("prior_pitched_chroma_energy", float(prev.get("pitched_chroma_energy", 0)) > 0),
+            ("current_pitched_chroma_energy", float(curr.get("pitched_chroma_energy", 0)) > 0),
+            ("prior_occupied_pitch_classes", int(prev.get("n_occupied_pitch_classes", 0)) >= 3),
+            ("current_occupied_pitch_classes", int(curr.get("n_occupied_pitch_classes", 0)) >= 3),
+        )
+    else:
+        checks = (("score_source", False),)
+    return all(passed for _name, passed in checks), _support_reason(checks)
+
+
+def _support_first_candidate(
+    melodic_fit: float,
+    chroma_fit: float,
+    melodic_supported: bool,
+    chroma_supported: bool,
+) -> tuple[float, str]:
+    """Policy-B diagnostic: best raw candidate among independently supported sources."""
+    candidates = [
+        (float(melodic_fit), "melody", bool(melodic_supported)),
+        (float(chroma_fit), "chroma", bool(chroma_supported)),
+    ]
+    supported = [candidate for candidate in candidates if candidate[2]]
+    if not supported:
+        return 0.0, "none"
+    fit, source, _eligible = max(supported, key=lambda candidate: candidate[0])
+    if fit <= 0:
+        return 0.0, "none"
+    return fit, source
+
+
+def _source_support_summary(
+    melodic_supported: bool,
+    melodic_reason: str,
+    chroma_supported: bool,
+    chroma_reason: str,
+) -> tuple[bool, str, str]:
+    """Summarize independently evaluated Policy-B source support."""
+    eligible = [
+        source
+        for source, supported in (
+            ("melody", melodic_supported),
+            ("chroma", chroma_supported),
+        )
+        if supported
+    ]
+    if eligible:
+        sources = ",".join(eligible)
+        return True, f"eligible:{sources}", sources
+    return (
+        False,
+        f"ineligible:melody({melodic_reason}),chroma({chroma_reason})",
+        "none",
+    )
+
+
 def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
     """Within-window necklace / contour occupation scores."""
+    hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar)
+    rhythm_energy = float(sum(hist))
+    n_onsets = len(unique_onsets(notes))
+    n_beat_classes = sum(value > 0 for value in hist)
+    support_checks = (
+        ("rhythm_energy", rhythm_energy > 0),
+        ("distinct_onsets", n_onsets >= 3),
+        ("occupied_beat_classes", n_beat_classes >= 3),
+    )
+    occupy_supported = all(passed for _name, passed in support_checks)
     empty = {
         "S_rotation": 1.0 if not notes else 0.0,
         "S_reflection": 1.0 if not notes else 0.0,
@@ -87,10 +202,16 @@ def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
         "S_pc_inversion_distribution": 1.0 if not notes else 0.0,
         "n_notes": len(notes),
         "n_pitched": sum(1 for n in notes if not n.is_drum),
+        "rhythm_energy": rhythm_energy,
+        "n_distinct_onsets": n_onsets,
+        "n_occupied_beat_classes": n_beat_classes,
+        "rotation_support_eligible": occupy_supported,
+        "rotation_support_reason": _support_reason(support_checks),
+        "reflection_support_eligible": occupy_supported,
+        "reflection_support_reason": _support_reason(support_checks),
     }
     if not notes:
         return empty
-    hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar)
     rot_res, rot_s = circular_rotation_break(hist)
     ref_res, ref_a = circular_reflection_break(hist)
     pitch = pitch_score(notes)
@@ -104,6 +225,13 @@ def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
         "S_pc_inversion_distribution": float(pitch["inversion_symmetry"]),
         "n_notes": len(notes),
         "n_pitched": sum(1 for n in notes if not n.is_drum),
+        "rhythm_energy": rhythm_energy,
+        "n_distinct_onsets": n_onsets,
+        "n_occupied_beat_classes": n_beat_classes,
+        "rotation_support_eligible": occupy_supported,
+        "rotation_support_reason": _support_reason(support_checks),
+        "reflection_support_eligible": occupy_supported,
+        "reflection_support_reason": _support_reason(support_checks),
     }
 
 
@@ -127,6 +255,38 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "source_transposition": "none",
         "source_inversion": "none",
         "previous_window_error": 1.0,
+        "repetition_support_eligible": False,
+        "repetition_support_reason": "ineligible:no_previous_window",
+        "repetition_support_prior_pitched_chroma_energy": 0.0,
+        "repetition_support_current_pitched_chroma_energy": float(curr.get("pitched_chroma_energy", 0)),
+        "repetition_support_prior_pitched_attacks": 0,
+        "repetition_support_current_pitched_attacks": int(curr.get("n_pitched_attacks", 0)),
+        "transposition_support_eligible": False,
+        "transposition_support_reason": "ineligible:no_previous_window",
+        "transposition_support_source": "none",
+        "transposition_support_alignment_n": 0,
+        "transposition_support_alignment_confidence": 0.0,
+        "transposition_support_exact_matches": 0.0,
+        "transposition_melodic_support_eligible": False,
+        "transposition_melodic_support_reason": "ineligible:no_previous_window",
+        "transposition_chroma_support_eligible": False,
+        "transposition_chroma_support_reason": "ineligible:no_previous_window",
+        "transposition_activation_fit": 0.0,
+        "transposition_activation_source": "none",
+        "inversion_support_eligible": False,
+        "inversion_support_reason": "ineligible:no_previous_window",
+        "inversion_support_source": "none",
+        "inversion_support_alignment_n": 0,
+        "inversion_support_alignment_confidence": 0.0,
+        "inversion_support_exact_matches": 0.0,
+        "inversion_melodic_support_eligible": False,
+        "inversion_melodic_support_reason": "ineligible:no_previous_window",
+        "inversion_chroma_support_eligible": False,
+        "inversion_chroma_support_reason": "ineligible:no_previous_window",
+        "inversion_activation_fit": 0.0,
+        "inversion_activation_source": "none",
+        "support_prior_occupied_pitch_classes": 0,
+        "support_current_occupied_pitch_classes": int(curr.get("n_occupied_pitch_classes", 0)),
     }
     if prev is None:
         return blank
@@ -167,6 +327,36 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
     repetition = float(rep_c)
     rhythm_repeat = float(rep_r)
 
+    repetition_supported, repetition_support_reason = _repetition_support(prev, curr)
+    t_mel_supported, t_mel_reason = _transform_support("melody", mel_t, prev, curr)
+    t_chroma_supported, t_chroma_reason = _transform_support("chroma", mel_t, prev, curr)
+    i_mel_supported, i_mel_reason = _transform_support("melody", mel_i, prev, curr)
+    i_chroma_supported, i_chroma_reason = _transform_support("chroma", mel_i, prev, curr)
+    t_activation_fit, t_activation_source = _support_first_candidate(
+        seq_t,
+        chroma_t,
+        t_mel_supported,
+        t_chroma_supported,
+    )
+    i_activation_fit, i_activation_source = _support_first_candidate(
+        seq_i,
+        chroma_i,
+        i_mel_supported,
+        i_chroma_supported,
+    )
+    t_supported, t_support_reason, t_support_sources = _source_support_summary(
+        t_mel_supported,
+        t_mel_reason,
+        t_chroma_supported,
+        t_chroma_reason,
+    )
+    i_supported, i_support_reason, i_support_sources = _source_support_summary(
+        i_mel_supported,
+        i_mel_reason,
+        i_chroma_supported,
+        i_chroma_reason,
+    )
+
     return {
         "S_repetition": float(repetition),
         "S_rhythm_repeat": float(rhythm_repeat),
@@ -187,12 +377,51 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "source_inversion": i_src,
         "previous_window_error": float(1.0 - repetition),
         "melody_k0_score": float(mel_t["score"]) if int(mel_t["parameter"]) == 0 else 0.0,
+        "repetition_support_eligible": repetition_supported,
+        "repetition_support_reason": repetition_support_reason,
+        "repetition_support_prior_pitched_chroma_energy": float(prev.get("pitched_chroma_energy", 0)),
+        "repetition_support_current_pitched_chroma_energy": float(curr.get("pitched_chroma_energy", 0)),
+        "repetition_support_prior_pitched_attacks": int(prev.get("n_pitched_attacks", 0)),
+        "repetition_support_current_pitched_attacks": int(curr.get("n_pitched_attacks", 0)),
+        "transposition_support_eligible": t_supported,
+        "transposition_support_reason": t_support_reason,
+        "transposition_support_source": t_support_sources,
+        "transposition_support_alignment_n": int(mel_t["n"]),
+        "transposition_support_alignment_confidence": float(mel_t["confidence"]),
+        "transposition_support_exact_matches": float(int(mel_t["n"]) * float(mel_t["confidence"])),
+        "transposition_melodic_support_eligible": t_mel_supported,
+        "transposition_melodic_support_reason": t_mel_reason,
+        "transposition_chroma_support_eligible": t_chroma_supported,
+        "transposition_chroma_support_reason": t_chroma_reason,
+        "transposition_activation_fit": t_activation_fit,
+        "transposition_activation_source": t_activation_source,
+        "inversion_support_eligible": i_supported,
+        "inversion_support_reason": i_support_reason,
+        "inversion_support_source": i_support_sources,
+        "inversion_support_alignment_n": int(mel_i["n"]),
+        "inversion_support_alignment_confidence": float(mel_i["confidence"]),
+        "inversion_support_exact_matches": float(int(mel_i["n"]) * float(mel_i["confidence"])),
+        "inversion_melodic_support_eligible": i_mel_supported,
+        "inversion_melodic_support_reason": i_mel_reason,
+        "inversion_chroma_support_eligible": i_chroma_supported,
+        "inversion_chroma_support_reason": i_chroma_reason,
+        "inversion_activation_fit": i_activation_fit,
+        "inversion_activation_source": i_activation_source,
+        "support_prior_occupied_pitch_classes": int(prev.get("n_occupied_pitch_classes", 0)),
+        "support_current_occupied_pitch_classes": int(curr.get("n_occupied_pitch_classes", 0)),
     }
 
 
-def _soft_actives(scores: dict[str, float]) -> tuple[list[str], str, bool, str]:
-    """Soft multi-label. No forced single winner."""
-    ranked = sorted(scores.items(), key=lambda kv: -kv[1])
+def _soft_actives(
+    scores: dict[str, float],
+    support: dict[str, bool] | None = None,
+) -> tuple[list[str], str, bool, str]:
+    """Soft multi-label: raw fit threshold plus explicit support eligibility."""
+    support = support or {group: True for group in scores}
+    ranked = sorted(
+        ((group, score) for group, score in scores.items() if support.get(group, False)),
+        key=lambda kv: -kv[1],
+    )
     actives = [g for g, s in ranked if s >= ACTIVE_MIN]
     if not ranked or ranked[0][1] < ACTIVE_MIN:
         return [], "none", False, ""
@@ -251,11 +480,29 @@ def _gated(score: float, confidence: float | None) -> float:
 
 
 def _cont_map(row: dict[str, Any]) -> dict[str, float]:
-    """Active *transformation* candidates (how W_t continues W_{t-1})."""
+    """Legacy confidence-gated continuation values used by B_g diagnostics."""
     return {
         "repetition": float(row.get("S_repetition") or 0.0),
         "transposition": _gated(row.get("S_transposition") or 0.0, row.get("transposition_confidence")),
         "inversion": _gated(row.get("S_inversion") or 0.0, row.get("inversion_confidence")),
+    }
+
+
+def _raw_cont_map(row: dict[str, Any]) -> dict[str, float]:
+    """Scientific continuation fits, before support or compatibility gating."""
+    return {
+        "repetition": float(row.get("S_repetition") or 0.0),
+        "transposition": float(row.get("S_transposition") or 0.0),
+        "inversion": float(row.get("S_inversion") or 0.0),
+    }
+
+
+def _activation_cont_map(row: dict[str, Any]) -> dict[str, float]:
+    """Policy-B continuation fits selected only among supported sources."""
+    return {
+        "repetition": float(row.get("S_repetition") or 0.0),
+        "transposition": float(row.get("transposition_activation_fit") or 0.0),
+        "inversion": float(row.get("inversion_activation_fit") or 0.0),
     }
 
 
@@ -268,8 +515,15 @@ def _occupy_map(row: dict[str, Any]) -> dict[str, float]:
 
 
 def _score_map(row: dict[str, Any]) -> dict[str, float]:
-    """Soft confidences reported for every g (occupy ∪ continuation)."""
+    """Legacy values retained for conf_* and the unchanged B_g definition."""
     return {**_occupy_map(row), **_cont_map(row)}
+
+
+def _support_map(row: dict[str, Any]) -> dict[str, bool]:
+    return {
+        group: bool(row.get(f"{group}_support_eligible", False))
+        for group in STATE_GROUPS
+    }
 
 
 def analyze_state_series(
@@ -290,13 +544,23 @@ def analyze_state_series(
     chroma = chroma_windows(notes, start, end, k)
     payloads = []
     for i, bucket in enumerate(buckets):
+        window_start = start + i * width
+        window_end = start + (i + 1) * width
+        pitched_energy, occupied_pitch_classes = _pitched_chroma_support(
+            notes,
+            window_start,
+            window_end,
+        )
         payloads.append(
             {
                 "notes": bucket,
                 "chroma": chroma[i],
                 "rhythm": beat_class_histogram(bucket, beats_per_bar=beats_per_bar),
-                "start_time": start + i * width,
-                "end_time": start + (i + 1) * width,
+                "start_time": window_start,
+                "end_time": window_end,
+                "pitched_chroma_energy": pitched_energy,
+                "n_occupied_pitch_classes": occupied_pitch_classes,
+                "n_pitched_attacks": sum(1 for note in bucket if not note.is_drum),
             }
         )
 
@@ -334,12 +598,16 @@ def analyze_state_series(
             "onset_density_change": float(onset_d),
             "pitch_distribution_change": float(pitch_d),
             "chroma_mode": chroma_mode,
+            "pitched_chroma_energy": float(cur["pitched_chroma_energy"]),
+            "n_occupied_pitch_classes": int(cur["n_occupied_pitch_classes"]),
+            "n_pitched_attacks": int(cur["n_pitched_attacks"]),
         }
         scores = _score_map(row)
+        support = _support_map(row)
         occupy = _occupy_map(row)
-        cont = _cont_map(row)
-        occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy)
-        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(cont)
+        activation_cont = _activation_cont_map(row)
+        occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy, support)
+        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(activation_cont, support)
         # Combined display: continuation first, then occupy. No forced winner.
         actives = list(dict.fromkeys(tr_act + occ_act))
         if tr_dom != "none":

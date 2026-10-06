@@ -47,7 +47,6 @@ def test_current_transition_vocabulary_by_state_case():
             "new_established",
             "unestablished",
             "breaking",
-            "transform",
             "preservation",
         },
         "transform_sequence": {"new_established", "preservation"},
