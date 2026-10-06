@@ -61,7 +61,7 @@ samples/asymmetric.mid    irregular IOIs, jagged register, through-composed
   15          1         one contiguous breaking region
 ```
 
-Pitch **transpositional** symmetry is a **distributional pitch-class necklace** (schema 0.8 canonical name: `pitch_class_transposition_distribution_similarity`). A scattered chromatic texture can score *higher* than a diatonic melody. Sequential “this motive moves by *k* semitones” is a different object: CLI metrics 16–17 (`melodic_transposition_symmetry`, `melodic_inversion_symmetry`), not folded into `R_s`/`P_s`. Unit tests use a single pitch class (inversion yes, transposition no) and a whole-tone collection (distributional transposition yes).
+Pitch **transpositional** symmetry is a **distributional pitch-class necklace** (schema 0.8 canonical name: `pitch_class_transposition_distribution_similarity`). A scattered chromatic texture can score *higher* than a diatonic top-voice contour. Sequential “this motive moves by *k* semitones” is a different object: CLI metrics 16–17 (`melodic_transposition_symmetry`, `melodic_inversion_symmetry`), not folded into `R_s`/`P_s`. Unit tests use a single pitch class (inversion yes, transposition no) and a whole-tone collection (distributional transposition yes).
 
 JSON analysis reports `schema_version` **0.8**. Extract tables (`songs.csv` / `windows.csv`) stay schema **0.6** so Part 1 batch/Shiny keep working. See [`SCHEMA.md`](SCHEMA.md).
 
@@ -211,7 +211,7 @@ Seed `20260915`. Outputs: `analysis/validation/*.csv`, `plots/`, and the blunt w
 
 ## Metric definitions
 
-Times are quarter-note beats. The MIDI time signature sets bar length (default 4/4). General MIDI channel 10 (index 9) is percussion: it counts for rhythm, not for pitch-class or melody.
+Times are quarter-note beats. The MIDI time signature sets bar length (default 4/4). General MIDI channel 10 (index 9) is percussion: it counts for rhythm, not for pitch-class or the top-voice contour.
 
 Shared residual on a histogram \(h\) of length \(n\), after L1 normalization:
 
@@ -327,7 +327,7 @@ Coverage includes rotation vs reflection, transposition vs inversion, the 15-key
 
 ## Limitations
 
-- Melody is the highest note at each onset; inner voices live only in the pitch-class histogram.
+- The top-voice contour is the highest pitch at each quantized onset; inner voices live only in the pitch-class histogram.
 - Form windows are equal in time, not phrase-aware.
 - Transpositional symmetry is distributional (pitch-class necklace), not “this motive sequences by a fifth.”
 - Scores are not quality ratings. High breaking means “through-composed / unbalanced,” not “badly written.”

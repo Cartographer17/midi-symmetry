@@ -20,6 +20,7 @@ from typing import Any, Sequence
 
 from midi_symmetry.contextual import predicted_distance
 from midi_symmetry.form import chroma_windows, notes_by_onset_window
+from midi_symmetry.group_actions import _best_reflection, _best_rotation, _energy, _ready
 from midi_symmetry.mathutil import (
     circular_reflection_break,
     circular_rotation_break,
@@ -29,17 +30,18 @@ from midi_symmetry.mathutil import (
 )
 from midi_symmetry.notes import Note
 from midi_symmetry.pitch import align_melodic_transform, pitch_class_sequence, pitch_score
+from midi_symmetry.predict import periodicity_lag_detail
 from midi_symmetry.rhythm import beat_class_histogram, ioi_palindrome_break
-from midi_symmetry.transform_breaking import _best_reflection, _best_rotation, _energy, _ready
-from midi_symmetry.validation.predictors import periodicity_lag_detail
-
-# Documented, unfitted.
-ACTIVE_MIN = 0.70
-WEAK_DROP = 0.12
-BROKEN_MAX = 0.45
-AMBIGUITY_GAP = 0.10
-RECOVERY_HORIZON = 2
-PERSISTENCE_MIN = 3
+from midi_symmetry.thresholds import (
+    ACTIVE_MIN,
+    AMBIGUITY_FLOOR,
+    AMBIGUITY_GAP,
+    BROKEN_MAX,
+    CONFIDENCE_GATE,
+    PERSISTENCE_MIN,
+    RECOVERY_HORIZON,
+    WEAK_DROP,
+)
 
 STATE_GROUPS = (
     "rotation",
@@ -197,7 +199,7 @@ def _soft_actives(scores: dict[str, float]) -> tuple[list[str], str, bool, str]:
     top_g, top_s = ranked[0]
     ambiguous = False
     competitor = ""
-    if len(ranked) > 1 and (top_s - ranked[1][1]) < AMBIGUITY_GAP and ranked[1][1] >= ACTIVE_MIN - 0.05:
+    if len(ranked) > 1 and (top_s - ranked[1][1]) < AMBIGUITY_GAP and ranked[1][1] >= AMBIGUITY_FLOOR:
         ambiguous = True
         competitor = ranked[1][0]
     return actives, top_g, ambiguous, competitor
@@ -243,7 +245,7 @@ def _gated(score: float, confidence: float | None) -> float:
     if confidence is None:
         return s
     c = float(confidence)
-    if c >= 0.5:
+    if c >= CONFIDENCE_GATE:
         return s
     return s * c
 
