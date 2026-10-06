@@ -30,8 +30,8 @@ from midi_symmetry.mathutil import (
 )
 from midi_symmetry.notes import Note
 from midi_symmetry.pitch import align_melodic_transform, pitch_class_sequence, pitch_score
+from midi_symmetry.predict import periodicity_lag_detail
 from midi_symmetry.rhythm import beat_class_histogram, ioi_palindrome_break
-from midi_symmetry.validation.predictors import periodicity_lag_detail
 
 # Documented, unfitted.
 ACTIVE_MIN = 0.70
