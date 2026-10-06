@@ -1,13 +1,19 @@
 """Step 10 comparison of winner-first and support-first T/I source policies."""
 
+from copy import deepcopy
+
 import pytest
 
 from midi_symmetry.symmetry_state import (
     ACTIVE_MIN,
+    _build_transitions,
+    _occupy_map,
     _raw_cont_map,
+    _soft_actives,
     _support_first_candidate,
     _support_map,
 )
+from midi_symmetry.validation.state_prototype import STATE_CASES, score_state_case
 
 
 def winner_first(
@@ -93,3 +99,84 @@ def test_policy_b_diagnostics_do_not_change_policy_a_activation_inputs():
     assert _raw_cont_map(row)["inversion"] == 0.90
     assert not _support_map(row)["transposition"]
     assert not _support_map(row)["inversion"]
+
+
+def policy_b_rows(states: list[dict]) -> tuple[list[dict], list[dict]]:
+    """Recompute activation only; retain the current legacy transition logic."""
+    states = deepcopy(states)
+    for row in states:
+        support = _support_map(row)
+        occupy = _occupy_map(row)
+        continuation = {
+            "repetition": float(row.get("S_repetition") or 0),
+            "transposition": float(row.get("transposition_activation_fit") or 0),
+            "inversion": float(row.get("inversion_activation_fit") or 0),
+        }
+        policy_b_support = {
+            "repetition": support["repetition"],
+            "transposition": row["transposition_activation_source"] != "none",
+            "inversion": row["inversion_activation_source"] != "none",
+        }
+        occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy, support)
+        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(
+            continuation,
+            policy_b_support,
+        )
+        actives = list(dict.fromkeys(tr_act + occ_act))
+        if tr_dom != "none":
+            dominant, ambiguous, rival = tr_dom, tr_amb, tr_rival
+        else:
+            dominant, ambiguous, rival = occ_dom, occ_amb, occ_rival
+        row["active_groups"] = ",".join(actives) if actives else ""
+        row["occupy_actives"] = ",".join(occ_act)
+        row["transform_actives"] = ",".join(tr_act)
+        row["n_active"] = len(actives)
+        row["dominant_g"] = dominant
+        row["ambiguous"] = bool(ambiguous or len(tr_act) > 1)
+        row["competitor_g"] = rival
+    return states, _build_transitions(states)
+
+
+def test_policy_a_vs_b_state_case_differences_are_explicit():
+    expected = {
+        name: {"state_windows": [], "legacy_label_windows": []}
+        for name in STATE_CASES
+    }
+    expected["new_irregular_then_aaaa"] = {
+        "state_windows": [4],
+        "legacy_label_windows": [4, 5],
+    }
+    expected["rotation_to_reflection"] = {
+        "state_windows": [3, 4],
+        "legacy_label_windows": [3, 4],
+    }
+
+    actual = {}
+    for name in STATE_CASES:
+        policy_a_states, policy_a_transitions = score_state_case(name)
+        policy_b_states, policy_b_transitions = policy_b_rows(policy_a_states)
+        actual[name] = {
+            "state_windows": [
+                index
+                for index, (policy_a, policy_b) in enumerate(
+                    zip(policy_a_states, policy_b_states)
+                )
+                if (
+                    policy_a["active_groups"],
+                    policy_a["dominant_g"],
+                )
+                != (
+                    policy_b["active_groups"],
+                    policy_b["dominant_g"],
+                )
+            ],
+            "legacy_label_windows": [
+                index
+                for index, (policy_a, policy_b) in enumerate(
+                    zip(policy_a_transitions, policy_b_transitions)
+                )
+                if policy_a["transition_type"] != policy_b["transition_type"]
+            ],
+        }
+
+    assert actual == expected

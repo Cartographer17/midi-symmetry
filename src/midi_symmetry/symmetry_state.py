@@ -150,6 +150,8 @@ def _support_first_candidate(
     if not supported:
         return 0.0, "none"
     fit, source, _eligible = max(supported, key=lambda candidate: candidate[0])
+    if fit <= 0:
+        return 0.0, "none"
     return fit, source
 
 
