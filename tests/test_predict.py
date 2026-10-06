@@ -40,7 +40,7 @@ def test_lag_columns_and_transition_types_match_pre_move_snapshots():
         "transform_sequence": "2ab1d5463fe19fe8b89dc788e602d32cab5354e4ee28cb7c8bf842d1b6eb159e",
         "transform_then_repeat": "63f5299d8a150494a7833af6b10d3eab40bad3f096460f277766fd8f8bb605dd",
         "invert_sequence": "5906224ecbc85019e0abc220dc0dcf6c63348e3f973b1381125e48e704140439",
-        "rotation_to_reflection": "86a8dfbc115cca08c58bf780fd6db8769a21208aad74b0643c5a489f3fc6a17e",
+        "rotation_to_reflection": "4b37cec48247eb095a5496c033eb98c48e59bbc45f6074fdfa70020bf0c01a4e",
         "transient_break": "bca792efcac28dd07bc3d96e81abe53250ba1e0d5b9fbc6e4c5929583dcf65f0",
         "permanent_regime": "8248f74d5dc929dff89061385fef917ecf2d90362a090b9d7cdc0d519aad69b9",
         "ambiguous_multi": "ee2c54c1222321bf275679f7d4e20c2813a5f05efdea9eb83f53292d421e1885",

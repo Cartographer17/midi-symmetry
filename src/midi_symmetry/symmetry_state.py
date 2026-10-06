@@ -101,10 +101,10 @@ def _repetition_support(
     curr: dict[str, Any],
 ) -> tuple[bool, str]:
     checks = (
-        ("prior_pitched_chroma_energy", prev["pitched_chroma_energy"] > 0),
-        ("current_pitched_chroma_energy", curr["pitched_chroma_energy"] > 0),
-        ("prior_pitched_attacks", prev["n_pitched_attacks"] >= 2),
-        ("current_pitched_attacks", curr["n_pitched_attacks"] >= 2),
+        ("prior_pitched_chroma_energy", float(prev.get("pitched_chroma_energy", 0)) > 0),
+        ("current_pitched_chroma_energy", float(curr.get("pitched_chroma_energy", 0)) > 0),
+        ("prior_pitched_attacks", int(prev.get("n_pitched_attacks", 0)) >= 2),
+        ("current_pitched_attacks", int(curr.get("n_pitched_attacks", 0)) >= 2),
     )
     return all(passed for _name, passed in checks), _support_reason(checks)
 
@@ -125,10 +125,10 @@ def _transform_support(
         )
     elif source == "chroma":
         checks = (
-            ("prior_pitched_chroma_energy", prev["pitched_chroma_energy"] > 0),
-            ("current_pitched_chroma_energy", curr["pitched_chroma_energy"] > 0),
-            ("prior_occupied_pitch_classes", prev["n_occupied_pitch_classes"] >= 3),
-            ("current_occupied_pitch_classes", curr["n_occupied_pitch_classes"] >= 3),
+            ("prior_pitched_chroma_energy", float(prev.get("pitched_chroma_energy", 0)) > 0),
+            ("current_pitched_chroma_energy", float(curr.get("pitched_chroma_energy", 0)) > 0),
+            ("prior_occupied_pitch_classes", int(prev.get("n_occupied_pitch_classes", 0)) >= 3),
+            ("current_occupied_pitch_classes", int(curr.get("n_occupied_pitch_classes", 0)) >= 3),
         )
     else:
         checks = (("score_source", False),)
@@ -213,9 +213,9 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "repetition_support_eligible": False,
         "repetition_support_reason": "ineligible:no_previous_window",
         "repetition_support_prior_pitched_chroma_energy": 0.0,
-        "repetition_support_current_pitched_chroma_energy": float(curr["pitched_chroma_energy"]),
+        "repetition_support_current_pitched_chroma_energy": float(curr.get("pitched_chroma_energy", 0)),
         "repetition_support_prior_pitched_attacks": 0,
-        "repetition_support_current_pitched_attacks": int(curr["n_pitched_attacks"]),
+        "repetition_support_current_pitched_attacks": int(curr.get("n_pitched_attacks", 0)),
         "transposition_support_eligible": False,
         "transposition_support_reason": "ineligible:no_previous_window",
         "transposition_support_source": "none",
@@ -229,7 +229,7 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "inversion_support_alignment_confidence": 0.0,
         "inversion_support_exact_matches": 0.0,
         "support_prior_occupied_pitch_classes": 0,
-        "support_current_occupied_pitch_classes": int(curr["n_occupied_pitch_classes"]),
+        "support_current_occupied_pitch_classes": int(curr.get("n_occupied_pitch_classes", 0)),
     }
     if prev is None:
         return blank
@@ -296,10 +296,10 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "melody_k0_score": float(mel_t["score"]) if int(mel_t["parameter"]) == 0 else 0.0,
         "repetition_support_eligible": repetition_supported,
         "repetition_support_reason": repetition_support_reason,
-        "repetition_support_prior_pitched_chroma_energy": float(prev["pitched_chroma_energy"]),
-        "repetition_support_current_pitched_chroma_energy": float(curr["pitched_chroma_energy"]),
-        "repetition_support_prior_pitched_attacks": int(prev["n_pitched_attacks"]),
-        "repetition_support_current_pitched_attacks": int(curr["n_pitched_attacks"]),
+        "repetition_support_prior_pitched_chroma_energy": float(prev.get("pitched_chroma_energy", 0)),
+        "repetition_support_current_pitched_chroma_energy": float(curr.get("pitched_chroma_energy", 0)),
+        "repetition_support_prior_pitched_attacks": int(prev.get("n_pitched_attacks", 0)),
+        "repetition_support_current_pitched_attacks": int(curr.get("n_pitched_attacks", 0)),
         "transposition_support_eligible": t_supported,
         "transposition_support_reason": t_support_reason,
         "transposition_support_source": t_src,
@@ -312,8 +312,8 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
         "inversion_support_alignment_n": int(mel_i["n"]),
         "inversion_support_alignment_confidence": float(mel_i["confidence"]),
         "inversion_support_exact_matches": float(int(mel_i["n"]) * float(mel_i["confidence"])),
-        "support_prior_occupied_pitch_classes": int(prev["n_occupied_pitch_classes"]),
-        "support_current_occupied_pitch_classes": int(curr["n_occupied_pitch_classes"]),
+        "support_prior_occupied_pitch_classes": int(prev.get("n_occupied_pitch_classes", 0)),
+        "support_current_occupied_pitch_classes": int(curr.get("n_occupied_pitch_classes", 0)),
     }
 
 

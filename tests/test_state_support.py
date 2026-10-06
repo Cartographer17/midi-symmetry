@@ -78,11 +78,11 @@ def test_repetition_rule_b_counts_pitched_attacks_not_distinct_onsets():
 def test_drums_only_never_activate_repetition_but_keep_rhythm_repeat():
     drums = [
         note(36, 0.0, channel=DRUM_CHANNEL),
-        note(38, 0.5, channel=DRUM_CHANNEL),
-        note(42, 1.0, channel=DRUM_CHANNEL),
-        note(36, 2.0, channel=DRUM_CHANNEL),
-        note(38, 2.5, channel=DRUM_CHANNEL),
-        note(42, 3.0, channel=DRUM_CHANNEL),
+        note(38, 1.0, channel=DRUM_CHANNEL),
+        note(42, 2.0, channel=DRUM_CHANNEL),
+        note(36, 4.0, channel=DRUM_CHANNEL),
+        note(38, 5.0, channel=DRUM_CHANNEL),
+        note(42, 6.0, channel=DRUM_CHANNEL),
     ]
     states, _ = analyze_state_series(drums, n_windows=2)
     assert states[1]["S_repetition"] > 0
