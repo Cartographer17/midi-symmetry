@@ -16,51 +16,18 @@ from typing import Any, Sequence
 
 from midi_symmetry.contextual import pattern_confidence, predicted_distance
 from midi_symmetry.form import chroma_windows, notes_by_onset_window
-from midi_symmetry.mathutil import circular_reflection_break, circular_rotation_break, clamp01, cosine_similarity, l1_normalize
+from midi_symmetry.group_actions import (
+    _best_reflection,
+    _best_rotation,
+    _energy,
+    _ready,
+    _reflect,
+    _rotate,
+)
+from midi_symmetry.mathutil import circular_reflection_break, circular_rotation_break, clamp01
 from midi_symmetry.notes import Note
 from midi_symmetry.rhythm import beat_class_histogram
 from midi_symmetry.schema import TRANSFORM_GROUPS
-
-
-def _energy(vector: Sequence[float]) -> float:
-    return sum(abs(float(x)) for x in vector)
-
-
-def _ready(vector: Sequence[float]) -> list[float]:
-    return l1_normalize([max(0.0, float(x)) for x in vector])
-
-
-def _rotate(vector: Sequence[float], shift: int) -> list[float]:
-    n = len(vector)
-    if n == 0:
-        return []
-    s = shift % n
-    return [vector[(i - s) % n] for i in range(n)]
-
-
-def _reflect(vector: Sequence[float], axis: int) -> list[float]:
-    n = len(vector)
-    return [vector[(axis - i) % n] for i in range(n)]
-
-
-def _best_rotation(src: list[float], dst: list[float]) -> tuple[int, float]:
-    n = len(src)
-    best_s, best = 1, -1.0
-    for s in range(1, max(n, 2)):
-        sim = cosine_similarity(_rotate(src, s), dst)
-        if sim > best:
-            best, best_s = sim, s
-    return best_s, best
-
-
-def _best_reflection(src: list[float], dst: list[float]) -> tuple[int, float]:
-    n = len(src)
-    best_a, best = 0, -1.0
-    for a in range(max(n, 1)):
-        sim = cosine_similarity(_reflect(src, a), dst)
-        if sim > best:
-            best, best_a = sim, a
-    return best_a, best
 
 
 def _group_step(prev: list[float] | None, last: list[float] | None, current: list[float], group: str) -> dict[str, Any]:
