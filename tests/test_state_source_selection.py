@@ -110,8 +110,9 @@ def policy_a_rows(states: list[dict]) -> tuple[list[dict], list[dict]]:
     for row in states:
         def raw_winner_supported(group: str) -> bool:
             source = row[f"source_{group}"]
+            support_source = "melodic" if source == "melody" else source
             return source in {"melody", "chroma"} and bool(
-                row[f"{group}_{source}_support_eligible"]
+                row[f"{group}_{support_source}_support_eligible"]
             )
 
         support = _support_map(row)

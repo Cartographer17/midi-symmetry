@@ -168,3 +168,12 @@ def test_state_rows_expose_auditable_support_fields():
         "inversion_activation_source",
     }
     assert required <= states[1].keys()
+    for group in ("transposition", "inversion"):
+        assert states[1][f"{group}_support_eligible"] == (
+            states[1][f"{group}_melodic_support_eligible"]
+            or states[1][f"{group}_chroma_support_eligible"]
+        )
+        activation_source = states[1][f"{group}_activation_source"]
+        if activation_source != "none":
+            support_source = "melodic" if activation_source == "melody" else "chroma"
+            assert states[1][f"{group}_{support_source}_support_eligible"]
