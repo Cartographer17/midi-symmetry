@@ -2,18 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Sequence
-
 from midi_symmetry.contextual import predicted_distance
-from midi_symmetry.mathutil import clamp01, cosine_similarity, l1_normalize, safe_mean
-
-
-def _energy(vector: Sequence[float]) -> float:
-    return sum(abs(float(x)) for x in vector)
-
-
-def _ready(vector: Sequence[float]) -> list[float]:
-    return l1_normalize([max(0.0, float(x)) for x in vector])
+from midi_symmetry.group_actions import _energy, _ready
+from midi_symmetry.mathutil import clamp01, cosine_similarity, safe_mean
 
 
 def predict_periodicity_lag(priors: list[list[float]]) -> list[float] | None:
