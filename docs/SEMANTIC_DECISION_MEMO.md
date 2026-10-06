@@ -14,10 +14,20 @@ The research object is local state, split into two questions:
 A high mathematical fit is not automatically enough evidence to activate a
 state. This memo therefore separates:
 
-- a **score**, which remains the existing number in \([0,1]\);
-- **support**, which describes how much observable material produced it; and
+- a **raw score / fit**, which remains the existing mathematical result in
+  \([0,1]\);
+- **support / evidence**, which describes how much observable material
+  produced it; and
 - an **active-state decision**, which requires both sufficient score and
   sufficient support.
+
+Current pitch continuation already makes the first and third objects easy to
+confuse. `S_transposition` and `S_inversion` store the raw winning fits.
+`_score_map()` delegates to `_cont_map()`, which applies the confidence gate to
+those T/I fits; `_soft_actives()` thresholds the resulting gated values.
+Rotation, reflection, and repetition are not confidence-gated there. Thus a
+raw T/I fit, its alignment support/confidence, and the value currently used to
+decide activity are distinct objects even before a new support rule is added.
 
 The current `ACTIVE_MIN = 0.70` and all existing score formulas are held fixed
 throughout. The choices below concern eligibility to activate, not rescoring.
@@ -46,11 +56,16 @@ agreement.
 In every candidate, activation is:
 
 \[
-\text{active}_g(t) \iff s_g(t)\ge 0.70
+\text{active}_g(t) \iff v_g(t)\ge 0.70
 \quad\land\quad \operatorname{support}_g(t).
 \]
 
-The score \(s_g(t)\) is unchanged.
+Here \(v_g\) means the value the current code presents to `_soft_actives`
+(confidence-gated for T/I, otherwise the raw fit). The raw fit is unchanged.
+Whether a future design should continue using \(v_g\), threshold the raw fit
+after a separate hard support predicate, or retain both decisions is an
+explicit Step 10 implementation choice. It must not be hidden by naming both
+objects “score.”
 
 #### Rule A — minimal identifiability
 
@@ -88,16 +103,17 @@ This best matches a strict reading of “continuation”: a chord-to-chord map i
 not enough; the transform must persist across attacks. It is also the most
 likely to suppress valid short gestures.
 
-The current confidence gate is not already one of these rules. Below 0.50 it
-multiplies the transposition/inversion fit by confidence; at 0.50 it abruptly
-returns the raw fit. The candidates make the support predicate explicit and
-leave the stored score unchanged.
+The current confidence gate is not already one of these support rules. Below
+0.50 it multiplies the transposition/inversion fit by confidence; at 0.50 it
+abruptly returns the raw fit. The candidates make support explicit and leave
+both the stored raw fit and current gating behavior unchanged pending the Step
+10 decision.
 
 ### Edge-case table
 
-“Eligible” below still requires the existing score to clear 0.70. For pitch
-rows, a chord or motif means a pair of consecutive windows containing that
-material.
+“Eligible” below still requires the current activation value to clear 0.70.
+For pitch rows, a chord or motif means a pair of consecutive windows containing
+that material.
 
 | Case | Current activation risk | Rule A | Rule B | Rule C |
 | --- | --- | --- | --- | --- |
@@ -117,11 +133,14 @@ material.
 - Rule C is closest to a melodic-continuation claim, but it makes a substantive
   decision that chordal continuation is outside the construct.
 
-**Support recommendation:** Rule B, with Rule A and Rule C reported as
-sensitivity bounds. If the owners intend transposition/inversion to mean only
-ordered continuation, choose Rule C and remove the chroma candidate from the
-activation decision in a separately approved design; do not use an onset gate
-to conceal that construct change.
+**Support recommendation:** carry Rule B forward as the candidate default,
+with Rule A and Rule C reported as explicit sensitivity alternatives. Rule B is
+not a validated threshold choice: the present evidence does not establish that
+three positions, 0.50 confidence, or two exact matches are optimal. If the
+owners intend transposition/inversion to mean only ordered continuation, choose
+Rule C and remove the chroma candidate from the activation decision in a
+separately approved design; do not use an onset gate to conceal that construct
+change.
 
 ## 2. Multi-label transition semantics
 
@@ -137,54 +156,89 @@ K=P\cap C,\quad L=P-C,\quad G=C-P.
 All predicates below are set predicates. They do not depend on list ordering or
 on whichever group happens to be the current highest-scoring shared member.
 
-For strength, define scores even when a group is inactive and use
+Transition description should be **factorized**, not forced into one primary
+label. Compute three separate descriptive dimensions:
 
-\[
-\Delta_P=\max_{g\in P}\bigl(s_g(t-1)-s_g(t)\bigr).
-\]
+- `establishment_change`: `unestablished` | `newly_established` |
+  `remains_established` | `lost`;
+- `membership_change`: `none` | `expanded` | `contracted` |
+  `partial_reconfiguration` | `total_reconfiguration`;
+- **strength:** the full continuous per-group delta vector first, with an
+  optional provisional `strength_change`: `stable` | `weakened` |
+  `strengthened`.
 
-The maximum over \(P\), rather than only \(K\), is recommended because a group
-that just fell below the activation boundary is relevant evidence of
-weakening. A mean over \(P\) can hide one severe loss among stable groups, and
-\(\max_{g\in K}\) ignores the lost groups entirely. Keep the current
-`WEAK_DROP = 0.12`; this memo does not recommend a new threshold.
+These dimensions answer different questions: whether the block has any active
+state, how its named members changed, and how each score moved.
+They are not mathematically independent. Establishment and membership are both
+deterministic views of the same \(P,C,K,L,G\) sets; factorization prevents one
+description from erasing another, rather than claiming statistical or logical
+independence.
 
 ### Truth table
 
-Predicates are evaluated from top to bottom to produce one primary type.
-`membership_change` should separately record `none`, `expanded`,
-`contracted`, `partial_reconfiguration`, or `total_reconfiguration`.
+| Condition | `establishment_change` | `membership_change` |
+| --- | --- | --- |
+| \(P=\varnothing,\ C=\varnothing\) | `unestablished` | `none` |
+| \(P=\varnothing,\ C\ne\varnothing\) | `newly_established` | `expanded` |
+| \(P\ne\varnothing,\ C=\varnothing\) | `lost` | `contracted` |
+| \(P,C\ne\varnothing,\ L=G=\varnothing\) | `remains_established` | `none` |
+| \(P,C\ne\varnothing,\ L=\varnothing,\ G\ne\varnothing\) | `remains_established` | `expanded` |
+| \(P,C\ne\varnothing,\ L\ne\varnothing,\ G=\varnothing\) | `remains_established` | `contracted` |
+| \(P,C\ne\varnothing,\ K,L,G\ne\varnothing\) | `remains_established` | `partial_reconfiguration` |
+| \(P,C\ne\varnothing,\ K=\varnothing,\ L,G\ne\varnothing\) | `remains_established` | `total_reconfiguration` |
 
-| \(P\) | \(C\) / set condition | \(K\) | \(L\) | \(G\) | Primary transition predicate | Membership qualifier |
-| --- | --- | --- | --- | --- | --- | --- |
-| \(\varnothing\) | \(\varnothing\) | \(\varnothing\) | \(\varnothing\) | \(\varnothing\) | `unestablished` | `none` |
-| \(\varnothing\) | \(C\ne\varnothing\) | \(\varnothing\) | \(\varnothing\) | \(C\) | `new_established` | `expanded` |
-| \(P\ne\varnothing\) | \(\varnothing\) | \(\varnothing\) | \(P\) | \(\varnothing\) | `breaking` | `contracted` |
-| \(P,C\ne\varnothing\) | \(L\ne\varnothing,\ G\ne\varnothing,\ K=\varnothing\) | \(\varnothing\) | nonempty | nonempty | `transform` / total reconfiguration | `total_reconfiguration` |
-| \(P,C\ne\varnothing\) | \(L\ne\varnothing,\ G\ne\varnothing,\ K\ne\varnothing\) | nonempty | nonempty | nonempty | `transform` / partial reconfiguration | `partial_reconfiguration` |
-| \(P,C\ne\varnothing\) | not a reconfiguration and \(\Delta_P\ge0.12\) | nonempty | empty or nonempty | empty or nonempty | `weakening` | `contracted`, `expanded`, or `none` |
-| \(P,C\ne\varnothing\) | not a reconfiguration and \(\Delta_P<0.12\) | nonempty | empty or nonempty | empty or nonempty | `preservation` | `contracted`, `expanded`, or `none` |
+Use **reconfiguration** for replacement of active-set members. Reserve
+**transform** for an actual musical operation—rotation, reflection,
+transposition, or inversion—and its parameter. A state can reconfigure from
+repetition to transposition; the transposition is the musical transform.
 
-Thus:
+For strength, retain the full per-group continuous delta vector for every group
+in the block:
 
-- **Preservation** means at least one active symmetry continues, there is no
-  simultaneous replacement, and prior evidence has not materially weakened.
-- **Weakening** means at least one active symmetry continues, there is no
-  simultaneous replacement, and the largest prior-group drop reaches 0.12.
-- **Breaking** is reserved for a nonempty-to-empty block transition.
-- **Transform/reconfiguration** requires both loss and gain. It may be total
-  (\(K=\varnothing\)) or partial (\(K\ne\varnothing\)).
-- **New established** is reserved for empty-to-nonempty.
-- **Unestablished** is empty-to-empty.
+\[
+\boldsymbol{\Delta}_b(t)
+=\left(\Delta_g(t)\right)_{g\in H_b},\qquad
+\Delta_g(t)=x_g(t)-x_g(t-1),
+\]
 
-Pure gain while another group persists is preservation plus `expanded`, not
-`new_established`. Pure loss while another group persists is preservation or
-weakening plus `contracted`, not total breaking. This retains the musically
-important set change without overstating it.
+where \(H_o=\{\text{rotation},\text{reflection}\}\) for occupy and
+\(H_c=\{\text{repetition},\text{transposition},\text{inversion}\}\) for
+continuation. This vector—not a categorical word or block mean—is the
+underlying proposed strength state.
+
+The symbol \(x_g\) is intentionally unresolved. For T/I it could mean the raw
+`S_transposition` / `S_inversion` fit or the confidence-gated value returned
+through `_score_map()`; those produce different deltas. Step 10 must choose and
+name the semantic input, or preserve both vectors as `raw_fit_delta` and
+`activation_value_delta`. This memo does not silently select one.
+
+A fixed-universe mean may be exposed for convenience:
+
+\[
+\texttt{mean\_strength\_delta}_b
+=\frac{1}{|H_b|}\sum_{g\in H_b}\Delta_g.
+\]
+
+It is always defined, including when the active set is empty, but it is a
+lossy descriptive scalar: opposing group changes can cancel, and the mean
+cannot identify which symmetry weakened. It is not the scientific definition
+of strength.
+
+Any categorical `strength_change` is provisional. For example, applying
+`WEAK_DROP = 0.12` symmetrically to the mean—`weakened` at \(\le-0.12\),
+`stable` inside \((-0.12,0.12)\), and `strengthened` at \(\ge0.12\)—is a new
+hypothesis. `WEAK_DROP` was originally a one-direction weakening cut, not a
+validated symmetric strength threshold. Preserve the continuous per-group
+deltas first and sensitivity-test any categorical projection.
+
+Pure gain while another group persists is therefore
+`remains_established` + `expanded`, not “newly established.” Pure loss while
+another group persists is `remains_established` + `contracted`, not “lost.”
+Strength is reported independently in both cases.
 
 `from_g` and `to_g` are insufficient for a multi-label state. The semantic
 objects are the full \(L\) and \(G\) sets. A single representative may remain
-for display compatibility, but must not define the transition.
+for display compatibility, but must not define any factor.
 
 ## 3. Occupy versus continuation transitions
 
@@ -215,19 +269,28 @@ can discard a legitimate story from either block.
 
 Compute, store, and interpret first:
 
-- `occupy_transition_type`, with its own \(P_o,C_o,K_o,L_o,G_o\);
-- `continuation_transition_type`, with its own \(P_c,C_c,K_c,L_c,G_c\).
+- `occupy_establishment_change`, `occupy_membership_change`, full
+  \(P_o,C_o,K_o,L_o,G_o\), and the occupy per-group score-delta vector;
+- `continuation_establishment_change`, `continuation_membership_change`, full
+  \(P_c,C_c,K_c,L_c,G_c\), and the continuation per-group score-delta vector.
 
-The primary scientific result is the ordered pair
+The primary scientific result is the factorized pair
 
 \[
-(\tau_{\mathrm{occupy}},\tau_{\mathrm{continuation}}),
+\bigl(
+  (e_o,m_o,\boldsymbol{\Delta}_o),
+  (e_c,m_c,\boldsymbol{\Delta}_c)
+\bigr),
 \]
 
-not one overridden word. A later combined summary, if needed for a plot, should
-be explicitly derived and named `combined_transition_summary`; it should not
-replace either component. A compact summary can say `agreement` when the two
-types match and `dual_story` when they differ.
+where \(e\), \(m\), and \(\boldsymbol{\Delta}\) are establishment, membership,
+and the continuous per-group strength changes. Optional
+`mean_strength_delta` and categorical `strength_change` fields are downstream
+descriptive summaries. A later `transition_type`, if needed for compatibility
+or a plot, should be explicitly derived from these components. It must not
+replace them.
+The mapping should be documented as a compatibility projection, not presented
+as the mathematical state transition.
 
 The two blocks legitimately differ when:
 
@@ -240,23 +303,35 @@ The two blocks legitimately differ when:
 - silence has no supported occupation or continuation after a support rule is
   adopted.
 
-### Before/after conceptual example from `STATE_CASES`
+### Existing synthetic cases under the factorized scheme
 
-The committed `rotation_to_reflection` timeline demonstrates the problem
-without inventing a new fixture.
+The deltas below use the committed `conf_*` values (therefore the current
+confidence-gated T/I activation values) only to describe the existing
+timelines. This does not choose gated rather than raw T/I fits for Step 10.
+Parenthetical categories are the illustrative, lossy mean with a symmetric
+±0.12 cut; they do not replace the vectors and are not validated.
 
-| Step | Active continuation sets | Active occupy sets | Current combined result | Separate-block interpretation |
-| --- | --- | --- | --- | --- |
-| \(t=4\to5\) | `{repetition, inversion}` → `{repetition, inversion}` | `∅` → `{reflection}` | `new_established`, `none→reflection` | continuation `preservation`; occupy `new_established` |
-| \(t=6\to7\) | `{repetition, inversion}` → `{repetition, inversion}` | `{reflection}` → `∅` | `breaking`, `reflection→none` | continuation `preservation`; occupy `breaking` |
+| Existing case and step | Block and \(P\to C\) | Establishment | Membership (\(L;G\)) | Per-group \(\Delta_g\) (illustrative mean category) | Current combined label |
+| --- | --- | --- | --- | --- | --- |
+| `rotation_to_reflection`, \(t=2\to3\) | continuation: `{repetition,inversion}` → `{transposition,inversion}` | `remains_established` | `partial_reconfiguration` (`{repetition}`; `{transposition}`) | repetition −0.629; T +0.928; I −0.072 (`stable`) | `transform`, `repetition→transposition` |
+| `rotation_to_reflection`, \(t=2\to3\) | occupy: `{reflection,rotation}` → `∅` | `lost` | `contracted` (both; `∅`) | rotation −0.298; reflection −0.338 (`weakened`) | hidden by the continuation result |
+| `rotation_to_reflection`, \(t=4\to5\) | continuation: `{repetition,inversion}` → same | `remains_established` | `none` | repetition +0.072; T −0.138; I +0.072 (`stable`) | `new_established`, `none→reflection` |
+| `rotation_to_reflection`, \(t=4\to5\) | occupy: `∅` → `{reflection}` | `newly_established` | `expanded` (`∅`; `{reflection}`) | rotation −0.042; reflection +0.208 (`stable`) | supplies the combined label |
+| `rotation_to_reflection`, \(t=6\to7\) | continuation: `{repetition,inversion}` → same | `remains_established` | `none` | repetition 0; T 0; I 0 (`stable`) | `breaking`, `reflection→none` |
+| `rotation_to_reflection`, \(t=6\to7\) | occupy: `{reflection}` → `∅` | `lost` | `contracted` (`{reflection}`; `∅`) | rotation −0.071; reflection −0.190 (`weakened`) | supplies the combined label |
+| `break_aaab`, A→B at \(t=5\to6\) | continuation: `{repetition,inversion}` → `{inversion}` | `remains_established` | `contracted` (`{repetition}`; `∅`) | repetition −0.320; T −0.485; I −0.173 (`weakened`) | `breaking`, `repetition→none` |
+| `break_aaab`, \(t=5\to6\) | occupy: `{rotation,reflection}` → same | `remains_established` | `none` | rotation 0; reflection 0 (`stable`) | hidden |
+| `break_aaab`, B→B at \(t=6\to7\) | continuation: `{inversion}` → `{repetition,inversion}` | `remains_established` | `expanded` (`∅`; `{repetition}`) | repetition +0.320; T +0.401; I +0.229 (`strengthened`) | `new_established`, `inversion→repetition` |
 
-The “before” labels above are the actual current timeline. At \(t=7\), saying
-only `breaking` hides that pitch-material continuation is preserved. Saying
-only `preservation` would hide the loss of rhythmic reflection. Both are true,
-and neither should override the other.
+The “current combined” labels above are the actual committed timelines. The
+AAAB rows provide a pure contraction and a pure expansion while the
+continuation block remains established. They show why establishment,
+membership, and strength should not be synonyms.
 
-The same fixture also shows why a single `from_g→to_g` is lossy: several
-continuation groups persist while an occupation group changes.
+At `rotation_to_reflection` \(t=7\), saying only `breaking` hides that
+pitch-material continuation remains established, unchanged in membership, and
+stable in aggregate strength. Saying only `preservation` would hide that
+rhythmic reflection occupation was lost. Both descriptions are true.
 
 ## What would change numerically if each option were implemented?
 
@@ -282,52 +357,63 @@ implementation PR, not guessed here. In particular, no option should be chosen
 to preserve 23/23; the current fixtures are dense and do not adjudicate the
 edge cases above.
 
-### Transition predicate option
+### Factorized transition components
 
-The proposed truth table leaves every state score and active set unchanged. It
-changes transition labels and their counts:
+The factorized scheme leaves every state score and active set unchanged. It
+adds six component series—three for occupy and three for continuation—and
+counts for each value. Pure additions and losses no longer overload
+establishment language: they are `expanded` or `contracted`, while
+establishment independently says whether the block remains established.
+Simultaneous loss and gain becomes partial or total `reconfiguration`, with
+complete \(L/G\) sets.
 
-- current pure additions become `preservation` or `weakening` plus `expanded`,
-  rather than `new_established`;
-- current partial losses become `preservation` or `weakening` plus
-  `contracted`, rather than `breaking`;
-- simultaneous loss and gain remains reconfiguration, now with complete
-  \(L/G\) sets and a partial/total distinction;
-- weakening can be detected from any prior active group, including one that
-  leaves the active set, rather than only the first current shared group.
+The strength state adds continuous per-group delta vectors but does not alter
+any input score. An optional `mean_strength_delta` adds a lossy scalar.
+Categorical `strength_change` counts depend on the score family selected in
+Step 10 and on a provisional projection such as the new symmetric ±0.12
+hypothesis. Per-group \(B_g\) remains unchanged.
 
-Consequently, recovery, break duration, temporary-break, and regime-change
-counts can also change because they currently depend on the primary label.
-Scores and \(B_g\) do not.
+If recovery, break duration, temporary-break, and regime-change continue to
+depend on a derived legacy `transition_type`, their counts depend on the chosen
+compatibility mapping. They should not be silently redefined from one of the
+separate components.
 
 ### Separate occupy and continuation outputs
 
-Adding the two transition types does not change either block's inputs or
-scores. It adds two label series and therefore two sets of counts. Removing the
-override as the scientific result changes the meaning and counts of the
-existing combined `transition_type` unless that field is retained explicitly
-as a legacy summary.
+Adding separate factorized components does not change either block's inputs or
+scores. Removing the override as the scientific result changes the meaning and
+counts of the existing combined `transition_type` unless that field is
+retained explicitly as a legacy summary.
 
-For the existing `rotation_to_reflection` example, \(t=5\) becomes two reported
-labels (`occupy=new_established`, `continuation=preservation`) and \(t=7\)
-becomes (`occupy=breaking`, `continuation=preservation`). No score changes.
-Persisted new columns would be a schema decision; this memo makes none.
+For the existing `rotation_to_reflection` example, \(t=5\) reports occupy
+(`newly_established`, `expanded`) with deltas
+`{rotation: −0.042, reflection: +0.208}`, and continuation
+(`remains_established`, `none`) with its three deltas. At \(t=7\), occupy
+reports (`lost`, `contracted`) with
+`{rotation: −0.071, reflection: −0.190}`, while continuation again reports
+(`remains_established`, `none`) with zero deltas. No score changes. Persisted
+new columns would be a schema decision; this memo makes none.
 
 ## Ranked recommendation
 
-1. **First expose separate occupy and continuation transition types.** The
-   ordered pair directly represents the research question and prevents an
-   override table from erasing valid evidence.
-2. **Adopt the set truth table with full \(K,L,G\),**
-   \(\Delta_P=\max_{g\in P}(s_g(t-1)-s_g(t))\), and a separate membership
-   qualifier. Reserve `breaking` and `new_established` for block-level
-   nonempty↔empty changes.
-3. **For support, prefer Rule B** as the best balance of identifiability and
-   interpretability. Use Rules A and C as sensitivity bounds. Choose Rule C
-   instead only if owners decide that chordal/distributional continuation is
-   outside the intended construct.
+1. **First expose the three factorized transition components separately for
+   occupy and continuation.** The factorized pair directly represents the
+   research question and prevents an override table from erasing valid
+   evidence. Establishment and membership remain related views of the same
+   sets, not independent variables.
+2. **Use full \(K,L,G\) sets for membership, and call replacement
+   reconfiguration.** Reserve `transform` for measured musical operations and
+   their parameters.
+3. **Carry Rule B as the candidate default, not a validated threshold
+   choice.** Keep Rules A and C explicit as sensitivity alternatives. Choose
+   Rule C instead only if owners decide that chordal/distributional
+   continuation is outside the intended construct.
 4. **Keep any combined transition as a compatibility summary, not the primary
-   semantic object.** It should be derived after both block labels are visible.
+   semantic object.** Derive it only after all six block components are
+   visible.
+5. **Preserve per-group continuous score deltas before adding a categorical
+   strength summary.** Treat the score family and any symmetric threshold as
+   explicit Step 10 hypotheses.
 
 These are ranked recommendations, not implementation authorization. The final
 semantic choice belongs to the project owners.
