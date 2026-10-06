@@ -78,21 +78,31 @@ def test_broken_max_is_assigned_but_never_read():
     """Keep BROKEN_MAX visibly dead until its scientific meaning is approved."""
     source = Path(__file__).parents[1] / "src" / "midi_symmetry" / "symmetry_state.py"
     tree = ast.parse(source.read_text(encoding="utf-8"))
-    assignments = [
+    assignment_bindings = [
         node
         for node in ast.walk(tree)
         if isinstance(node, ast.Name)
         and node.id == "BROKEN_MAX"
         and isinstance(node.ctx, ast.Store)
     ]
+    import_bindings = [
+        alias
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+        if alias.name == "BROKEN_MAX" and (alias.asname or alias.name) == "BROKEN_MAX"
+    ]
     reads = [
         node
         for node in ast.walk(tree)
-        if isinstance(node, ast.Name)
-        and node.id == "BROKEN_MAX"
-        and isinstance(node.ctx, ast.Load)
+        if (
+            isinstance(node, ast.Name)
+            and node.id == "BROKEN_MAX"
+            and isinstance(node.ctx, ast.Load)
+        )
+        or (isinstance(node, ast.Attribute) and node.attr == "BROKEN_MAX")
     ]
-    assert len(assignments) == 1
+    assert len(assignment_bindings) + len(import_bindings) == 1
     assert not reads
 
 
