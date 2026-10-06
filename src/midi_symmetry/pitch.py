@@ -70,7 +70,7 @@ def retrograde_inversion_break(pitches: list[int]) -> float:
 
 
 def pitch_class_sequence(notes: list[Note] | tuple[Note, ...], quantize: float = 32.0) -> list[int]:
-    """Ordered pitch classes of the melody contour (order preserved)."""
+    """Ordered PCs of the top-voice contour (highest pitch at each quantized onset)."""
     return [int(p) % 12 for p in melody_contour(notes, quantize=quantize)]
 
 
@@ -86,7 +86,7 @@ def align_melodic_transform(
     kind: str,
     allow_identity: bool = True,
 ) -> dict[str, float | int]:
-    """Public wrapper: best k / axis for ``y_i ≈ T(x_i)`` on Z_12."""
+    """Best k / axis for top-voice contours (highest pitch at each quantized onset)."""
     return _align_transform(x, y, kind=kind, allow_identity=allow_identity)
 
 

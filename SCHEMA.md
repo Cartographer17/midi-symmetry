@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Extract tables (`songs.csv`, `windows.csv`) | **0.6.0** | 15 production keys + components + `z=(R_s,P_s,R_b,P_b)` + contextual summaries. Unchanged in 0.8 so CLI batch / Shiny do not silently break. |
 | Analysis JSON (`midi-symmetry file.mid --json`) | **0.8.0** | Same 15 keys, plus `canonical_pitch`, `sequential_pitch`, and a `schema` block documenting the rename. |
-| Package | **0.8.0** | Measurement-redesign: accurate names, sequence-aware melody scores, experimental `B_g,t`. |
+| Package | **0.8.0** | Measurement-redesign: accurate names, sequence-aware top-voice contour scores, experimental `B_g,t`. |
 
 ## Pitch rename (aliases, not a silent replacement)
 
@@ -19,7 +19,7 @@ Both old keys remain on the 15-metric surface and in extract CSVs.
 
 | Key | Rule |
 | --- | --- |
-| `melodic_transposition_symmetry` | Ordered melody PCs; best `k ∈ Z_12`, `k ≠ 0`, for `y_i ≈ x_i + k`. Identity (`k=0`) is repetition, not a sequence. Reports score, `k`, alignment length `n`, exact-match confidence. |
+| `melodic_transposition_symmetry` | Ordered top-voice contour PCs (highest pitch at each quantized onset); best `k ∈ Z_12`, `k ≠ 0`, for `y_i ≈ x_i + k`. Identity (`k=0`) is repetition, not a sequence. Reports score, `k`, alignment length `n`, exact-match confidence. |
 | `melodic_inversion_symmetry` | Best axis `a` for `y_i ≈ a − x_i (mod 12)`. Same extras: axis, `n`, confidence. |
 
 `R_s` is still the equal-weight mean of rotation, reflection, and IOI palindrome.
