@@ -24,7 +24,12 @@ from midi_symmetry.group_actions import (
     _reflect,
     _rotate,
 )
-from midi_symmetry.mathutil import circular_reflection_break, circular_rotation_break, clamp01
+from midi_symmetry.mathutil import (
+    circular_reflection_break,
+    circular_rotation_break,
+    clamp01,
+    cosine_similarity,
+)
 from midi_symmetry.notes import Note
 from midi_symmetry.rhythm import beat_class_histogram
 from midi_symmetry.schema import TRANSFORM_GROUPS
