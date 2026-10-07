@@ -109,3 +109,10 @@ def test_findings_keep_four_evidence_categories(tmp_path):
     # The fraction is the oracle's booleans, not a general-music claim.
     assert "Synthetic state/oracle checks: **1/2 passed**." in text
     assert "Sum of `n_weakening`" in text
+    assert "pre-existing synthetic compatibility/behavior oracle" in text[oracle:sensitivity]
+    assert "inspect legacy `transition_type` words" in text[oracle:sensitivity]
+    assert "does **not** validate the full Step 11" in text[oracle:sensitivity]
+    assert "no new perceptual or corpus-level validation claim" in text[oracle:sensitivity]
+    assert "Legacy combined transition_type counts" in text[oracle:sensitivity]
+    assert "the legacy weakening branch" in text[oracle:sensitivity]
+    assert "Legacy combined transition_type counts on every transition row" in text

@@ -210,14 +210,20 @@ def _state_oracle_lines(bundle: dict[str, Any]) -> list[str]:
     lines = [
         "## State / oracle validation",
         "",
-        "Question: does the prototype emit the expected **word** on a toy piece?",
+        "Question: does the pre-existing synthetic compatibility oracle emit the expected **word** on a toy piece?",
         "Scope: `state_prototype._case_checks` on the ten synthetic `STATE_CASES` builders.",
         f"Synthetic state/oracle checks: **{n_ok}/{len(checks)} passed**.",
         "",
-        "That fraction is twenty-odd booleans on ten short, grid-aligned synthetics.",
-        "Several of those booleans are disjunctions (`or`). Passing one does not mean",
-        "the prototype recovered a unique transition type. Weakening is not among the",
-        "required words. This is **not** general musical or perceptual validation.",
+        "That fraction is the pre-existing synthetic compatibility/behavior oracle:",
+        "twenty-odd booleans on ten short, grid-aligned synthetics. Several checks",
+        "inspect legacy `transition_type` words, and several of those booleans are",
+        "disjunctions (`or`). Passing one does not mean the prototype recovered a",
+        "unique transition type. The legacy weakening branch is not among the",
+        "required words. This oracle does **not** validate the full Step 11",
+        "factorized occupy/continuation transition representation. Those factorized",
+        "fields are covered by their Step 11 truth-table and unit tests. This",
+        "section adds no new perceptual or corpus-level validation claim.",
+        "This is **not** general musical or perceptual validation.",
         "It is not a claim about the Lakh MIDI Dataset, about popular music, or about",
         "the fifteen song-level metrics. Empty-window activation is outside this oracle;",
         "the fixtures are full of notes.",
@@ -233,8 +239,9 @@ def _state_oracle_lines(bundle: dict[str, Any]) -> list[str]:
     if summaries:
         lines.extend(
             [
-                "Transition-type counts on the ten `STATE_CASES` only "
-                "(real-MIDI rows are not in this table):",
+                "Legacy combined transition_type counts on the ten `STATE_CASES` only "
+                "(real-MIDI rows are not in this table). These counts are the",
+                "compatibility `transition_type` label, not the Step 11 factorized fields:",
                 "",
                 "| source | expected | n_pres | n_weak | n_break | n_transform | n_new | n_unest |",
                 "| --- | --- | --- | --- | --- | --- | --- | --- |",
@@ -249,7 +256,15 @@ def _state_oracle_lines(bundle: dict[str, Any]) -> list[str]:
         lines.append("")
     lines.append(
         f"Sum of `n_weakening` on those ten summaries: **{weak_n}**. "
-        "The weakening branch (`same g`, score drop ≥ 0.12) is untested when that sum is 0."
+        + (
+            "That sum is the legacy weakening branch (`transition_type` = `weakening`: "
+            "same g, score drop ≥ 0.12). It is untested on these fixtures, and it is "
+            "not a primary Step 11 scientific category."
+            if weak_n == 0
+            else
+            "That sum is the legacy weakening branch (`transition_type` = `weakening`: "
+            "same g, score drop ≥ 0.12), not a primary Step 11 scientific category."
+        )
     )
     lines.append("")
     if checks:
@@ -1446,9 +1461,12 @@ def _state_section(bundle: dict[str, Any]) -> list[str]:
         "no sideways expansion.",
         "",
         f"Synthetic state/oracle checks (`STATE_CASES` / `_case_checks`): **{n_ok}/{len(checks)} passed**. "
-        "That count is only those booleans. It is not general musical or perceptual validation. "
-        "Requirements, disjunctions, and failed predicates are under **State / oracle validation**. "
-        f"Typed-transition counts on every transition row in this run (synthetic plus real MIDI): "
+        "That count is the pre-existing synthetic compatibility/behavior oracle. "
+        "Several checks inspect legacy `transition_type` words. It does not validate "
+        "the full Step 11 factorized occupy/continuation representation, and it is not "
+        "general musical or perceptual validation. Requirements, disjunctions, and "
+        "failed predicates are under **State / oracle validation**. "
+        f"Legacy combined transition_type counts on every transition row in this run (synthetic plus real MIDI): "
         + ", ".join(f"{k}={v}" for k, v in sorted(types.items()))
         + ".",
         (
@@ -1533,9 +1551,9 @@ def _state_section(bundle: dict[str, Any]) -> list[str]:
             "Invert alternation preserves inversion. `AAA→T_k(A)→repeat` is",
             "typed transform then new repetition. AAAB with a short unmatched B",
             "is breaking (g→none) then a one-window new repetition that does not",
-            "yet persist. Weakening is rare on these all-or-nothing fixtures —",
-            "the type exists in code (`same g`, score drop `≥0.12`) but the",
-            "synthetics jump the threshold. Rotation→reflection occupy change is",
+            "yet persist. The legacy weakening branch is rare on these all-or-nothing fixtures —",
+            "that compatibility `transition_type` (`same g`, score drop `≥0.12`) exists in code, but the",
+            "synthetics jump the threshold, and it is not a primary Step 11 category. Rotation→reflection occupy change is",
             "the weak case: both necklace scores are often high on 4/4 grids, so",
             "the join is messy and continuation (same-pitch bars repeating) can",
             "dominate. Do not treat occupy-only necklace flips as a solved type.",
