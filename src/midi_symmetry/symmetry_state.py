@@ -1,17 +1,15 @@
-"""Time-local symmetry STATE and typed transitions (prototype).
+"""Time-local symmetry STATE and factorized transitions (prototype).
 
 Not a song-level “how much symmetry” score. Each window carries an
 interpretable vector ``S_t`` and a soft multi-label of *active*
-symmetries/transforms. Steps are typed:
+symmetries/transforms. Occupation and continuation transitions are reported
+separately as establishment, set-membership, and raw-fit score changes.
 
-* preservation (g→g)
-* weakening (same g, score drops)
-* breaking (g→none, no strong replacement)
-* transform (g1→g2)
-* new_established (none→g)
-
-``R_s`` / ``P_s`` / mean-of-priors ``B_t`` are not used as the primary
-object. Thresholds below are documented defaults, not fitted to labels.
+``transition_type``, ``from_g``, and ``to_g`` remain as legacy compatibility
+fields. Their continuation-first/occupation-override projection is not the
+scientific transition definition. ``R_s`` / ``P_s`` / mean-of-priors ``B_t``
+are not used as the primary object. Thresholds below are documented defaults,
+not fitted to labels.
 """
 
 from __future__ import annotations
@@ -50,6 +48,9 @@ STATE_GROUPS = (
     "transposition",
     "inversion",
 )
+
+OCCUPY_GROUPS = ("rotation", "reflection")
+CONTINUATION_GROUPS = ("repetition", "transposition", "inversion")
 
 TRANSITION_TYPES = (
     "preservation",
@@ -440,7 +441,11 @@ def _transition_type(
     prior_scores: dict[str, float],
     current_scores: dict[str, float],
 ) -> tuple[str, str, str]:
-    """Return (type, from_g, to_g). Types are not lumped as generic change."""
+    """Return the legacy compatibility projection ``(type, from_g, to_g)``.
+
+    This single-label, order-sensitive projection does not define the new
+    factorized transition semantics.
+    """
     prior_set, cur_set = set(prior), set(current)
     if not prior_set and not cur_set:
         return "unestablished", "none", "none"
@@ -512,6 +517,67 @@ def _occupy_map(row: dict[str, Any]) -> dict[str, float]:
         "rotation": float(row.get("S_rotation") or 0.0),
         "reflection": float(row.get("S_reflection") or 0.0),
     }
+
+
+def _factorized_transition(
+    prefix: str,
+    groups: tuple[str, ...],
+    prior: list[str],
+    current: list[str],
+    prior_scores: dict[str, float] | None,
+    current_scores: dict[str, float],
+) -> dict[str, Any]:
+    """Describe one block using set changes and continuous raw-fit deltas."""
+    prior_set = set(prior)
+    current_set = set(current)
+    kept = prior_set & current_set
+    lost = prior_set - current_set
+    gained = current_set - prior_set
+    first = prior_scores is None
+
+    if first:
+        establishment = "initial"
+        membership = "initial"
+    else:
+        if not prior_set and not current_set:
+            establishment = "unestablished"
+        elif not prior_set:
+            establishment = "newly_established"
+        elif not current_set:
+            establishment = "lost"
+        else:
+            establishment = "remains_established"
+
+        if not lost and not gained:
+            membership = "none"
+        elif not lost:
+            membership = "expanded"
+        elif not gained:
+            membership = "contracted"
+        elif kept:
+            membership = "partial_reconfiguration"
+        else:
+            membership = "total_reconfiguration"
+
+    def ordered(values: set[str]) -> str:
+        return ",".join(group for group in groups if group in values)
+
+    result: dict[str, Any] = {
+        f"{prefix}_establishment_change": establishment,
+        f"{prefix}_membership_change": membership,
+        f"{prefix}_prior_groups": ordered(prior_set),
+        f"{prefix}_current_groups": ordered(current_set),
+        f"{prefix}_kept_groups": ordered(kept),
+        f"{prefix}_lost_groups": ordered(lost),
+        f"{prefix}_gained_groups": ordered(gained),
+    }
+    for group in groups:
+        result[f"{prefix}_{group}_score_delta"] = (
+            None
+            if first
+            else float(current_scores[group]) - float(prior_scores[group])
+        )
+    return result
 
 
 def _score_map(row: dict[str, Any]) -> dict[str, float]:
@@ -661,8 +727,28 @@ def _build_transitions(states: list[dict[str, Any]]) -> list[dict[str, Any]]:
         cur_cont = [g for g in cur_cont if g]
         prior_occ = [g for g in prior_occ if g]
         cur_occ = [g for g in cur_occ if g]
-        prior_cs = _cont_map(prev) if prev else {g: 0.0 for g in ("repetition", "transposition", "inversion")}
+        prior_cs = _cont_map(prev) if prev else {g: 0.0 for g in CONTINUATION_GROUPS}
         cur_cs = _cont_map(row)
+        factorized = {
+            **_factorized_transition(
+                "occupy",
+                OCCUPY_GROUPS,
+                prior_occ,
+                cur_occ,
+                _occupy_map(prev) if prev else None,
+                _occupy_map(row),
+            ),
+            **_factorized_transition(
+                "continuation",
+                CONTINUATION_GROUPS,
+                prior_cont,
+                cur_cont,
+                _raw_cont_map(prev) if prev else None,
+                _raw_cont_map(row),
+            ),
+        }
+        # Everything from here through the override table is the unchanged
+        # legacy compatibility projection, not the scientific result.
         ttype, g_from, g_to = _transition_type(prior_cont, cur_cont, prior_cs, cur_cs)
         occupy_type, occupy_from, occupy_to = _transition_type(
             prior_occ,
@@ -727,6 +813,9 @@ def _build_transitions(states: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "expected_score": expected_score,
                 "observed_score": observed_score,
                 "deviation": deviation,
+                **factorized,
+                # Legacy compatibility fields. Keep the historical
+                # continuation-first/occupation-override behavior unchanged.
                 "transition_type": ttype,
                 "from_g": g_from,
                 "to_g": g_to,
@@ -749,6 +838,8 @@ def _build_transitions(states: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "B_inversion": row.get("B_inversion"),
                 "B_max": row.get("B_max"),
                 "B_argmax": row.get("B_argmax"),
+                # These diagnostics still depend on legacy transition_type;
+                # Step 11 intentionally does not redefine their semantics.
                 "recovery_time": recovery,
                 "recovered": recovered,
                 "material_recovered": material_recovered,
@@ -762,6 +853,7 @@ def _build_transitions(states: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     for i, row in enumerate(out):
+        # break_duration is likewise a legacy transition_type diagnostic.
         if row["transition_type"] != "breaking":
             row["break_duration"] = 0
             continue
