@@ -20,6 +20,18 @@ def _digest(rows: list[dict]) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
+def _without_factorized_transitions(rows: list[dict]) -> list[dict]:
+    """Keep the pre-Step-11 snapshot focused on its original row contract."""
+    return [
+        {
+            key: value
+            for key, value in row.items()
+            if not key.startswith(("occupy_", "continuation_"))
+        }
+        for row in rows
+    ]
+
+
 def test_group_action_equality_snapshots():
     histograms = [
         [],
@@ -59,4 +71,8 @@ def test_state_and_breaking_rows_match_pre_move_snapshots():
     for name, (builder, _expected) in STATE_CASES.items():
         states, transitions = score_state_case(name)
         breaking = evaluate_transform_breaking(builder())
-        assert (_digest(states), _digest(transitions), _digest(breaking)) == snapshots[name]
+        assert (
+            _digest(states),
+            _digest(_without_factorized_transitions(transitions)),
+            _digest(breaking),
+        ) == snapshots[name]
