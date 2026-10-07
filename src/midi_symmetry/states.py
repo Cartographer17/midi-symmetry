@@ -2,6 +2,9 @@
 
 z = (R_s, P_s, R_b, P_b) stays for compatibility and plots. The deeper
 representation is the named component vector plus per-group B_g,t.
+
+``label_step`` provides legacy display labels for ``transform_breaking`` rows;
+it does not define the new state-transition semantics in ``symmetry_state``.
 """
 
 from __future__ import annotations
