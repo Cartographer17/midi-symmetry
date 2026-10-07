@@ -1,0 +1,10 @@
+comparison_role,popularity_field,metric,n,pearson_r,spearman_rho,pearson_p_fdr,ols_r2,algebraic_note
+strongest_abs_pearson_in_popularity_correlations,artist_familiarity,temporal_phrase_reflection_symmetry,2480,0.0725272,0.0365598,0.00448807,0.00526019,
+strongest_abs_pearson_in_popularity_correlations,artist_hotttnesss,variance_breaking_strength,2481,-0.052656,-0.0121818,0.103334,0.00277266,
+strongest_abs_pearson_in_popularity_correlations,log_play_count,pitch_inversion_symmetry,951,0.0332215,0.0345909,0.975316,0.00110367,
+strongest_abs_pearson_in_popularity_correlations,n_listeners,temporal_phrase_reflection_symmetry,951,0.0334103,0.0053613,0.876739,0.00111625,
+strongest_abs_pearson_in_popularity_correlations,play_count,temporal_phrase_reflection_symmetry,951,0.0300491,0.00257536,0.874852,0.000902946,
+strongest_abs_pearson_in_popularity_correlations,song_hotttnesss,overall_pitch_symmetry,1306,-0.0322781,-0.020644,0.852666,0.00104188,pitch_symmetry_breaking = 1 - overall_pitch_symmetry
+strongest_abs_pearson_in_popularity_correlations,song_hotttnesss,pitch_symmetry_breaking,1306,0.0322781,0.020644,0.852666,0.00104188,pitch_symmetry_breaking = 1 - overall_pitch_symmetry
+structural_feature_vs_song_hotttnesss,song_hotttnesss,pitch_transpositional_symmetry,1306,-0.0254576,-0.0353269,0.852666,0.000648087,
+structural_feature_vs_song_hotttnesss,song_hotttnesss,rhythmic_rotational_symmetry,1306,-0.023359,-0.0310167,0.852666,0.000545641,

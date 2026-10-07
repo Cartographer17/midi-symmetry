@@ -1,0 +1,9 @@
+song_id,window_role,n_windows
+break_aaab,continuation_first_observation,1
+break_aaab,first_observation,1
+break_aaab,later_agreement,4
+break_aaab,later_divergence,2
+rotation_to_reflection,continuation_first_observation,1
+rotation_to_reflection,first_observation,1
+rotation_to_reflection,later_agreement,2
+rotation_to_reflection,later_divergence,4

@@ -1,0 +1,2 @@
+feature_x,feature_y,n,pearson,spearman,class,algebraic_identity,pearson_abs_diff_vs_recomputed,spearman_abs_diff_vs_recomputed,n_recomputed,selection,source
+rhythmic_rotational_symmetry,pitch_transpositional_symmetry,2481,0.00627780353525151,0.0186042918200326,distinct,False,8.67e-19,3.47e-18,2481,Chosen as a rhythm component against a pitch component. Not chosen to maximize |correlation|.,analysis/validation/feature_correlations.csv; recomputed from analysis/features/songs.csv as a check
