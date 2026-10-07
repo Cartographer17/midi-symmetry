@@ -82,7 +82,7 @@ overview_tab_ui <- function(analysis) {
         )
       ),
       bslib::card(
-        bslib::card_header("Typed transitions — not generic change"),
+        bslib::card_header("Legacy / compatibility: combined transition_type (not Step 11 factors)"),
         bslib::card_body(
           class = "ms-prose",
           tags$ul(
@@ -262,7 +262,7 @@ transitions_tab_ui <- function(analysis) {
       bslib::card(
         class = "mt-3",
         full_screen = TRUE,
-        bslib::card_header("Typed transition along the selected timeline"),
+        bslib::card_header("Legacy / compatibility: combined transition_type along the timeline"),
         bslib::card_body(plotly::plotlyOutput("trans_type_plot", height = "280px"))
       ),
       bslib::card(
@@ -284,7 +284,7 @@ transitions_tab_ui <- function(analysis) {
       ),
       bslib::card(
         class = "mt-3",
-        bslib::card_header("Synthetic type recovery (23/23 checks)"),
+        bslib::card_header("Synthetic STATE_CASES oracle (23/23 checks)"),
         bslib::card_body(DT::DTOutput("synth_table"))
       )
     ),
@@ -311,7 +311,7 @@ transitions_tab_ui <- function(analysis) {
     ),
     bslib::card(
       class = "mt-3 mb-4",
-      bslib::card_header("Transition rows (filterable)"),
+      bslib::card_header("Transition rows (filterable; transition_type is legacy/compatibility)"),
       bslib::card_body(DT::DTOutput("trans_table"))
     )
   )

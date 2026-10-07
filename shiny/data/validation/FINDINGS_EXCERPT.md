@@ -42,9 +42,9 @@ No forced single winner. Dominant g is continuation-first. On real LMD
 examples, occupy rotation+reflection is almost always on; sequential T/I
 often co-activate with repetition. Uncertainty is kept.
 
-## Typed transitions (A–E)
+## Legacy combined transition_type (compatibility)
 
-Not a generic “change” bit:
+These words are the legacy compatibility label, not the Step 11 factorized occupy/continuation representation. Not a generic “change” bit:
 
 | type | meaning |
 | --- | --- |
@@ -58,7 +58,7 @@ Temporary break vs regime change uses **material recovery** (pre-break
 chroma mode vs returning window) plus persistence ≥ 3. Type-only
 `g→none→g` confuses AAABBB (new motif, same g-name) with a glitch.
 
-Synthetics: **23/23** automated checks.
+Synthetics: **23/23** booleans in `_case_checks` on the ten `STATE_CASES`. This is the pre-existing synthetic compatibility/behavior oracle. Several checks inspect legacy `transition_type` words and are disjunctions. It does not validate the full Step 11 factorized occupy/continuation representation. Those fields are covered by Step 11 truth-table and unit tests. This excerpt adds no new perceptual or corpus-level validation claim, and the count is not general musical or perceptual validation.
 
 ## `B_g,t = C_g,t · D_g,t`
 

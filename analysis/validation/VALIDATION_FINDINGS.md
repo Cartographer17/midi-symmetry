@@ -16,9 +16,15 @@ Validation outputs live under `analysis/validation/`.
 There are **no pass/fail gates** invented after seeing the numbers.
 Effect sizes and failures are reported as they landed.
 
-## Adviser questions
+Four evidence categories follow. They answer different questions.
+A pass in one category does not transfer to another. None of them is
+general musical or perceptual validation.
 
-### 1. Do the numbers correspond to the musical symmetries they name?
+## Construct validation
+
+Question: does this named score move when the named musical object moves?
+A pass is one inequality on one fixture (`synthetic.ordering_checks` and
+`redesign.pitch_sequence_checks`). It is not a validation of music in general.
 
 Synthetic ordering checks: **17/18 passed**.
 
@@ -65,6 +71,205 @@ The README already warned about this; the synthetic set confirms it.
 `pitch_inversion_symmetry` is likewise a PC-histogram reflection.
 Sequential inversion is closer to `sequential_contour_symmetry` (retrograde / RI).
 If the project wants “I inverted the tune,” the necklace score is the wrong object.
+
+Sequential pitch ordering checks: **7/7 passed**. Same standard: one inequality on one fixture. Case-by-case scores and the distributional-versus-sequential reading are in **Measurement redesign results**.
+
+No sequential checks failed on this seed.
+
+Perturbation monotonicity is **not** a construct-check pass rate. Strictly monotonic source×perturbation×metric series: **396/672**. Series with net change in the wrong direction by more than 0.02: **39**. Those series are listed under adviser question 2.
+
+## State / oracle validation
+
+Question: does the pre-existing synthetic compatibility oracle emit the expected **word** on a toy piece?
+Scope: `state_prototype._case_checks` on the ten synthetic `STATE_CASES` builders.
+Synthetic state/oracle checks: **23/23 passed**.
+
+That fraction is the pre-existing synthetic compatibility/behavior oracle:
+twenty-odd booleans on ten short, grid-aligned synthetics. Several checks
+inspect legacy `transition_type` words, and several of those booleans are
+disjunctions (`or`). Passing one does not mean the prototype recovered a
+unique transition type. The legacy weakening branch is not among the
+required words. This oracle does **not** validate the full Step 11
+factorized occupy/continuation transition representation. Those factorized
+fields are covered by their Step 11 truth-table and unit tests. This
+section adds no new perceptual or corpus-level validation claim.
+This is **not** general musical or perceptual validation.
+It is not a claim about the Lakh MIDI Dataset, about popular music, or about
+the fifteen song-level metrics. Empty-window activation is outside this oracle;
+the fixtures are full of notes.
+
+What each boolean actually requires, beyond the universal weak-label check:
+
+| fixture | requirement |
+| --- | --- |
+| preservation_aaaa | after window index ≥ 2, at least half the rows are `preservation`; the word `repetition` appears in `current_actives` |
+| break_aaab | some row is `breaking` **or** `transform` |
+| new_irregular_then_aaaa | some `new_established` |
+| transform_sequence | the word `transposition` appears somewhere; at least two distinct types |
+| transform_then_repeat | some `transform` **or** `new_established` |
+| invert_sequence | the word `inversion` appears somewhere |
+| rotation_to_reflection | some early window has `S_rotation ≥ 0.70` and some late window has `S_reflection ≥ 0.70` (not “the transition type is transform”) |
+| transient_break | material recovery **or** `temporary_break` **or** any `preservation` |
+| permanent_regime | some `regime_change` **or** any `breaking`; and breaking rows are not all `material_recovered` (vacuously true if there is no breaking) |
+| ambiguous_multi | some later window has `n_active ≠ 1` **or** `ambiguous` |
+| every fixture | `no_forced_label_when_weak`: if every `conf_*` is < 0.4, `dominant_g` is `none` |
+
+Legacy combined transition_type counts on the ten `STATE_CASES` only (real-MIDI rows are not in this table). These counts are the
+compatibility `transition_type` label, not the Step 11 factorized fields:
+
+| source | expected | n_pres | n_weak | n_break | n_transform | n_new | n_unest |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| preservation_aaaa | preservation after warmup | 6 | 0 | 0 | 0 | 2 | 0 |
+| break_aaab | breaking at A→B | 4 | 0 | 1 | 0 | 3 | 0 |
+| new_irregular_then_aaaa | new_established then preservation | 2 | 0 | 2 | 0 | 3 | 1 |
+| transform_sequence | ongoing transposition | 6 | 0 | 0 | 0 | 2 | 0 |
+| transform_then_repeat | T then new repetition | 4 | 0 | 0 | 2 | 2 | 0 |
+| invert_sequence | inversion alternation | 6 | 0 | 0 | 0 | 2 | 0 |
+| rotation_to_reflection | occupy rotation then reflection | 2 | 0 | 1 | 2 | 3 | 0 |
+| transient_break | temporary AAAA'AA recovery | 3 | 0 | 1 | 0 | 3 | 1 |
+| permanent_regime | AAABBB regime change | 4 | 0 | 1 | 0 | 3 | 0 |
+| ambiguous_multi | multiple actives allowed | 6 | 0 | 0 | 0 | 2 | 0 |
+
+Sum of `n_weakening` on those ten summaries: **0**. That sum is the legacy weakening branch (`transition_type` = `weakening`: same g, score drop ≥ 0.12). It is untested on these fixtures, and it is not a primary Step 11 scientific category.
+
+Every oracle boolean from this run (`source` / `check` / passed / detail):
+
+| fixture | check | passed | detail |
+| --- | --- | --- | --- |
+| preservation_aaaa | mostly_preservation | yes | preservation=6/6 |
+| preservation_aaaa | repetition_active | yes | repetition in actives |
+| preservation_aaaa | no_forced_label_when_weak | yes | forced=0 |
+| break_aaab | has_breaking_or_transform | yes | new_established,new_established,preservation,preservation,preservation,preservation,breaking,new_established |
+| break_aaab | no_forced_label_when_weak | yes | forced=0 |
+| new_irregular_then_aaaa | has_new_established | yes | new_established,unestablished,new_established,breaking,new_established,breaking,preservation,preservation |
+| new_irregular_then_aaaa | no_forced_label_when_weak | yes | forced=0 |
+| transform_sequence | transposition_seen | yes | new_established,new_established,preservation,preservation,preservation,preservation,preservation,preservation |
+| transform_sequence | not_lumped_as_one_change | yes | new_established,preservation |
+| transform_sequence | no_forced_label_when_weak | yes | forced=0 |
+| transform_then_repeat | has_transform_or_new | yes | new_established,new_established,preservation,transform,transform,preservation,preservation,preservation |
+| transform_then_repeat | no_forced_label_when_weak | yes | forced=0 |
+| invert_sequence | inversion_seen | yes | new_established,new_established,preservation,preservation,preservation,preservation,preservation,preservation |
+| invert_sequence | no_forced_label_when_weak | yes | forced=0 |
+| rotation_to_reflection | occupy_rotation_then_reflection | yes | rot=True ref=True |
+| rotation_to_reflection | no_forced_label_when_weak | yes | forced=0 |
+| transient_break | recovers | yes | material_recovered=True |
+| transient_break | no_forced_label_when_weak | yes | forced=0 |
+| permanent_regime | regime_or_breaking | yes | new_established,new_established,preservation,preservation,breaking,new_established,preservation,preservation |
+| permanent_regime | not_all_recovered | yes | permanent vs transient |
+| permanent_regime | no_forced_label_when_weak | yes | forced=0 |
+| ambiguous_multi | allows_multiple_or_none_forced | yes | multi-label preserved |
+| ambiguous_multi | no_forced_label_when_weak | yes | forced=0 |
+
+All 23/23 synthetic state/oracle booleans passed on this seed. That is necessary for the prototype on these toys. It is not sufficient for real MIDI.
+
+Example real-MIDI timelines recomputed this run: **3** (TRLLZRQ128F93309D3, TRLLLJH12903CC3D7C, TRLLTCK128F9307CEF).
+They were scored by `score_real_midis` → `analyze_state_series` → `example_timeline_rows` from the MIDI files in the LMD multi-MIDI cache. They were not copied from a previous markdown writeup. They do **not** enter the synthetic state/oracle fraction above.
+Files: `analysis/validation/example_timelines/TRLLZRQ128F93309D3.md`, `analysis/validation/example_timelines/TRLLLJH12903CC3D7C.md`, `analysis/validation/example_timelines/TRLLTCK128F9307CEF.md`.
+
+## Sensitivity
+
+Question: do bin count, window scale, drums, and polyphony move the number?
+The sweep records movement. It does not retune production. Production still
+uses 16 beat-class bins, 1/32-beat contour quantization, and the form window’s
+own K∈{4,6,8,9,12}.
+
+### Window scale
+
+Scales are **1 / 2 / 4 / 8 bars**, mapped to K = round(duration / (bars·beats_per_bar)),
+minimum K=2. Production still uses duration-based K∈{4,6,8,9,12}; this sweep
+does not change that.
+
+Repetition at each scale (sample of sources):
+
+| source | 1 bar | 2 bars | 4 bars | 8 bars |
+| --- | --- | --- | --- | --- |
+| exact_inversion | 1.000 | 1.000 | 1.000 | 1.000 |
+| exact_motif | 1.000 | 1.000 | 1.000 | 1.000 |
+| exact_transposition | 1.000 | 1.000 | 1.000 | 1.000 |
+| irregular | 0.686 | 0.623 | 0.623 | 0.623 |
+| perfect_aaaa | 1.000 | 1.000 | 1.000 | 1.000 |
+| perfect_reflection | 1.000 | 1.000 | 1.000 | 1.000 |
+| perfect_rotation | 1.000 | 1.000 | 1.000 | 1.000 |
+| regular_then_break | 0.954 | 0.919 | 0.954 | 0.954 |
+| verse_chorus | 1.000 | 1.000 | 1.000 | 1.000 |
+
+Different symmetries live at different scales: bar-level rotation/reflection can be high while 8-bar repetition is low, and the reverse. That is the empirical reason a future multiscale S^(1)…S^(8) is not just ornament.
+
+### Quantization
+
+Beat-class bins tried: 8, 12, 16 (production), 24, 32. Onset contour
+quantization: 8, 16, 32 (production), 64. 16 bins was **not** chosen
+because the plots looked tidy; it is the documented production default.
+
+Beat-class reflection across resolutions ranges 0.500–1.000 on this set. Coarser bins inflate necklace symmetry (more collisions); finer bins can split a single musical attack into two classes.
+
+### Drum / polyphony
+
+Modes recorded in `drum_polyphony_sensitivity.csv`: pitched-only,
+drums-only, pitched+drums, all-voices, melody-highest. Production still
+counts drums in rhythm and excludes them from pitch-class / melody.
+
+Non-empty mode rows: 45. Empty drums-only on pitched-only fixtures is expected.
+
+## Reliability
+
+Question: do two MIDIs of one track agree more than two tracks?
+An ICC is not evidence that the metric is true. Report every stratum’s N.
+A high ICC on a tiny comparable-arrangement slice is arrangement agreement,
+not a song-trait result.
+
+LMD multi-MIDI: scored 16 songs / 58 MIDIs from lmd_multimidi_cache (tar-order slice; folder letters L; ≤4 MIDIs/track).
+Eligible multi-MIDI tracks in match_scores.json: 16699.
+Streaming a modest slice of `lmd_matched.tar.gz` follows **tar order**, so folder-letter
+diversity can be terrible (here it may be a single letter). That is a sampling defect,
+not hidden. Do not read these ICCs as a census of LMD-matched.
+
+| feature | ICC(1) | within var | between var | mean |Δ| same | mean |Δ| between | between/within |
+| --- | --- | --- | --- | --- | --- | --- |
+| rhythmic_rotational_symmetry | 0.245 | 0.0019 | 0.0015 | 0.0458 | 0.0481 | 1.049 |
+| rhythmic_reflection_symmetry | 0.450 | 0.0009 | 0.0013 | 0.0371 | 0.0447 | 1.205 |
+| pitch_transpositional_symmetry | 0.595 | 0.0031 | 0.0070 | 0.0524 | 0.0924 | 1.764 |
+| pitch_inversion_symmetry | 0.403 | 0.0024 | 0.0030 | 0.0565 | 0.0682 | 1.207 |
+| temporal_phrase_reflection_symmetry | 0.820 | 0.0032 | 0.0197 | 0.0534 | 0.1159 | 2.173 |
+| repetition_self_similarity | 0.833 | 0.0005 | 0.0031 | 0.0181 | 0.0406 | 2.237 |
+| overall_rhythmic_symmetry | 0.400 | 0.0048 | 0.0059 | 0.0786 | 0.0975 | 1.241 |
+| overall_pitch_symmetry | 0.326 | 0.0026 | 0.0026 | 0.0543 | 0.0598 | 1.100 |
+| rhythmic_symmetry_breaking | 0.400 | 0.0048 | 0.0059 | 0.0786 | 0.0975 | 1.241 |
+| pitch_symmetry_breaking | 0.326 | 0.0026 | 0.0026 | 0.0543 | 0.0598 | 1.100 |
+| combined_rhythm_pitch_breaking | 0.221 | 0.0019 | 0.0014 | 0.0538 | 0.0453 | 0.842 |
+| average_breaking_strength | 0.795 | 0.0007 | 0.0036 | 0.0274 | 0.0522 | 1.904 |
+| maximum_breaking_strength | 0.680 | 0.0037 | 0.0114 | 0.0588 | 0.0990 | 1.682 |
+| n_major_breaking_events | 0.947 | 0.0172 | 0.4013 | 0.0494 | 0.3125 | 6.328 |
+| ioi_palindrome_symmetry | 0.386 | 0.0369 | 0.0431 | 0.2204 | 0.2604 | 1.181 |
+| sequential_contour_symmetry | 0.315 | 0.0120 | 0.0114 | 0.1163 | 0.1310 | 1.126 |
+| melodic_transposition_symmetry | 0.324 | 0.0132 | 0.0129 | 0.0823 | 0.1002 | 1.217 |
+| melodic_inversion_symmetry | 0.744 | 0.0005 | 0.0019 | 0.0246 | 0.0458 | 1.861 |
+| R_s | 0.400 | 0.0048 | 0.0059 | 0.0786 | 0.0975 | 1.241 |
+| P_s | 0.326 | 0.0026 | 0.0026 | 0.0543 | 0.0598 | 1.100 |
+| contextual_breaking_mean | 0.648 | 0.0003 | 0.0008 | 0.0169 | 0.0288 | 1.707 |
+| contextual_breaking_max | 0.442 | 0.0032 | 0.0044 | 0.0551 | 0.0776 | 1.407 |
+| mean_established_pattern_confidence | 0.481 | 0.0001 | 0.0002 | 0.0103 | 0.0139 | 1.357 |
+
+ICC < 0.4 (unreliable as a song trait on this sample): rhythmic_rotational_symmetry, overall_pitch_symmetry, pitch_symmetry_breaking, combined_rhythm_pitch_breaking, ioi_palindrome_symmetry, sequential_contour_symmetry, melodic_transposition_symmetry, P_s.
+ICC ≥ 0.7: temporal_phrase_reflection_symmetry, repetition_self_similarity, average_breaking_strength, n_major_breaking_events, melodic_inversion_symmetry.
+
+Synthetic transcription-noise ICC (4 constructed songs × 5 jittered copies) is **optimistic** and is not a substitute for LMD. Rhythm necklace ICC was already the weakest even there.
+
+High vs low `match_score` (split 0.7331741791182305, median of per-song mean match_score) on `overall_rhythmic_symmetry`: high ICC=0.322 (n=8), low ICC=0.457 (n=8). If high-match ICC is not clearly larger, matching confidence is not a free reliability upgrade.
+
+Hypothesis *same-song similarity ≫ different-song*: look at
+`between_over_within_absdiff`. Values ≫ 1 support it; values near 1
+mean the metric is about as unstable within a song as between songs.
+Poor reliability is left in the table.
+
+## Adviser questions
+
+Questions 1 and 3–6 point at the evidence categories above.
+The tables are not repeated here.
+
+### 1. Do the numbers correspond to the musical symmetries they name?
+
+Synthetic ordering checks: **17/18 passed**. Failed predicates, case scores, and sequential pitch checks are under **Construct validation**. One inequality on one fixture is not a validation of music.
 
 ### 2. Do controlled perturbations behave monotonically?
 
@@ -125,87 +330,19 @@ B to rise with every edit.
 
 ### 3. Same-song vs different-song reliability?
 
-LMD multi-MIDI: scored 16 songs / 58 MIDIs from lmd_multimidi_cache (tar-order slice; folder letters L; ≤4 MIDIs/track).
-Eligible multi-MIDI tracks in match_scores.json: 16699.
-Streaming a modest slice of `lmd_matched.tar.gz` follows **tar order**, so folder-letter
-diversity can be terrible (here it may be a single letter). That is a sampling defect,
-not hidden. Do not read these ICCs as a census of LMD-matched.
-
-| feature | ICC(1) | within var | between var | mean |Δ| same | mean |Δ| between | between/within |
-| --- | --- | --- | --- | --- | --- | --- |
-| rhythmic_rotational_symmetry | 0.245 | 0.0019 | 0.0015 | 0.0458 | 0.0481 | 1.049 |
-| rhythmic_reflection_symmetry | 0.450 | 0.0009 | 0.0013 | 0.0371 | 0.0447 | 1.205 |
-| pitch_transpositional_symmetry | 0.595 | 0.0031 | 0.0070 | 0.0524 | 0.0924 | 1.764 |
-| pitch_inversion_symmetry | 0.403 | 0.0024 | 0.0030 | 0.0565 | 0.0682 | 1.207 |
-| temporal_phrase_reflection_symmetry | 0.820 | 0.0032 | 0.0197 | 0.0534 | 0.1159 | 2.173 |
-| repetition_self_similarity | 0.833 | 0.0005 | 0.0031 | 0.0181 | 0.0406 | 2.237 |
-| overall_rhythmic_symmetry | 0.400 | 0.0048 | 0.0059 | 0.0786 | 0.0975 | 1.241 |
-| overall_pitch_symmetry | 0.326 | 0.0026 | 0.0026 | 0.0543 | 0.0598 | 1.100 |
-| rhythmic_symmetry_breaking | 0.400 | 0.0048 | 0.0059 | 0.0786 | 0.0975 | 1.241 |
-| pitch_symmetry_breaking | 0.326 | 0.0026 | 0.0026 | 0.0543 | 0.0598 | 1.100 |
-| combined_rhythm_pitch_breaking | 0.221 | 0.0019 | 0.0014 | 0.0538 | 0.0453 | 0.842 |
-| average_breaking_strength | 0.795 | 0.0007 | 0.0036 | 0.0274 | 0.0522 | 1.904 |
-| maximum_breaking_strength | 0.680 | 0.0037 | 0.0114 | 0.0588 | 0.0990 | 1.682 |
-| n_major_breaking_events | 0.947 | 0.0172 | 0.4013 | 0.0494 | 0.3125 | 6.328 |
-| ioi_palindrome_symmetry | 0.386 | 0.0369 | 0.0431 | 0.2204 | 0.2604 | 1.181 |
-| sequential_contour_symmetry | 0.315 | 0.0120 | 0.0114 | 0.1163 | 0.1310 | 1.126 |
-| melodic_transposition_symmetry | 0.324 | 0.0132 | 0.0129 | 0.0823 | 0.1002 | 1.217 |
-| melodic_inversion_symmetry | 0.744 | 0.0005 | 0.0019 | 0.0246 | 0.0458 | 1.861 |
-| R_s | 0.400 | 0.0048 | 0.0059 | 0.0786 | 0.0975 | 1.241 |
-| P_s | 0.326 | 0.0026 | 0.0026 | 0.0543 | 0.0598 | 1.100 |
-| contextual_breaking_mean | 0.648 | 0.0003 | 0.0008 | 0.0169 | 0.0288 | 1.707 |
-| contextual_breaking_max | 0.442 | 0.0032 | 0.0044 | 0.0551 | 0.0776 | 1.407 |
-| mean_established_pattern_confidence | 0.481 | 0.0001 | 0.0002 | 0.0103 | 0.0139 | 1.357 |
-
-ICC < 0.4 (unreliable as a song trait on this sample): rhythmic_rotational_symmetry, overall_pitch_symmetry, pitch_symmetry_breaking, combined_rhythm_pitch_breaking, ioi_palindrome_symmetry, sequential_contour_symmetry, melodic_transposition_symmetry, P_s.
-ICC ≥ 0.7: temporal_phrase_reflection_symmetry, repetition_self_similarity, average_breaking_strength, n_major_breaking_events, melodic_inversion_symmetry.
-
-Synthetic transcription-noise ICC (4 constructed songs × 5 jittered copies) is **optimistic** and is not a substitute for LMD. Rhythm necklace ICC was already the weakest even there.
-
-High vs low `match_score` (split 0.7331741791182305, median of per-song mean match_score) on `overall_rhythmic_symmetry`: high ICC=0.322 (n=8), low ICC=0.457 (n=8). If high-match ICC is not clearly larger, matching confidence is not a free reliability upgrade.
-
-Hypothesis *same-song similarity ≫ different-song*: look at
-`between_over_within_absdiff`. Values ≫ 1 support it; values near 1
-mean the metric is about as unstable within a song as between songs.
-Poor reliability is left in the table.
+ICC tables, stratum notes, and the high-vs-low match split are under **Reliability**. An ICC is not evidence that the metric is true.
 
 ### 4. Window-size sensitivity?
 
-Scales are **1 / 2 / 4 / 8 bars**, mapped to K = round(duration / (bars·beats_per_bar)),
-minimum K=2. Production still uses duration-based K∈{4,6,8,9,12}; this sweep
-does not change that.
-
-Repetition at each scale (sample of sources):
-
-| source | 1 bar | 2 bars | 4 bars | 8 bars |
-| --- | --- | --- | --- | --- |
-| exact_inversion | 1.000 | 1.000 | 1.000 | 1.000 |
-| exact_motif | 1.000 | 1.000 | 1.000 | 1.000 |
-| exact_transposition | 1.000 | 1.000 | 1.000 | 1.000 |
-| irregular | 0.686 | 0.623 | 0.623 | 0.623 |
-| perfect_aaaa | 1.000 | 1.000 | 1.000 | 1.000 |
-| perfect_reflection | 1.000 | 1.000 | 1.000 | 1.000 |
-| perfect_rotation | 1.000 | 1.000 | 1.000 | 1.000 |
-| regular_then_break | 0.954 | 0.919 | 0.954 | 0.954 |
-| verse_chorus | 1.000 | 1.000 | 1.000 | 1.000 |
-
-Different symmetries live at different scales: bar-level rotation/reflection can be high while 8-bar repetition is low, and the reverse. That is the empirical reason a future multiscale S^(1)…S^(8) is not just ornament.
+Repetition across 1/2/4/8-bar scales is under **Sensitivity**. The sweep does not change production K.
 
 ### 5. Quantization sensitivity?
 
-Beat-class bins tried: 8, 12, 16 (production), 24, 32. Onset contour
-quantization: 8, 16, 32 (production), 64. 16 bins was **not** chosen
-because the plots looked tidy; it is the documented production default.
-
-Beat-class reflection across resolutions ranges 0.500–1.000 on this set. Coarser bins inflate necklace symmetry (more collisions); finer bins can split a single musical attack into two classes.
+Beat-class bin and onset-quantization ranges are under **Sensitivity**. Production remains 16 bins and 1/32-beat contour.
 
 ### 6. Drum / polyphony sensitivity?
 
-Modes recorded in `drum_polyphony_sensitivity.csv`: pitched-only,
-drums-only, pitched+drums, all-voices, melody-highest. Production still
-counts drums in rhythm and excludes them from pitch-class / melody.
-
-Non-empty mode rows: 45. Empty drums-only on pitched-only fixtures is expected.
+Mode rows are under **Sensitivity** (`drum_polyphony_sensitivity.csv`). Production still counts drums in rhythm and excludes them from pitch-class / melody.
 
 ### 7. Contextual breaking v2 — which predictor?
 
@@ -432,9 +569,7 @@ sequential score (the necklace score may stay high — that is the point
 of the rename).
 
 All required sequential checks passed on this seed.
-Shuffle can still score a moderate accidental `k` on a short melody
-(well below exact; the necklace score does not drop). Keep sequential
-T/I out of `P_s`.
+Shuffle can still score a moderate accidental `k` on a short melody (well below exact; the necklace score does not drop). Keep sequential T/I out of `P_s`.
 
 ### 2. Transformation-specific breaking
 
@@ -777,8 +912,8 @@ music preserves, weakens, breaks, or changes that symmetry.
 no full LMD, no popularity/genre, no NN/embeddings, no F1-as-success,
 no sideways expansion.
 
-Synthetic state checks: **23/23 passed**. Typed-transition counts (this run): breaking=7, new_established=32, preservation=58, transform=5, unestablished=2.
-Example real-MIDI timelines scored: 3. LMD rows reused (not re-streamed): 58.
+Synthetic state/oracle checks (`STATE_CASES` / `_case_checks`): **23/23 passed**. That count is the pre-existing synthetic compatibility/behavior oracle. Several checks inspect legacy `transition_type` words. It does not validate the full Step 11 factorized occupy/continuation representation, and it is not general musical or perceptual validation. Requirements, disjunctions, and failed predicates are under **State / oracle validation**. Legacy combined transition_type counts on every transition row in this run (synthetic plus real MIDI): breaking=8, new_established=33, preservation=57, transform=4, unestablished=2.
+Example real-MIDI timelines recomputed this run: 3 (TRLLZRQ128F93309D3, TRLLLJH12903CC3D7C, TRLLTCK128F9307CEF). LMD rows scored for conditional reliability: 58.
 
 Thresholds are documented defaults (`ACTIVE_MIN=0.70`, `WEAK_DROP=0.12`,
 `BROKEN_MAX=0.45`, `AMBIGUITY_GAP=0.10`, `RECOVERY_HORIZON=2`,
@@ -825,27 +960,27 @@ generic “change” bit:
 
 | source | expected | n_pres | n_weak | n_break | n_transform | n_new | n_unest |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| preservation_aaaa | preservation after warmup | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
-| break_aaab | breaking at A→B | 4.0 | 0.0 | 1.0 | 0.0 | 3.0 | 0.0 |
-| new_irregular_then_aaaa | new_established then preservation | 3.0 | 0.0 | 1.0 | 1.0 | 2.0 | 1.0 |
-| transform_sequence | ongoing transposition | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
-| transform_then_repeat | T then new repetition | 4.0 | 0.0 | 0.0 | 2.0 | 2.0 | 0.0 |
-| invert_sequence | inversion alternation | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
-| rotation_to_reflection | occupy rotation then reflection | 2.0 | 0.0 | 1.0 | 2.0 | 3.0 | 0.0 |
-| transient_break | temporary AAAA'AA recovery | 3.0 | 0.0 | 1.0 | 0.0 | 3.0 | 1.0 |
-| permanent_regime | AAABBB regime change | 4.0 | 0.0 | 1.0 | 0.0 | 3.0 | 0.0 |
-| ambiguous_multi | multiple actives allowed | 6.0 | 0.0 | 0.0 | 0.0 | 2.0 | 0.0 |
+| preservation_aaaa | preservation after warmup | 6 | 0 | 0 | 0 | 2 | 0 |
+| break_aaab | breaking at A→B | 4 | 0 | 1 | 0 | 3 | 0 |
+| new_irregular_then_aaaa | new_established then preservation | 2 | 0 | 2 | 0 | 3 | 1 |
+| transform_sequence | ongoing transposition | 6 | 0 | 0 | 0 | 2 | 0 |
+| transform_then_repeat | T then new repetition | 4 | 0 | 0 | 2 | 2 | 0 |
+| invert_sequence | inversion alternation | 6 | 0 | 0 | 0 | 2 | 0 |
+| rotation_to_reflection | occupy rotation then reflection | 2 | 0 | 1 | 2 | 3 | 0 |
+| transient_break | temporary AAAA'AA recovery | 3 | 0 | 1 | 0 | 3 | 1 |
+| permanent_regime | AAABBB regime change | 4 | 0 | 1 | 0 | 3 | 0 |
+| ambiguous_multi | multiple actives allowed | 6 | 0 | 0 | 0 | 2 | 0 |
 
-All automated state-transition checks passed on this seed.
+All automated synthetic state/oracle checks passed on this seed. See **State / oracle validation** for the ors. This is not a claim about music in general.
 
 AAAA after warmup is preservation of repetition. Through-composed
 `T_k` is preservation of *transposition* (not lumped with AAAA).
 Invert alternation preserves inversion. `AAA→T_k(A)→repeat` is
 typed transform then new repetition. AAAB with a short unmatched B
 is breaking (g→none) then a one-window new repetition that does not
-yet persist. Weakening is rare on these all-or-nothing fixtures —
-the type exists in code (`same g`, score drop `≥0.12`) but the
-synthetics jump the threshold. Rotation→reflection occupy change is
+yet persist. The legacy weakening branch is rare on these all-or-nothing fixtures —
+that compatibility `transition_type` (`same g`, score drop `≥0.12`) exists in code, but the
+synthetics jump the threshold, and it is not a primary Step 11 category. Rotation→reflection occupy change is
 the weak case: both necklace scores are often high on 4/4 grids, so
 the join is messy and continuation (same-pitch bars repeating) can
 dominate. Do not treat occupy-only necklace flips as a solved type.
@@ -868,15 +1003,15 @@ Sometimes, and it is mostly lag=1 elsewhere. Pitch, K=8:
 
 | source | mode lag | frac lag=1 | stability | extra vs previous | beats previous? | mostly repetition? |
 | --- | --- | --- | --- | --- | --- | --- |
-| aaaa | 1.0 | 1.000 | 1.000 | 0.000 | False | True |
-| abab | 2.0 | 0.286 | 0.714 | 0.228 | True | False |
-| sequence | 1.0 | 0.857 | 0.857 | 0.048 | True | True |
-| irregular | 1.0 | 0.429 | 0.429 | -0.007 | False | False |
-| verse_chorus | 1.0 | 0.571 | 0.571 | 0.107 | True | True |
-| rotation | 1.0 | 1.000 | 1.000 | 0.000 | False | True |
-| ostinato | 1.0 | 1.000 | 1.000 | 0.000 | False | True |
+| aaaa | 1 | 1.000 | 1.000 | 0.000 | no | yes |
+| abab | 2 | 0.286 | 0.714 | 0.228 | yes | no |
+| sequence | 1 | 0.857 | 0.857 | 0.048 | yes | yes |
+| irregular | 1 | 0.429 | 0.429 | -0.007 | no | no |
+| verse_chorus | 1 | 0.571 | 0.571 | 0.107 | yes | yes |
+| rotation | 1 | 1.000 | 1.000 | 0.000 | no | yes |
+| ostinato | 1 | 1.000 | 1.000 | 0.000 | no | yes |
 
-ABAB is the positive case: mode lag=2.0, extra vs previous-window `0.228`. AAAA/ostinato/rotation are lag=1 (previous-window in disguise); frac_lag_is_one=1.000 on AAAA. Through-composed transposition is also mostly lag=1: the next
+ABAB is the positive case: mode lag=2, extra vs previous-window `0.228`. AAAA/ostinato/rotation are lag=1 (previous-window in disguise); frac_lag_is_one=1.000 on AAAA. Through-composed transposition is also mostly lag=1: the next
 transpose is not a lag-periodic copy of chroma. Window size (K=4/8/12)
 changes lag stability; do not auto-declare a winner. Keep selected
 lag, confidence, error, and lag-is-one in the table.
@@ -923,13 +1058,13 @@ but motif identity is now a required companion of g-name.
 
 | stratum | n_songs | n_midis | n_pairs |
 | --- | --- | --- | --- |
-| all | 16.0 | 58.0 | 81.0 |
-| high_match | 12.0 | 40.0 | 52.0 |
-| similar_duration | 15.0 | 49.0 | 48.0 |
-| similar_density | 14.0 | 43.0 | 38.0 |
-| same_track_count | 10.0 | 23.0 | 16.0 |
-| similar_drum_config | 15.0 | 53.0 | 67.0 |
-| comparable_arrangement | 4.0 | 8.0 | 4.0 |
+| all | 16 | 58 | 81 |
+| high_match | 12 | 40 | 52 |
+| similar_duration | 15 | 49 | 48 |
+| similar_density | 14 | 43 | 38 |
+| same_track_count | 10 | 23 | 16 |
+| similar_drum_config | 15 | 53 | 67 |
+| comparable_arrangement | 4 | 8 | 4 |
 
 Headline ICCs (not cherry-picked; `_stratum_size` is not an ICC):
 
@@ -952,13 +1087,12 @@ the same track need not share window-to-window continuation. If ICC
 rises only after drum/track/density filters, the metric is not
 intrinsic to “the song.”
 
-This cache: ALL n_songs=16. `conf_repetition` ICC is already high
-on ALL (~0.83); necklace rotation is not (~0.31). Comparable-arrangement
-collapses to n_songs=4 / n_pairs=4 with near-1 ICCs — arrangement
-twins, not a license to claim intrinsic song traits. Do not
-cherry-pick that stratum. Continuation-repetition looks more
-MIDI-stable as a *song-mean of windows* than rotation; sequential
-T/I and inversion sit in between and remain arrangement-sensitive.
+Read the table above for this run’s ICCs and the `_stratum_size` rows
+for every N. A near-1 ICC on `comparable_arrangement` with a tiny
+N is arrangement twins, not a license to claim intrinsic song traits.
+Do not cherry-pick that stratum. Time-local continuation can look
+more MIDI-stable as a song-mean of windows than necklace rotation;
+that is a reading of this table, not a separate result.
 
 ### 12. Parameters, generic change, and whether Part 2 is justified
 
@@ -970,20 +1104,20 @@ State vs generic MIDI change:
 
 | generic | Pearson vs typed change | Spearman | n |
 | --- | --- | --- | --- |
-| previous_window_error | 0.161 | 0.134 | 91.0 |
-| pitch_distribution_change | 0.161 | 0.134 | 91.0 |
-| note_density_change | 0.116 | 0.123 | 91.0 |
-| onset_density_change | -0.074 | 0.131 | 91.0 |
+| previous_window_error | 0.146 | 0.134 | 91 |
+| pitch_distribution_change | 0.146 | 0.134 | 91 |
+| note_density_change | 0.105 | 0.140 | 91 |
+| onset_density_change | -0.080 | 0.149 | 91 |
 
 | type | n | mean previous-window D | mean B_max |
 | --- | --- | --- | --- |
-| preservation | 58.0 | 0.112 | 0.209 |
-| breaking | 7.0 | 0.375 | 0.468 |
-| transform | 5.0 | 0.307 | 0.613 |
-| new_established | 19.0 | 0.113 | 0.088 |
-| unestablished | 2.0 | 0.582 | 0.220 |
+| preservation | 57 | 0.114 | 0.210 |
+| breaking | 8 | 0.330 | 0.427 |
+| transform | 4 | 0.356 | 0.621 |
+| new_established | 20 | 0.113 | 0.113 |
+| unestablished | 2 | 0.582 | 0.220 |
 
-Transform previous-window error `0.307` vs preservation `0.112`. Among high generic-D windows, preservation fraction=`0.483` (threshold `0.174`). Which-g is extra *labeling* more than extra *detection*: previous-window
+Transform previous-window error `0.356` vs preservation `0.114`. Among high generic-D windows, preservation fraction=`0.483` (threshold `0.174`). Which-g is extra *labeling* more than extra *detection*: previous-window
 distance already separates “MIDI changed” from “MIDI stayed”; the
 state table says *how* it continued (copy / T_k / invert / none).
 That is the prototype’s value, and also its limit — do not sell typed

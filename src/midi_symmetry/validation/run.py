@@ -337,6 +337,11 @@ def run_validation(
         "state_transitions": state_bundle["symmetry_transitions"],
         "state_n_real": state_bundle["n_real_timelines"],
         "state_n_lmd": state_bundle["n_lmd_rows"],
+        "state_real_ids": [
+            str(rows[0].get("song_id"))
+            for rows in state_bundle.get("real_timelines") or []
+            if rows and rows[0].get("song_id")
+        ],
     }
     write_findings(out_dir / "VALIDATION_FINDINGS.md", bundle)
     write_json(
