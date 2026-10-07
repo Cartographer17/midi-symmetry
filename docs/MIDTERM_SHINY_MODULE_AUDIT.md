@@ -1,5 +1,7 @@
 # Shiny module audit
 
+Follow-up UI for this audit is in `docs/MIDTERM_SHINY_READINESS.md` (this file stays the pre-change audit).
+
 Audit of the current R Shiny app against the three conceptual modules. Sources read for this note: `shiny/app.R`, `shiny/R/load_data.R`, `shiny/R/state_panels.R`, `shiny/R/panels.R`, `shiny/R/context_panels.R`, `shiny/R/catalog.R`, `shiny/README.md`, and the headers of the CSVs those loaders read. The app is still R. This note does not propose a Python port or a redesign.
 
 A cell says **implemented now** only when a control or a column is on a current tab. A CSV column that is loaded and then dropped before display is **partial**.

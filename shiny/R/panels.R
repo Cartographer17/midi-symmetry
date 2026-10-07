@@ -12,8 +12,11 @@ fmt_num <- function(x, digits = 3) {
 }
 
 fmt_p <- function(x) {
-  if (length(x) == 0 || is.null(x) || is.na(x)) return("—")
-  if (x < 1e-3) formatC(x, format = "e", digits = 2) else formatC(x, format = "f", digits = 3)
+  if (length(x) == 0 || is.null(x)) return("—")
+  vapply(x, function(v) {
+    if (is.null(v) || length(v) == 0 || is.na(v)) return("—")
+    if (v < 1e-3) formatC(v, format = "e", digits = 2) else formatC(v, format = "f", digits = 3)
+  }, character(1))
 }
 
 stat_row <- function(cors, field, metric) {
@@ -157,10 +160,9 @@ algorithms_tab_ui <- function() {
           p(span(class = "ms-chip ms-chip-cont", "Continuation"),
             " ", tags$code("S_repetition"), " is chroma-material copy of ",
             tags$code("W_(t−1)"), ", not rhythm copy (", tags$code("S_rhythm_repeat"),
-            " is stored beside it). ", tags$code("S_transposition"), " / ",
-            tags$code("S_inversion"), " are sequential T/I vs the previous window, with parameters ",
-            tags$code("k"), ", axis, n, and exact-match confidence. Identity transposition (k=0) is repetition, not a sequence."),
-          p("Soft multi-label: none and multiple allowed; no forced winner. T/I activation is gated on confidence ≥ 0.5.")
+            " is stored beside it). Identity transposition (k = 0) is repetition, not a sequence."),
+          p(TI_RAW_SCORE_PROSE),
+          p("Soft multi-label: none and multiple allowed; no forced winner.")
         )
       ),
       bslib::accordion_panel(
@@ -330,7 +332,7 @@ scores_tab_ui <- function() {
     ),
     h3(class = "mt-3", "Sequential continuation (schema 0.8, not in songs.csv aggregates)"),
     p(class = "ms-prose",
-      "These are the objects that actually move when a motive sequences or inverts. Identity k=0 is repetition. Confidence gating is required before calling T/I active."),
+      "These cards are the ordered top-voice method. Identity k = 0 is repetition, not a sequence. Melodic support for that method requires alignment length at least 3, exact-match confidence at least 0.50, and at least two exact matches. S_transposition and S_inversion keep the stronger raw fit of the melodic and chroma candidates; Policy B activation uses source-specific support, not this confidence check alone."),
     bslib::layout_column_wrap(width = 1 / 2, !!!seq_cards),
     h3(class = "mt-4", "Part 1 production 15 (legacy surface, with verdicts)"),
     p(class = "ms-prose mt-2",
@@ -348,6 +350,12 @@ analysis_tab_ui <- function() {
       class = "ms-hero mb-3",
       div(class = "ms-kicker", "Legacy Part 1 · score ↔ popularity"),
       h1("Statistical analysis of this sample")
+    ),
+    p(
+      class = "ms-prose",
+      "This page is score × popularity. Structural comparisons across songs are on the ",
+      strong("Across songs"),
+      " tab (Module 3 — Across-Song Relationship Explorer)."
     ),
     bslib::card(
       class = "mb-3",
@@ -405,6 +413,102 @@ analysis_tab_ui <- function() {
           tags$li("Dependent metrics (overall vs 1 − overall) inflate the count of “significant” tests."),
           tags$li("song_hotttnesss and Taste Profile play_count are song-level; artist_hotttnesss is not."),
           tags$li("Echo Nest fields and Taste Profile triplets are ~2010–2011 estimates, not current streams.")
+        )
+      )
+    )
+  )
+}
+
+# Module 3 — Across-Song Relationship Explorer
+# "What patterns and relationships appear across many songs?"
+# Structural scatter only. The popularity scatter stays on analysis_tab_ui.
+structural_tab_ui <- function(analysis) {
+  frame <- structural_song_frame(analysis)
+  cols <- structural_numeric_columns(frame)
+  choices <- structural_choice_labels(cols)
+  x_sel <- if ("rhythmic_rotational_symmetry" %in% cols) {
+    "rhythmic_rotational_symmetry"
+  } else if (length(cols)) {
+    cols[[1]]
+  } else {
+    NULL
+  }
+  y_sel <- if ("pitch_transpositional_symmetry" %in% cols) {
+    "pitch_transpositional_symmetry"
+  } else if (length(cols) >= 2) {
+    cols[[2]]
+  } else {
+    x_sel
+  }
+  src <- structural_source_label(analysis)
+  tagList(
+    div(
+      class = "ms-hero mb-3",
+      div(class = "ms-kicker", "Module 3 · Across-Song Relationship Explorer"),
+      h1("What patterns and relationships appear across many songs?"),
+      p(class = "mb-0", "Structural scatter of song-level measurements. Separate from score × popularity.")
+    ),
+    bslib::layout_sidebar(
+      sidebar = sidebar(
+        width = 320,
+        h5("Structural pair"),
+        if (length(cols) == 0) {
+          p(class = "text-muted", "No numeric structural columns were loaded.")
+        } else {
+          tagList(
+            selectInput("struct_x", "X structural variable", choices = choices, selected = x_sel),
+            selectInput("struct_y", "Y structural variable", choices = choices, selected = y_sel)
+          )
+        },
+        hr(),
+        p(
+          class = "text-muted",
+          style = "font-size: 0.9rem;",
+          "Selectors list numeric song-level structural columns from ",
+          tags$code(src),
+          ". Ids, paths, genre, year, and popularity fields are excluded. ",
+          "Columns with fewer than two distinct finite values are excluded. ",
+          "Score × popularity stays on Legacy Part 1 → Popularity analysis."
+        )
+      ),
+      tagList(
+        bslib::card(
+          class = "mb-3",
+          bslib::card_body(
+            class = "ms-prose",
+            p(
+              "Each point is one song in ", tags$code(src),
+              sprintf(" (N rows loaded = %s).", if (is.null(frame)) 0 else nrow(frame)),
+              " Pearson r, Spearman rho, and N below use the finite pairs for the selected columns."
+            ),
+            p(
+              "Algebraic identities, including ",
+              tags$code("rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry"),
+              ", ",
+              tags$code("pitch_symmetry_breaking = 1 - overall_pitch_symmetry"),
+              ", ",
+              tags$code("R_b = 1 - R_s"),
+              ", and ",
+              tags$code("P_b = 1 - P_s"),
+              ", are the same measurement written twice. The warning also uses ",
+              tags$code("algebraic_identity"),
+              " in ", tags$code("feature_correlations.csv"), " when that file is loaded."
+            ),
+            uiOutput("struct_identity_warning"),
+            uiOutput("struct_blurb")
+          )
+        ),
+        bslib::layout_column_wrap(
+          width = 1 / 3,
+          kpi_card("N finite pairs", textOutput("struct_n", inline = TRUE)),
+          kpi_card("Pearson r", textOutput("struct_r", inline = TRUE)),
+          kpi_card("Spearman rho", textOutput("struct_rho", inline = TRUE))
+        ),
+        bslib::card(
+          class = "mt-3 mb-4",
+          full_screen = TRUE,
+          bslib::card_header("Structural scatter (not the popularity scatter)"),
+          bslib::card_body(plotly::plotlyOutput("struct_scatter", height = "460px"))
         )
       )
     )

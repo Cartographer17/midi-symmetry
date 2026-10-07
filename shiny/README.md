@@ -65,21 +65,26 @@ needed at runtime.
 
 ## Tabs
 
+The primary tabs map to the three midterm modules. Names of the older tabs are unchanged. See `docs/MIDTERM_SHINY_READINESS.md` for the demo path.
+
 **Primary (symmetry-state story)**
 
-1. **Overview** — occupy vs continuation, soft multi-label, typed transitions, `B_g,t ≠` section detector, classification at a glance
-2. **Symmetry state** — local `S_t` explorer on committed example timelines
-3. **Transitions** — typed preserve / weaken / break / transform / new established; per-group `B_g,t`; periodicity_lag exploratory vs previous-window baseline; material recovery
-4. **Validation** — CORE / USEFUL WITH CONDITIONS / EXPLORATORY / DROP-COMPAT from `VALIDATION_FINDINGS.md`
-5. **Algorithms** — necklace occupy, sequential T/I, renamed distributional PC metrics, `B_g,t = C·D`
-6. **Scores** — sequential 16–17 plus the Part 1 15 with verdicts (`R_s`/`P_s` demoted)
+1. **Overview** — occupy vs continuation, the Module 1–3 map, classification at a glance
+2. **Symmetry state** — Module 1, Local Symmetry Explorer (“What mathematical structure is present here?”). One timeline and one `window_index`.
+3. **Transitions** — Module 2, Symmetry Dynamics Explorer (“How does structure evolve through the song?”). Step 11 occupy/continuation factors, plus legacy `transition_type` labeled compatibility.
+4. **Across songs** — Module 3, Across-Song Relationship Explorer (“What patterns and relationships appear across many songs?”). Structural scatter, separate from score × popularity.
+5. **Validation** — CORE / USEFUL WITH CONDITIONS / EXPLORATORY / DROP-COMPAT from `VALIDATION_FINDINGS.md`
+6. **Algorithms** — necklace occupy, sequential T/I, renamed distributional PC metrics, `B_g,t = C·D`
+7. **Scores** — sequential 16–17 plus the Part 1 15 with verdicts (`R_s`/`P_s` demoted)
 
 **Legacy Part 1 / exploratory corpus studies** (menu, with banners)
 
-7. **Data / popularity** — LMD × MSD join, sample N, popularity fields
-8. **Popularity analysis** — Pearson/Spearman, FDR, OLS; not a CORE finding
-9. **Windows (generic B_t)** — production mean-of-priors baseline, not a section detector
-10. **Studies A–I** — saved descriptive/correlation/genre/PCA tables
+8. **Data / popularity** — LMD × MSD join, sample N, popularity fields
+9. **Popularity analysis** — Pearson/Spearman, FDR, OLS; score × popularity only, separate from the Across songs scatter
+10. **Windows (generic B_t)** — production mean-of-priors baseline, not a section detector
+11. **Studies A–I** — saved descriptive/correlation/genre/PCA tables
+
+Module tests: `Rscript shiny/tests/run_tests.R` (plus `Rscript shiny/smoke.R`).
 
 ## What this app is not
 

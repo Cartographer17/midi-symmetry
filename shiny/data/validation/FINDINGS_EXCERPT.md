@@ -23,11 +23,17 @@ only.
   Regular 4/4 grids saturate both near 1.0 even while the next bar is a
   transposition. Occupation is not “the active transform.”
 - **Continuation** (how `W_t` continues `W_{t-1}`): `S_repetition` =
-  chroma-material copy (not rhythm copy); `S_transposition` / `S_inversion`
-  = sequential T/I with parameters `k`, axis, `n`, confidence.
+  chroma-material copy (not rhythm copy). `S_transposition` and
+  `S_inversion` compare melodic and chroma transformation candidates. The
+  raw score keeps the stronger numerical fit; Policy B activates the
+  strongest candidate with sufficient source-specific support. Melodic
+  support requires alignment length at least 3, confidence at least 0.50,
+  and at least two exact matches (`n * confidence`). Chroma support
+  requires pitched chroma energy in both windows and at least three
+  occupied pitch classes in each.
 
-A high sequential *fit* with exact-match confidence `< 0.5` is **not** an
-active g (accidental T/I on unrelated phrases scored ~0.73 with conf 0.25).
+A high melodic fit with exact-match confidence `< 0.5` is not melodic
+support (accidental T/I on unrelated phrases scored ~0.73 with conf 0.25).
 
 Previous-window `Ŵ = W_(t-1)` is the **CORE baseline**. `periodicity_lag` is
 **EXPLORATORY**: extra vs previous-window only on true periods (ABAB, mode
@@ -39,8 +45,8 @@ in disguise).
 None is allowed (first window, weak irregular). Multiple are allowed
 (palindromic ostinato = repetition + necklace occupy + often inversion).
 No forced single winner. Dominant g is continuation-first. On real LMD
-examples, occupy rotation+reflection is almost always on; sequential T/I
-often co-activate with repetition. Uncertainty is kept.
+examples, occupy rotation+reflection is almost always on; transposition and
+inversion often co-activate with repetition. Uncertainty is kept.
 
 ## Legacy combined transition_type (compatibility)
 

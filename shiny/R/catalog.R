@@ -125,6 +125,18 @@ METRIC_CATALOG <- tibble::tibble(
   )
 )
 
+# Presentation copy for S_transposition / S_inversion. Criteria match
+# _transform_support() in symmetry_state.py: melody needs alignment
+# length >= 3, confidence >= 0.50, and n * confidence >= 2; chroma needs
+# pitched chroma energy in both windows and at least 3 occupied pitch classes.
+TI_RAW_SCORE_PROSE <- paste(
+  "S_transposition and S_inversion compare melodic and chroma transformation candidates.",
+  "The raw score keeps the stronger numerical fit;",
+  "Policy B activates the strongest candidate with sufficient source-specific support.",
+  "Melodic support requires alignment length at least 3, confidence at least 0.50, and at least two exact matches (n * confidence).",
+  "Chroma support requires pitched chroma energy in both windows and at least three occupied pitch classes in each."
+)
+
 SEQUENTIAL_CATALOG <- tibble::tibble(
   number = 16:17,
   key = c("melodic_transposition_symmetry", "melodic_inversion_symmetry"),
@@ -137,7 +149,7 @@ SEQUENTIAL_CATALOG <- tibble::tibble(
   direction = c("Higher = better sequential fit", "Higher = better sequential fit"),
   axis = c("Pitch", "Pitch"),
   definition = c(
-    "Ordered melody pitch classes. Best k ∈ Z_12, k ≠ 0, for y_i ≈ x_i + k. Identity (k=0) is repetition, not a sequence. Reports score, k, alignment length n, and exact-match confidence. Gating: a high fit with confidence < 0.5 is not an active g. Not folded into P_s.",
+    "Ordered top-voice melody pitch classes. Best k in Z_12, k != 0, for y_i ≈ x_i + k. Identity (k = 0) is repetition, not a sequence. Reports score, k, alignment length n, and exact-match confidence. Melodic support requires n at least 3, confidence at least 0.50, and at least two exact matches. Not folded into P_s.",
     "Ordered melody pitch classes. Best axis a for y_i ≈ a − x_i (mod 12). Same extras: axis, n, confidence. Palindromic A phrases often co-activate inversion (musically true of the material). Not folded into P_s."
   ),
   musical_example = c(
@@ -164,8 +176,8 @@ STATE_COMPONENT_CATALOG <- tibble::tibble(
     "PC-histogram transposition necklace",
     "PC-histogram inversion necklace",
     "Chroma-material copy of W_(t-1)",
-    "Sequential transposition vs W_(t-1)",
-    "Sequential inversion vs W_(t-1)",
+    "Raw-best transposition vs W_(t-1)",
+    "Raw-best inversion vs W_(t-1)",
     "Rhythm-copy cosine (not S_repetition)"
   ),
   note = c(
@@ -175,8 +187,8 @@ STATE_COMPONENT_CATALOG <- tibble::tibble(
     "Renamed distributional PC score; shuffle can stay high.",
     "Renamed distributional PC score.",
     "Continuation of *material*, not rhythm. Primary continuation g for AAAA.",
-    "Continuation T_k. Parameters: k, n, confidence. Gated.",
-    "Continuation invert. Parameters: axis, n, confidence. Gated.",
+    "Stronger numerical fit of the melodic and chroma candidates. Stored k is the raw-best route, not necessarily the Policy B activation source.",
+    "Stronger numerical fit of the melodic and chroma candidates. Stored axis is the raw-best route, not necessarily the Policy B activation source.",
     "Stored beside S_repetition so rhythm-copy of a transposed phrase is not labeled preservation of repetition."
   )
 )

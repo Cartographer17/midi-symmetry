@@ -44,6 +44,29 @@ local({
   pngs <- file.path("www", "timelines", "preservation_aaaa.png")
   stopifnot(file.exists(pngs))
 
+  # Module 1–3 display helpers. These checks read stored columns; they do not rescore.
+  stopifnot(!is.null(analysis$songs), nrow(analysis$songs) >= 100)
+  struct_cols <- structural_numeric_columns(analysis$songs)
+  stopifnot("rhythmic_rotational_symmetry" %in% struct_cols)
+  stopifnot("R_s" %in% struct_cols, "R_b" %in% struct_cols)
+  stopifnot(!"song_hotttnesss" %in% struct_cols)
+  stopifnot(!"msd_track_id" %in% struct_cols)
+  stopifnot(all(STEP11_FIELDS %in% names(v$transitions)))
+  stopifnot(!is.null(algebraic_identity_note("R_b", "R_s", analysis$feature_correlations)))
+  stopifnot(is.null(algebraic_identity_note(
+    "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry", analysis$feature_correlations
+  )))
+  mismatch <- v$states[v$states$song_id == "rotation_to_reflection" & v$states$window_index == 3, ]
+  stopifnot(nrow(mismatch) == 1)
+  k_reading <- module1_window_detail(mismatch)
+  k_txt <- k_reading$reading[k_reading$field == "transposition_k"]
+  stopifnot(length(k_txt) == 1)
+  stopifnot(grepl("not the active supported parameter", k_txt, fixed = TRUE))
+  stopifnot(!grepl("this value is the active supported parameter", k_txt, fixed = TRUE))
+
+  sys.source("app.R", envir = globalenv())
+  stopifnot(inherits(shiny_app, "shiny.appobj"))
+
   cat(sprintf(
     paste0(
       "smoke ok: %s tracks, %s MIDI rows, data_dir=%s\n",

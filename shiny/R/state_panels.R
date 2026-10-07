@@ -36,6 +36,33 @@ overview_tab_ui <- function(analysis) {
       kpi_card("Previous-window", "CORE baseline", "Ŵ = W_(t−1)"),
       kpi_card("periodicity_lag", "EXPLORATORY", "extra only on true periods")
     ),
+    bslib::card(
+      class = "mt-3",
+      bslib::card_header("Three modules"),
+      bslib::card_body(
+        class = "ms-prose",
+        tags$ol(
+          tags$li(
+            strong("Module 1 — Local Symmetry Explorer."),
+            " What mathematical structure is present here?",
+            " Tab: ", strong("Symmetry state"), ". One committed timeline and one window."
+          ),
+          tags$li(
+            strong("Module 2 — Symmetry Dynamics Explorer."),
+            " How does structure evolve through the song?",
+            " Tab: ", strong("Transitions"),
+            ". Step 11 splits occupy and continuation. ",
+            tags$code("transition_type"), " stays a legacy compatibility label."
+          ),
+          tags$li(
+            strong("Module 3 — Across-Song Relationship Explorer."),
+            " What patterns and relationships appear across many songs?",
+            " Tab: ", strong("Across songs"),
+            " (structural scatter). Legacy Part 1 → Popularity analysis is the separate score × popularity view."
+          )
+        )
+      )
+    ),
     bslib::layout_column_wrap(
       width = 1 / 2,
       bslib::card(
@@ -63,11 +90,8 @@ overview_tab_ui <- function(analysis) {
             ". A regular 4/4 grid saturates both near 1.0 even while the next bar is a transposition. Occupation is not “the active transform.”"),
           p(span(class = "ms-chip ms-chip-cont", "Continuation"),
             " How ", tags$code("W_t"), " continues ", tags$code("W_(t−1)"), ": ",
-            tags$code("S_repetition"), " = chroma-material copy (not rhythm copy); ",
-            tags$code("S_transposition"), " / ", tags$code("S_inversion"),
-            " = sequential T/I with ", tags$code("k"), ", axis, n, confidence."),
-          p("A high sequential ", em("fit"), " with exact-match confidence < 0.5 is ",
-            strong("not"), " an active g. Accidental T/I on unrelated phrases scored ~0.73 with conf 0.25.")
+            tags$code("S_repetition"), " = chroma-material copy (not rhythm copy)."),
+          p(TI_RAW_SCORE_PROSE)
         )
       )
     ),
@@ -135,11 +159,14 @@ state_tab_ui <- function(analysis) {
     return(div(class = "caveat", p("No symmetry_states.csv found. Bundle lives in shiny/data/validation/.")))
   }
   choices <- timeline_select_choices(v$states)
+  default_id <- if ("preservation_aaaa" %in% v$states$song_id) "preservation_aaaa" else v$states$song_id[1]
+  default_wins <- window_choice_values(v$states$window_index[v$states$song_id == default_id])
   tagList(
     div(
       class = "ms-hero mb-3",
-      div(class = "ms-kicker", "Local S_t · CORE / READY"),
-      h1("Symmetry state: occupy vs continuation")
+      div(class = "ms-kicker", "Module 1 · Local Symmetry Explorer"),
+      h1("What mathematical structure is present here?"),
+      p(class = "mb-0", "Symmetry state · one committed timeline, one window")
     ),
     bslib::card(
       class = "mb-3",
@@ -150,7 +177,8 @@ state_tab_ui <- function(analysis) {
           " (rotation / reflection necklace inside the bar) from ",
           span(class = "ms-chip ms-chip-cont", "continuation"),
           " (how this window continues the previous one). Active g is a ",
-          strong("soft multi-label"), ": empty, one, or several. Sequential T/I need confidence ≥ 0.5."),
+          strong("soft multi-label"), ": empty, one, or several. ",
+          "S_transposition and S_inversion compare melodic and chroma candidates; Policy B activates the strongest candidate with sufficient source-specific support."),
         p("Compare ", tags$code("preservation_aaaa"), " (continuation = repetition) with ",
           tags$code("transform_sequence"), " (continuation = transposition, occupy still saturated).")
       )
@@ -159,7 +187,13 @@ state_tab_ui <- function(analysis) {
       sidebar = sidebar(
         width = 320,
         h5("Example timeline"),
-        selectInput("timeline_id", NULL, choices = choices, selected = "preservation_aaaa"),
+        selectInput("timeline_id", NULL, choices = choices, selected = default_id),
+        selectInput(
+          "window_index",
+          "Window (window_index)",
+          choices = default_wins,
+          selected = if (length(default_wins)) default_wins[[1]] else NULL
+        ),
         uiOutput("timeline_blurb"),
         hr(),
         p(class = "text-muted", style = "font-size: 0.9rem;",
@@ -176,7 +210,7 @@ state_tab_ui <- function(analysis) {
         bslib::card(
           class = "mt-3",
           full_screen = TRUE,
-          bslib::card_header("S_t — occupy (solid) vs continuation (dashed)"),
+          bslib::card_header("S_t — five scores; dotted line marks the selected window"),
           bslib::card_body(plotly::plotlyOutput("state_s_plot", height = "360px"))
         ),
         bslib::card(
@@ -185,27 +219,32 @@ state_tab_ui <- function(analysis) {
           bslib::card_header("Soft multi-label actives (occupy vs transform continuation)"),
           bslib::card_body(plotly::plotlyOutput("state_active_plot", height = "280px"))
         ),
-        bslib::layout_column_wrap(
-          width = 1 / 2,
-          bslib::card(
-            class = "mt-3",
-            bslib::card_header("Parameters travel with the state"),
-            bslib::card_body(DT::DTOutput("state_param_table"))
-          ),
-          bslib::card(
-            class = "mt-3",
-            bslib::card_header("S_t component catalog"),
-            bslib::card_body(
-              tags$ul(
-                lapply(seq_len(nrow(STATE_COMPONENT_CATALOG)), function(i) {
-                  row <- STATE_COMPONENT_CATALOG[i, ]
-                  tags$li(
-                    span(class = if (row$split == "Occupy") "ms-chip ms-chip-occ" else if (row$split == "Continuation") "ms-chip ms-chip-cont" else "ms-chip ms-chip-expl",
-                         row$split),
-                    tags$code(row$key), " — ", row$title, ". ", em(row$note)
-                  )
-                })
-              )
+        bslib::card(
+          class = "mt-3",
+          bslib::card_header("Selected window"),
+          bslib::card_body(
+            p(class = "ms-prose", RAW_SCORE_GLOSSARY),
+            p(
+              class = "ms-prose",
+              tags$code("transposition_k"), " and ", tags$code("inversion_axis"),
+              " are raw-best parameters. The reading column calls one the active supported parameter only when its raw source equals its activation source."
+            ),
+            DT::DTOutput("state_param_table")
+          )
+        ),
+        bslib::card(
+          class = "mt-3 mb-4",
+          bslib::card_header("S_t component catalog"),
+          bslib::card_body(
+            tags$ul(
+              lapply(seq_len(nrow(STATE_COMPONENT_CATALOG)), function(i) {
+                row <- STATE_COMPONENT_CATALOG[i, ]
+                tags$li(
+                  span(class = if (row$split == "Occupy") "ms-chip ms-chip-occ" else if (row$split == "Continuation") "ms-chip ms-chip-cont" else "ms-chip ms-chip-expl",
+                       row$split),
+                  tags$code(row$key), " — ", row$title, ". ", em(row$note)
+                )
+              })
             )
           )
         )
@@ -219,11 +258,21 @@ transitions_tab_ui <- function(analysis) {
   if (is.null(v$transitions) || nrow(v$transitions) == 0) {
     return(div(class = "caveat", p("No symmetry_transitions.csv found.")))
   }
+  default_id <- "preservation_aaaa"
+  if (!is.null(v$states) && nrow(v$states) > 0 && !"preservation_aaaa" %in% v$states$song_id) {
+    default_id <- as.character(v$states$song_id[1])
+  }
+  default_wins <- if (!is.null(v$states) && nrow(v$states) > 0) {
+    window_choice_values(v$states$window_index[v$states$song_id == default_id])
+  } else {
+    character()
+  }
   tagList(
     div(
       class = "ms-hero mb-3",
-      div(class = "ms-kicker", "Typed continuation · USEFUL WITH CONDITIONS"),
-      h1("Transitions, B_g,t, and example timelines")
+      div(class = "ms-kicker", "Module 2 · Symmetry Dynamics Explorer"),
+      h1("How does structure evolve through the song?"),
+      p(class = "mb-0", "Transitions · Step 11 factors, with legacy transition_type kept as compatibility")
     ),
     bslib::card(
       class = "mb-3",
@@ -236,13 +285,75 @@ transitions_tab_ui <- function(analysis) {
         p("Previous-window ", tags$code("Ŵ = W_(t−1)"), " is CORE. ",
           tags$code("periodicity_lag"), " is exploratory — extra vs previous-window only on ABAB (mode lag=2)."),
         p("Temporary vs regime: material recovery (pre-break chroma mode vs returning window) plus persistence ≥ 3. AAABBB is repetition→none→repetition of a ", em("new"), " motif."),
+        p(
+          strong("CURRENT MEMBERSHIP"),
+          " (", tags$code("occupy_actives"), " / ", tags$code("transform_actives"),
+          ") is the active set in this window. ",
+          strong("MEMBERSHIP CHANGE"),
+          " (", tags$code("expanded"), ", ", tags$code("contracted"), ", ",
+          tags$code("partial_reconfiguration"), ", ", tags$code("total_reconfiguration"),
+          ", or ", tags$code("none"),
+          ") is how that set differs from the prior window. The two labels answer different questions."
+        ),
         selectInput(
           "timeline_id_t",
           "Example timeline (synced with Symmetry state)",
           choices = timeline_select_choices(v$states),
-          selected = "preservation_aaaa"
+          selected = default_id
+        ),
+        selectInput(
+          "window_index_t",
+          "Window (synced with Module 1)",
+          choices = default_wins,
+          selected = if (length(default_wins)) default_wins[[1]] else NULL
         )
       )
+    ),
+    bslib::card(
+      class = "mb-3",
+      full_screen = TRUE,
+      bslib::card_header("Step 11 · Occupy and continuation (establishment and membership change)"),
+      bslib::card_body(
+        p(
+          class = "ms-prose",
+          "Top row is Occupy. Bottom row is Continuation. Color is ",
+          strong("membership change"),
+          ". The words in each cell are establishment, then membership change. ",
+          strong("Current membership"),
+          " is the line under the strip and the ", tags$code("occupy_actives"), " / ",
+          tags$code("transform_actives"), " columns of the table. ",
+          "At the first window, occupy is ", tags$code("initial"),
+          " and continuation is ", tags$code("unobserved"),
+          "; kept, lost, and gained groups are empty. The dotted line is the Module 1 window."
+        ),
+        shiny::plotOutput("trans_step11_plot", height = "320px", fill = FALSE),
+        uiOutput("trans_step11_caption")
+      )
+    ),
+    bslib::card(
+      class = "mb-3",
+      bslib::card_header("Step 11 transition table (filterable)"),
+      bslib::card_body(
+        p(
+          class = "ms-prose",
+          tags$code("occupy_actives"), " and ", tags$code("transform_actives"),
+          " are current membership. ",
+          tags$code("occupy_membership_change"), " and ",
+          tags$code("continuation_membership_change"),
+          " are membership change. The highlighted row is the selected window."
+        ),
+        DT::DTOutput("trans_step11_table", fill = FALSE)
+      )
+    ),
+    h3("Legacy / compatibility"),
+    p(
+      class = "ms-prose",
+      "The type cards, the ", tags$code("transition_type"),
+      " strip, and the table at the bottom are legacy compatibility diagnostics. ",
+      "They do not redefine Step 11 establishment or membership change. ",
+      tags$code("recovery_time"), ", ", tags$code("material_recovered"), ", ",
+      tags$code("temporary_break"), ", ", tags$code("regime_change"),
+      ", and ", tags$code("break_duration"), " stay in that legacy table."
     ),
     bslib::layout_column_wrap(
       width = 1 / 6,
@@ -311,8 +422,8 @@ transitions_tab_ui <- function(analysis) {
     ),
     bslib::card(
       class = "mt-3 mb-4",
-      bslib::card_header("Transition rows (filterable; transition_type is legacy/compatibility)"),
-      bslib::card_body(DT::DTOutput("trans_table"))
+      bslib::card_header("Legacy / compatibility table (transition_type and recovery diagnostics)"),
+      bslib::card_body(DT::DTOutput("trans_table", fill = FALSE))
     )
   )
 }
