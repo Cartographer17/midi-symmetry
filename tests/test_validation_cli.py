@@ -50,6 +50,19 @@ def test_validate_cli_writes_required_outputs(tmp_path: Path):
     assert "Adviser questions" in findings
     assert "### 1." in findings
     assert "### 12." in findings
+    assert "## Construct validation" in findings
+    assert "## State / oracle validation" in findings
+    assert "## Sensitivity" in findings
+    assert "## Reliability" in findings
+    assert "STATE_CASES" in findings
+    assert "general musical or perceptual validation" in findings
+    assert "not a claim about the Lakh MIDI Dataset" in findings
+    # The four categories are separate headings, not one mixed validity claim.
+    construct_at = findings.index("## Construct validation")
+    oracle_at = findings.index("## State / oracle validation")
+    sensitivity_at = findings.index("## Sensitivity")
+    reliability_at = findings.index("## Reliability")
+    assert construct_at < oracle_at < sensitivity_at < reliability_at
     assert "Measurement redesign results" in findings
     assert "Classification table" in findings
     assert "Symmetry-state and transition validation" in findings

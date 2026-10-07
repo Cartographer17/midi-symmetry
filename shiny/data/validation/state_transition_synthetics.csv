@@ -1,7 +1,7 @@
 source,n_windows,n_preservation,n_weakening,n_breaking,n_transform,n_new_established,n_unestablished,n_ambiguous,n_recovered,n_regime,mean_B_max,expected,check,passed,detail
 preservation_aaaa,8,6,0,0,0,2,0,8,0,1,0.16666666666666663,preservation after warmup,,,
 break_aaab,8,4,0,1,0,3,0,8,1,1,0.18874782986111108,breaking at A→B,,,
-new_irregular_then_aaaa,8,3,0,1,1,2,1,5,1,1,0.24551638108271864,new_established then preservation,,,
+new_irregular_then_aaaa,8,2,0,2,0,3,1,5,1,2,0.24551638108271864,new_established then preservation,,,
 transform_sequence,8,6,0,0,0,2,0,8,0,1,0.16666666666666663,ongoing transposition,,,
 transform_then_repeat,8,4,0,0,2,2,0,8,0,1,0.24305555555555547,T then new repetition,,,
 invert_sequence,8,6,0,0,0,2,0,8,0,1,0.18367346938775508,inversion alternation,,,
@@ -14,7 +14,7 @@ preservation_aaaa,,,,,,,,,,,,,repetition_active,True,repetition in actives
 preservation_aaaa,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
 break_aaab,,,,,,,,,,,,,has_breaking_or_transform,True,"new_established,new_established,preservation,preservation,preservation,preservation,breaking,new_established"
 break_aaab,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
-new_irregular_then_aaaa,,,,,,,,,,,,,has_new_established,True,"new_established,unestablished,new_established,breaking,transform,preservation,preservation,preservation"
+new_irregular_then_aaaa,,,,,,,,,,,,,has_new_established,True,"new_established,unestablished,new_established,breaking,new_established,breaking,preservation,preservation"
 new_irregular_then_aaaa,,,,,,,,,,,,,no_forced_label_when_weak,True,forced=0
 transform_sequence,,,,,,,,,,,,,transposition_seen,True,"new_established,new_established,preservation,preservation,preservation,preservation,preservation,preservation"
 transform_sequence,,,,,,,,,,,,,not_lumped_as_one_change,True,"new_established,preservation"

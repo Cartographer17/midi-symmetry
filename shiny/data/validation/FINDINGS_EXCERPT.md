@@ -58,7 +58,7 @@ Temporary break vs regime change uses **material recovery** (pre-break
 chroma mode vs returning window) plus persistence ≥ 3. Type-only
 `g→none→g` confuses AAABBB (new motif, same g-name) with a glitch.
 
-Synthetics: **23/23** automated checks.
+Synthetics: **23/23** booleans in `_case_checks` on the ten `STATE_CASES`. Several checks are disjunctions. That count is not general musical or perceptual validation.
 
 ## `B_g,t = C_g,t · D_g,t`
 

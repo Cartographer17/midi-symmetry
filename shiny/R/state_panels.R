@@ -284,7 +284,7 @@ transitions_tab_ui <- function(analysis) {
       ),
       bslib::card(
         class = "mt-3",
-        bslib::card_header("Synthetic type recovery (23/23 checks)"),
+        bslib::card_header("Synthetic STATE_CASES oracle (23/23 checks)"),
         bslib::card_body(DT::DTOutput("synth_table"))
       )
     ),

@@ -23,51 +23,73 @@ def _pass_rate(rows: Sequence[dict[str, Any]], key: str = "passed") -> tuple[int
     return good, len(rows)
 
 
-def write_findings(path, bundle: dict[str, Any]) -> None:
-    syn = bundle.get("synthetic_rows") or []
-    checks = bundle.get("ordering_checks") or []
-    mono = bundle.get("monotonicity") or []
-    rel = bundle.get("reliability") or []
-    rel_synth = bundle.get("reliability_synth") or []
-    rel_meta = bundle.get("reliability_meta") or {}
-    win = bundle.get("window_rows") or []
-    quant = bundle.get("quant_rows") or []
-    drums = bundle.get("drum_rows") or []
-    pred = bundle.get("predictor_summary") or []
-    bounds = bundle.get("boundary_rows") or []
-    corr = bundle.get("corr_rows") or []
-    agg = bundle.get("aggregate_rows") or []
-    match_split = bundle.get("match_split") or {}
-    mag_corr = bundle.get("magnitude_surprise_r")
-    pca = bundle.get("pca") or {}
+def _passed_flag(row: dict[str, Any]) -> bool:
+    return row.get("passed") in (True, "True", "true", 1, "1")
 
-    passed, n_checks = _pass_rate(checks)
-    failed_checks = [c for c in checks if not c.get("passed")]
-    mis = [m for m in mono if m.get("misbehaved")]
-    mono_ok, n_mono = _pass_rate(mono, "monotonic")
+
+# What `_case_checks` actually requires. Several rows are disjunctions.
+# Kept next to the writer so 23/N cannot be quoted as general music validation.
+_ORACLE_REQUIREMENTS: tuple[tuple[str, str], ...] = (
+    (
+        "preservation_aaaa",
+        "after window index ≥ 2, at least half the rows are `preservation`; "
+        "the word `repetition` appears in `current_actives`",
+    ),
+    ("break_aaab", "some row is `breaking` **or** `transform`"),
+    ("new_irregular_then_aaaa", "some `new_established`"),
+    (
+        "transform_sequence",
+        "the word `transposition` appears somewhere; at least two distinct types",
+    ),
+    ("transform_then_repeat", "some `transform` **or** `new_established`"),
+    ("invert_sequence", "the word `inversion` appears somewhere"),
+    (
+        "rotation_to_reflection",
+        "some early window has `S_rotation ≥ 0.70` and some late window has "
+        "`S_reflection ≥ 0.70` (not “the transition type is transform”)",
+    ),
+    (
+        "transient_break",
+        "material recovery **or** `temporary_break` **or** any `preservation`",
+    ),
+    (
+        "permanent_regime",
+        "some `regime_change` **or** any `breaking`; and breaking rows are not all "
+        "`material_recovered` (vacuously true if there is no breaking)",
+    ),
+    (
+        "ambiguous_multi",
+        "some later window has `n_active ≠ 1` **or** `ambiguous`",
+    ),
+    (
+        "every fixture",
+        "`no_forced_label_when_weak`: if every `conf_*` is < 0.4, `dominant_g` is `none`",
+    ),
+)
+
+
+def _construct_validation_lines(
+    bundle: dict[str, Any],
+    syn: Sequence[dict[str, Any]],
+    *,
+    passed: int,
+    n_checks: int,
+    failed_checks: Sequence[dict[str, Any]],
+    mono_ok: int,
+    n_mono: int,
+    n_mis: int,
+) -> list[str]:
+    syn_by = {r["name"]: r for r in syn}
+
+    def _s(name: str, key: str) -> str:
+        return _fmt((syn_by.get(name) or {}).get(key))
 
     lines = [
-        "# Validation findings",
+        "## Construct validation",
         "",
-        "This is a **validity** check of the current Part 1 measurements, not a",
-        "larger corpus study and not the start of Part 2 deep learning.",
-        "Production 15-metric keys, CLI, `songs.csv` / `windows.csv`, and Shiny",
-        "stay usable. Schema **0.8** *renames* (does not discard) distributional",
-        "pitch-class scores and adds sequence-aware melody scores beside them;",
-        "`R_s` / `P_s` formulas are unchanged. Experimental predictors, per-group",
-        "`B_g,t`, and heuristic labels are compared *beside* production `B_t`",
-        "and are not mixed in.",
-        "",
-        f"Seed: `{bundle.get('seed')}`. Analysis schema: `{bundle.get('schema_version', '0.8.0')}`.",
-        "Extract tables remain schema 0.6 (15 columns + components).",
-        "Validation outputs live under `analysis/validation/`.",
-        "",
-        "There are **no pass/fail gates** invented after seeing the numbers.",
-        "Effect sizes and failures are reported as they landed.",
-        "",
-        "## Adviser questions",
-        "",
-        "### 1. Do the numbers correspond to the musical symmetries they name?",
+        "Question: does this named score move when the named musical object moves?",
+        "A pass is one inequality on one fixture (`synthetic.ordering_checks` and",
+        "`redesign.pitch_sequence_checks`). It is not a validation of music in general.",
         "",
         f"Synthetic ordering checks: **{passed}/{n_checks} passed**.",
         "",
@@ -86,11 +108,6 @@ def write_findings(path, bundle: dict[str, Any]) -> None:
     else:
         lines.append("All recorded orderings held on this seed. That is necessary, not sufficient.")
         lines.append("")
-
-    syn_by = {r["name"]: r for r in syn}
-    def _s(name: str, key: str) -> str:
-        row = syn_by.get(name) or {}
-        return _fmt(row.get(key))
 
     lines.extend(
         [
@@ -146,6 +163,378 @@ def write_findings(path, bundle: dict[str, Any]) -> None:
             "Sequential inversion is closer to `sequential_contour_symmetry` (retrograde / RI).",
             "If the project wants “I inverted the tune,” the necklace score is the wrong object.",
             "",
+        ]
+    )
+    pitch_checks = bundle.get("pitch_seq_checks") or []
+    seq_pass, seq_n = _pass_rate(pitch_checks)
+    lines.append(
+        f"Sequential pitch ordering checks: **{seq_pass}/{seq_n} passed**. "
+        "Same standard: one inequality on one fixture. Case-by-case scores and the "
+        "distributional-versus-sequential reading are in **Measurement redesign results**."
+    )
+    lines.append("")
+    failed_seq = [c for c in pitch_checks if not _passed_flag(c)]
+    if failed_seq:
+        lines.append("Failed sequential checks:")
+        lines.append("")
+        for c in failed_seq:
+            lines.append(
+                f"- `{c.get('check')}`: {_fmt(c.get('left_value'))} {c.get('op')} {_fmt(c.get('right_value'))}"
+            )
+        lines.append("")
+    elif pitch_checks:
+        lines.append("No sequential checks failed on this seed.")
+        lines.append("")
+    lines.extend(
+        [
+            "Perturbation monotonicity is **not** a construct-check pass rate. "
+            f"Strictly monotonic source×perturbation×metric series: **{mono_ok}/{n_mono}**. "
+            f"Series with net change in the wrong direction by more than 0.02: **{n_mis}**. "
+            "Those series are listed under adviser question 2.",
+            "",
+        ]
+    )
+    return lines
+
+
+def _state_oracle_lines(bundle: dict[str, Any]) -> list[str]:
+    checks = list(bundle.get("state_checks") or [])
+    summaries = list(bundle.get("state_summaries") or [])
+    n_ok = sum(1 for c in checks if _passed_flag(c))
+    failed = [c for c in checks if not _passed_flag(c)]
+    weak_n = sum(int(r.get("n_weakening") or 0) for r in summaries)
+    ids = [str(x) for x in (bundle.get("state_real_ids") or []) if x]
+    n_real = bundle.get("state_n_real")
+    if n_real is None:
+        n_real = len(ids)
+    lines = [
+        "## State / oracle validation",
+        "",
+        "Question: does the prototype emit the expected **word** on a toy piece?",
+        "Scope: `state_prototype._case_checks` on the ten synthetic `STATE_CASES` builders.",
+        f"Synthetic state/oracle checks: **{n_ok}/{len(checks)} passed**.",
+        "",
+        "That fraction is twenty-odd booleans on ten short, grid-aligned synthetics.",
+        "Several of those booleans are disjunctions (`or`). Passing one does not mean",
+        "the prototype recovered a unique transition type. Weakening is not among the",
+        "required words. This is **not** general musical or perceptual validation.",
+        "It is not a claim about the Lakh MIDI Dataset, about popular music, or about",
+        "the fifteen song-level metrics. Empty-window activation is outside this oracle;",
+        "the fixtures are full of notes.",
+        "",
+        "What each boolean actually requires, beyond the universal weak-label check:",
+        "",
+        "| fixture | requirement |",
+        "| --- | --- |",
+    ]
+    for fixture, requirement in _ORACLE_REQUIREMENTS:
+        lines.append(f"| {fixture} | {requirement} |")
+    lines.append("")
+    if summaries:
+        lines.extend(
+            [
+                "Transition-type counts on the ten `STATE_CASES` only "
+                "(real-MIDI rows are not in this table):",
+                "",
+                "| source | expected | n_pres | n_weak | n_break | n_transform | n_new | n_unest |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for row in summaries:
+            lines.append(
+                f"| {row.get('source')} | {row.get('expected')} | {row.get('n_preservation')} | "
+                f"{row.get('n_weakening')} | {row.get('n_breaking')} | {row.get('n_transform')} | "
+                f"{row.get('n_new_established')} | {row.get('n_unestablished')} |"
+            )
+        lines.append("")
+    lines.append(
+        f"Sum of `n_weakening` on those ten summaries: **{weak_n}**. "
+        "The weakening branch (`same g`, score drop ≥ 0.12) is untested when that sum is 0."
+    )
+    lines.append("")
+    if checks:
+        lines.extend(
+            [
+                "Every oracle boolean from this run (`source` / `check` / passed / detail):",
+                "",
+                "| fixture | check | passed | detail |",
+                "| --- | --- | --- | --- |",
+            ]
+        )
+        for row in checks:
+            lines.append(
+                f"| {row.get('source')} | {row.get('check')} | "
+                f"{'yes' if _passed_flag(row) else 'no'} | {row.get('detail')} |"
+            )
+        lines.append("")
+    if failed:
+        lines.append("Failed synthetic state/oracle predicates:")
+        lines.append("")
+        for row in failed:
+            lines.append(f"- `{row.get('source')}` / `{row.get('check')}`: {row.get('detail')}")
+        lines.append("")
+    elif checks:
+        lines.append(
+            f"All {n_ok}/{len(checks)} synthetic state/oracle booleans passed on this seed. "
+            "That is necessary for the prototype on these toys. It is not sufficient for real MIDI."
+        )
+        lines.append("")
+    else:
+        lines.append("No state/oracle rows were passed into this writeup.")
+        lines.append("")
+    if ids:
+        cited = ", ".join(f"`analysis/validation/example_timelines/{i}.md`" for i in ids)
+        lines.extend(
+            [
+                f"Example real-MIDI timelines recomputed this run: **{n_real}** ({', '.join(ids)}).",
+                "They were scored by `score_real_midis` → `analyze_state_series` → `example_timeline_rows` "
+                "from the MIDI files in the LMD multi-MIDI cache. They were not copied from a previous "
+                "markdown writeup. They do **not** enter the synthetic state/oracle fraction above.",
+                f"Files: {cited}.",
+                "",
+            ]
+        )
+    else:
+        lines.extend(
+            [
+                f"Example real-MIDI timelines recomputed this run: **{n_real}**.",
+                "No real-MIDI timeline was scored (no LMD rows were passed in). "
+                "Do not treat previously committed timeline markdown as this run’s output.",
+                "",
+            ]
+        )
+    return lines
+
+
+def _sensitivity_lines(
+    win: Sequence[dict[str, Any]],
+    quant: Sequence[dict[str, Any]],
+    drums: Sequence[dict[str, Any]],
+) -> list[str]:
+    lines = [
+        "## Sensitivity",
+        "",
+        "Question: do bin count, window scale, drums, and polyphony move the number?",
+        "The sweep records movement. It does not retune production. Production still",
+        "uses 16 beat-class bins, 1/32-beat contour quantization, and the form window’s",
+        "own K∈{4,6,8,9,12}.",
+        "",
+        "### Window scale",
+        "",
+        "Scales are **1 / 2 / 4 / 8 bars**, mapped to K = round(duration / (bars·beats_per_bar)),",
+        "minimum K=2. Production still uses duration-based K∈{4,6,8,9,12}; this sweep",
+        "does not change that.",
+        "",
+    ]
+    if win:
+        lines.append("Repetition at each scale (sample of sources):")
+        lines.append("")
+        lines.append("| source | 1 bar | 2 bars | 4 bars | 8 bars |")
+        lines.append("| --- | --- | --- | --- | --- |")
+        sources = sorted({r["source"] for r in win})
+        for source in sources:
+            vals = {
+                int(r["bars_per_window"]): r.get("repetition_self_similarity")
+                for r in win
+                if r["source"] == source
+            }
+            lines.append(
+                f"| {source} | {_fmt(vals.get(1))} | {_fmt(vals.get(2))} | {_fmt(vals.get(4))} | {_fmt(vals.get(8))} |"
+            )
+        lines.append("")
+        lines.append(
+            "Different symmetries live at different scales: bar-level rotation/reflection"
+            " can be high while 8-bar repetition is low, and the reverse. That is the"
+            " empirical reason a future multiscale S^(1)…S^(8) is not just ornament."
+        )
+        lines.append("")
+    lines.extend(
+        [
+            "### Quantization",
+            "",
+            "Beat-class bins tried: 8, 12, 16 (production), 24, 32. Onset contour",
+            "quantization: 8, 16, 32 (production), 64. 16 bins was **not** chosen",
+            "because the plots looked tidy; it is the documented production default.",
+            "",
+        ]
+    )
+    beat = [r for r in quant if r.get("kind") == "beat_class_bins"]
+    if beat:
+        lines.append(
+            f"Beat-class reflection across resolutions ranges "
+            f"{_fmt(min(float(r['rhythmic_reflection_symmetry']) for r in beat))}–"
+            f"{_fmt(max(float(r['rhythmic_reflection_symmetry']) for r in beat))} "
+            f"on this set. Coarser bins inflate necklace symmetry (more collisions);"
+            f" finer bins can split a single musical attack into two classes."
+        )
+        lines.append("")
+    lines.extend(
+        [
+            "### Drum / polyphony",
+            "",
+            "Modes recorded in `drum_polyphony_sensitivity.csv`: pitched-only,",
+            "drums-only, pitched+drums, all-voices, melody-highest. Production still",
+            "counts drums in rhythm and excludes them from pitch-class / melody.",
+            "",
+        ]
+    )
+    if drums:
+        nonempty = [r for r in drums if not r.get("empty")]
+        lines.append(
+            f"Non-empty mode rows: {len(nonempty)}. Empty drums-only on pitched-only fixtures is expected."
+        )
+        lines.append("")
+    return lines
+
+
+def _reliability_lines(
+    rel: Sequence[dict[str, Any]],
+    rel_meta: dict[str, Any],
+    rel_synth: Sequence[dict[str, Any]],
+    match_split: dict[str, Any],
+) -> list[str]:
+    lines = [
+        "## Reliability",
+        "",
+        "Question: do two MIDIs of one track agree more than two tracks?",
+        "An ICC is not evidence that the metric is true. Report every stratum’s N.",
+        "A high ICC on a tiny comparable-arrangement slice is arrangement agreement,",
+        "not a song-trait result.",
+        "",
+        f"LMD multi-MIDI: {rel_meta.get('note', 'not run')}.",
+        f"Eligible multi-MIDI tracks in match_scores.json: {rel_meta.get('n_eligible_multi_tracks', 'NA')}.",
+        "Streaming a modest slice of `lmd_matched.tar.gz` follows **tar order**, so folder-letter",
+        "diversity can be terrible (here it may be a single letter). That is a sampling defect,",
+        "not hidden. Do not read these ICCs as a census of LMD-matched.",
+        "",
+    ]
+    if rel:
+        lines.append(
+            "| feature | ICC(1) | within var | between var | mean |Δ| same | mean |Δ| between | between/within |"
+        )
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for row in rel:
+            lines.append(
+                f"| {row['feature']} | {_fmt(row.get('icc'))} | {_fmt(row.get('within_var'), 4)} | "
+                f"{_fmt(row.get('between_var'), 4)} | {_fmt(row.get('mean_abs_diff_same_song'), 4)} | "
+                f"{_fmt(row.get('mean_abs_diff_between_song'), 4)} | {_fmt(row.get('between_over_within_absdiff'))} |"
+            )
+        lines.append("")
+        weak = [r for r in rel if r.get("icc") is not None and float(r["icc"]) < 0.4]
+        strong = [r for r in rel if r.get("icc") is not None and float(r["icc"]) >= 0.7]
+        lines.append(
+            "ICC < 0.4 (unreliable as a song trait on this sample): "
+            f"{', '.join(r['feature'] for r in weak) or 'none'}."
+        )
+        lines.append(f"ICC ≥ 0.7: {', '.join(r['feature'] for r in strong) or 'none'}.")
+        lines.append("")
+        if rel_synth:
+            lines.append(
+                "Synthetic transcription-noise ICC (4 constructed songs × 5 jittered copies) is "
+                "**optimistic** and is not a substitute for LMD. Rhythm necklace ICC was already "
+                "the weakest even there."
+            )
+            lines.append("")
+        if match_split:
+            lines.append(
+                f"High vs low `match_score` (split {match_split.get('split_match_score')}, "
+                f"{match_split.get('split_rule', 'median')}) on "
+                f"`{match_split.get('feature')}`: high ICC={_fmt(match_split.get('high_icc'))} "
+                f"(n={match_split.get('n_high_songs')}), low ICC={_fmt(match_split.get('low_icc'))} "
+                f"(n={match_split.get('n_low_songs')}). "
+                "If high-match ICC is not clearly larger, matching confidence is not a free reliability upgrade."
+            )
+            lines.append("")
+    else:
+        lines.append("No multi-MIDI rows were scored. Synthetic transcription-noise realizations still ran.")
+        lines.append("")
+    lines.extend(
+        [
+            "Hypothesis *same-song similarity ≫ different-song*: look at",
+            "`between_over_within_absdiff`. Values ≫ 1 support it; values near 1",
+            "mean the metric is about as unstable within a song as between songs.",
+            "Poor reliability is left in the table.",
+            "",
+        ]
+    )
+    return lines
+
+
+def write_findings(path, bundle: dict[str, Any]) -> None:
+    syn = bundle.get("synthetic_rows") or []
+    checks = bundle.get("ordering_checks") or []
+    mono = bundle.get("monotonicity") or []
+    rel = bundle.get("reliability") or []
+    rel_synth = bundle.get("reliability_synth") or []
+    rel_meta = bundle.get("reliability_meta") or {}
+    win = bundle.get("window_rows") or []
+    quant = bundle.get("quant_rows") or []
+    drums = bundle.get("drum_rows") or []
+    pred = bundle.get("predictor_summary") or []
+    bounds = bundle.get("boundary_rows") or []
+    corr = bundle.get("corr_rows") or []
+    agg = bundle.get("aggregate_rows") or []
+    match_split = bundle.get("match_split") or {}
+    mag_corr = bundle.get("magnitude_surprise_r")
+    pca = bundle.get("pca") or {}
+
+    passed, n_checks = _pass_rate(checks)
+    failed_checks = [c for c in checks if not c.get("passed")]
+    mis = [m for m in mono if m.get("misbehaved")]
+    mono_ok, n_mono = _pass_rate(mono, "monotonic")
+
+    lines = [
+        "# Validation findings",
+        "",
+        "This is a **validity** check of the current Part 1 measurements, not a",
+        "larger corpus study and not the start of Part 2 deep learning.",
+        "Production 15-metric keys, CLI, `songs.csv` / `windows.csv`, and Shiny",
+        "stay usable. Schema **0.8** *renames* (does not discard) distributional",
+        "pitch-class scores and adds sequence-aware melody scores beside them;",
+        "`R_s` / `P_s` formulas are unchanged. Experimental predictors, per-group",
+        "`B_g,t`, and heuristic labels are compared *beside* production `B_t`",
+        "and are not mixed in.",
+        "",
+        f"Seed: `{bundle.get('seed')}`. Analysis schema: `{bundle.get('schema_version', '0.8.0')}`.",
+        "Extract tables remain schema 0.6 (15 columns + components).",
+        "Validation outputs live under `analysis/validation/`.",
+        "",
+        "There are **no pass/fail gates** invented after seeing the numbers.",
+        "Effect sizes and failures are reported as they landed.",
+        "",
+        "Four evidence categories follow. They answer different questions.",
+        "A pass in one category does not transfer to another. None of them is",
+        "general musical or perceptual validation.",
+        "",
+    ]
+    lines.extend(
+        _construct_validation_lines(
+            bundle,
+            syn,
+            passed=passed,
+            n_checks=n_checks,
+            failed_checks=failed_checks,
+            mono_ok=mono_ok,
+            n_mono=n_mono,
+            n_mis=len(mis),
+        )
+    )
+    lines.extend(_state_oracle_lines(bundle))
+    lines.extend(_sensitivity_lines(win, quant, drums))
+    lines.extend(_reliability_lines(rel, rel_meta, rel_synth, match_split))
+    lines.extend(
+        [
+            "## Adviser questions",
+            "",
+            "Questions 1 and 3–6 point at the evidence categories above.",
+            "The tables are not repeated here.",
+            "",
+            "### 1. Do the numbers correspond to the musical symmetries they name?",
+            "",
+            f"Synthetic ordering checks: **{passed}/{n_checks} passed**. "
+            "Failed predicates, case scores, and sequential pitch checks are under "
+            "**Construct validation**. One inequality on one fixture is not a validation of music.",
+            "",
             "### 2. Do controlled perturbations behave monotonically?",
             "",
             f"Strictly monotonic source×perturbation×metric series: **{mono_ok}/{n_mono}**.",
@@ -178,124 +567,24 @@ def write_findings(path, bundle: dict[str, Any]) -> None:
             "",
             "### 3. Same-song vs different-song reliability?",
             "",
-            f"LMD multi-MIDI: {rel_meta.get('note', 'not run')}.",
-            f"Eligible multi-MIDI tracks in match_scores.json: {rel_meta.get('n_eligible_multi_tracks', 'NA')}.",
-            "Streaming a modest slice of `lmd_matched.tar.gz` follows **tar order**, so folder-letter",
-            "diversity can be terrible (here it may be a single letter). That is a sampling defect,",
-            "not hidden. Do not read these ICCs as a census of LMD-matched.",
-            "",
-        ]
-    )
-    if rel:
-        lines.append("| feature | ICC(1) | within var | between var | mean |Δ| same | mean |Δ| between | between/within |")
-        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
-        for row in rel:
-            lines.append(
-                f"| {row['feature']} | {_fmt(row.get('icc'))} | {_fmt(row.get('within_var'), 4)} | "
-                f"{_fmt(row.get('between_var'), 4)} | {_fmt(row.get('mean_abs_diff_same_song'), 4)} | "
-                f"{_fmt(row.get('mean_abs_diff_between_song'), 4)} | {_fmt(row.get('between_over_within_absdiff'))} |"
-            )
-        lines.append("")
-        weak = [r for r in rel if r.get("icc") is not None and float(r["icc"]) < 0.4]
-        strong = [r for r in rel if r.get("icc") is not None and float(r["icc"]) >= 0.7]
-        lines.append(
-            f"ICC < 0.4 (unreliable as a song trait on this sample): "
-            f"{', '.join(r['feature'] for r in weak) or 'none'}."
-        )
-        lines.append(
-            f"ICC ≥ 0.7: {', '.join(r['feature'] for r in strong) or 'none'}."
-        )
-        lines.append("")
-        if rel_synth:
-            lines.append(
-                "Synthetic transcription-noise ICC (4 constructed songs × 5 jittered copies) is "
-                "**optimistic** and is not a substitute for LMD. Rhythm necklace ICC was already "
-                "the weakest even there."
-            )
-            lines.append("")
-        if match_split:
-            lines.append(
-                f"High vs low `match_score` (split {match_split.get('split_match_score')}, "
-                f"{match_split.get('split_rule', 'median')}) on "
-                f"`{match_split.get('feature')}`: high ICC={_fmt(match_split.get('high_icc'))} "
-                f"(n={match_split.get('n_high_songs')}), low ICC={_fmt(match_split.get('low_icc'))} "
-                f"(n={match_split.get('n_low_songs')}). "
-                "If high-match ICC is not clearly larger, matching confidence is not a free reliability upgrade."
-            )
-            lines.append("")
-    else:
-        lines.append("No multi-MIDI rows were scored. Synthetic transcription-noise realizations still ran.")
-        lines.append("")
-    lines.extend(
-        [
-            "Hypothesis *same-song similarity ≫ different-song*: look at",
-            "`between_over_within_absdiff`. Values ≫ 1 support it; values near 1",
-            "mean the metric is about as unstable within a song as between songs.",
-            "Poor reliability is left in the table.",
+            "ICC tables, stratum notes, and the high-vs-low match split are under **Reliability**. "
+            "An ICC is not evidence that the metric is true.",
             "",
             "### 4. Window-size sensitivity?",
             "",
-            "Scales are **1 / 2 / 4 / 8 bars**, mapped to K = round(duration / (bars·beats_per_bar)),",
-            "minimum K=2. Production still uses duration-based K∈{4,6,8,9,12}; this sweep",
-            "does not change that.",
+            "Repetition across 1/2/4/8-bar scales is under **Sensitivity**. "
+            "The sweep does not change production K.",
             "",
-        ]
-    )
-    if win:
-        # Rank stability of repetition across scales for each source
-        lines.append("Repetition at each scale (sample of sources):")
-        lines.append("")
-        lines.append("| source | 1 bar | 2 bars | 4 bars | 8 bars |")
-        lines.append("| --- | --- | --- | --- | --- |")
-        sources = sorted({r["source"] for r in win})
-        for source in sources:
-            vals = {int(r["bars_per_window"]): r.get("repetition_self_similarity") for r in win if r["source"] == source}
-            lines.append(
-                f"| {source} | {_fmt(vals.get(1))} | {_fmt(vals.get(2))} | {_fmt(vals.get(4))} | {_fmt(vals.get(8))} |"
-            )
-        lines.append("")
-        lines.append(
-            "Different symmetries live at different scales: bar-level rotation/reflection"
-            " can be high while 8-bar repetition is low, and the reverse. That is the"
-            " empirical reason a future multiscale S^(1)…S^(8) is not just ornament."
-        )
-        lines.append("")
-    lines.extend(
-        [
             "### 5. Quantization sensitivity?",
             "",
-            "Beat-class bins tried: 8, 12, 16 (production), 24, 32. Onset contour",
-            "quantization: 8, 16, 32 (production), 64. 16 bins was **not** chosen",
-            "because the plots looked tidy; it is the documented production default.",
+            "Beat-class bin and onset-quantization ranges are under **Sensitivity**. "
+            "Production remains 16 bins and 1/32-beat contour.",
             "",
-        ]
-    )
-    beat = [r for r in quant if r.get("kind") == "beat_class_bins"]
-    if beat:
-        lines.append(
-            f"Beat-class reflection across resolutions ranges "
-            f"{_fmt(min(float(r['rhythmic_reflection_symmetry']) for r in beat))}–"
-            f"{_fmt(max(float(r['rhythmic_reflection_symmetry']) for r in beat))} "
-            f"on this set. Coarser bins inflate necklace symmetry (more collisions);"
-            f" finer bins can split a single musical attack into two classes."
-        )
-        lines.append("")
-    lines.extend(
-        [
             "### 6. Drum / polyphony sensitivity?",
             "",
-            "Modes recorded in `drum_polyphony_sensitivity.csv`: pitched-only,",
-            "drums-only, pitched+drums, all-voices, melody-highest. Production still",
-            "counts drums in rhythm and excludes them from pitch-class / melody.",
+            "Mode rows are under **Sensitivity** (`drum_polyphony_sensitivity.csv`). "
+            "Production still counts drums in rhythm and excludes them from pitch-class / melody.",
             "",
-        ]
-    )
-    if drums:
-        nonempty = [r for r in drums if not r.get("empty")]
-        lines.append(f"Non-empty mode rows: {len(nonempty)}. Empty drums-only on pitched-only fixtures is expected.")
-        lines.append("")
-    lines.extend(
-        [
             "### 7. Contextual breaking v2 — which predictor?",
             "",
             "Predictors were scored **separately**. Mean-of-priors is the production",
@@ -1137,6 +1426,7 @@ def _state_section(bundle: dict[str, Any]) -> list[str]:
     sizes = [r for r in mm if r.get("feature") == "_stratum_size"]
     n_lmd = bundle.get("state_n_lmd") or 0
     n_real = bundle.get("state_n_real") or 0
+    real_ids = [str(x) for x in (bundle.get("state_real_ids") or []) if x]
 
     def _icc_row(stratum: str, feat: str) -> dict[str, Any]:
         for row in mm:
@@ -1155,11 +1445,17 @@ def _state_section(bundle: dict[str, Any]) -> list[str]:
         "no full LMD, no popularity/genre, no NN/embeddings, no F1-as-success,",
         "no sideways expansion.",
         "",
-        f"Synthetic state checks: **{n_ok}/{len(checks)} passed**. "
-        f"Typed-transition counts (this run): "
+        f"Synthetic state/oracle checks (`STATE_CASES` / `_case_checks`): **{n_ok}/{len(checks)} passed**. "
+        "That count is only those booleans. It is not general musical or perceptual validation. "
+        "Requirements, disjunctions, and failed predicates are under **State / oracle validation**. "
+        f"Typed-transition counts on every transition row in this run (synthetic plus real MIDI): "
         + ", ".join(f"{k}={v}" for k, v in sorted(types.items()))
         + ".",
-        f"Example real-MIDI timelines scored: {n_real}. LMD rows reused (not re-streamed): {n_lmd}.",
+        (
+            f"Example real-MIDI timelines recomputed this run: {n_real}"
+            + (f" ({', '.join(real_ids)})" if real_ids else "")
+            + f". LMD rows scored for conditional reliability: {n_lmd}."
+        ),
         "",
         "Thresholds are documented defaults (`ACTIVE_MIN=0.70`, `WEAK_DROP=0.12`,",
         "`BROKEN_MAX=0.45`, `AMBIGUITY_GAP=0.10`, `RECOVERY_HORIZON=2`,",
@@ -1225,7 +1521,10 @@ def _state_section(bundle: dict[str, Any]) -> list[str]:
             lines.append(f"- `{row.get('source')}` / `{row.get('check')}`: {row.get('detail')}")
         lines.append("")
     else:
-        lines.append("All automated state-transition checks passed on this seed.")
+        lines.append(
+            "All automated synthetic state/oracle checks passed on this seed. "
+            "See **State / oracle validation** for the ors. This is not a claim about music in general."
+        )
         lines.append("")
     lines.extend(
         [
@@ -1379,13 +1678,12 @@ def _state_section(bundle: dict[str, Any]) -> list[str]:
                 "rises only after drum/track/density filters, the metric is not",
                 "intrinsic to “the song.”",
                 "",
-                "This cache: ALL n_songs=16. `conf_repetition` ICC is already high",
-                "on ALL (~0.83); necklace rotation is not (~0.31). Comparable-arrangement",
-                "collapses to n_songs=4 / n_pairs=4 with near-1 ICCs — arrangement",
-                "twins, not a license to claim intrinsic song traits. Do not",
-                "cherry-pick that stratum. Continuation-repetition looks more",
-                "MIDI-stable as a *song-mean of windows* than rotation; sequential",
-                "T/I and inversion sit in between and remain arrangement-sensitive.",
+                "Read the table above for this run’s ICCs and the `_stratum_size` rows",
+                "for every N. A near-1 ICC on `comparable_arrangement` with a tiny",
+                "N is arrangement twins, not a license to claim intrinsic song traits.",
+                "Do not cherry-pick that stratum. Time-local continuation can look",
+                "more MIDI-stable as a song-mean of windows than necklace rotation;",
+                "that is a reading of this table, not a separate result.",
                 "",
             ]
         )
