@@ -33,7 +33,7 @@ context_tab_ui <- function(analysis) {
         ),
         bslib::card(
           class = "mt-3",
-          bslib::card_header("Window rows (filterable)"),
+          bslib::card_header("Window rows"),
           bslib::card_body(DT::DTOutput("window_table"))
         )
       )

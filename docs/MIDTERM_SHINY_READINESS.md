@@ -75,3 +75,20 @@ Verified from `analysis/validation/symmetry_states.csv` and `symmetry_transition
 3. **Compare songs.** Across songs. Leave the default pair (`rhythmic_rotational_symmetry` × `pitch_transpositional_symmetry`) and read N, Pearson *r*, and Spearman rho. Then set X to `R_b` and Y to `R_s`. The algebraic-identity warning appears (`R_b = 1 - R_s`). That pair is not a finding. Popularity stays on the legacy Popularity analysis tab.
 
 A second stored contrast, if there is time: `transform_then_repeat` window 3 has continuation membership change `partial_reconfiguration`, and there the raw transposition source matches the activation source (`melody`). Window 3 of `rotation_to_reflection` is the one to use when the question is about a mismatch.
+
+## noUiSlider
+
+`filter = "top"` on a numeric or integer column calls jQuery `noUiSlider`. In this DataTables build that plugin is not a function (`TypeError: $x.noUiSlider is not a function` at `datatables.js:645`). The Step 11 table and the legacy transition table already show their columns as text, so their filters do not call the slider. A console trace while opening each tab showed the remaining exceptions on four outputs, one per tab:
+
+| Tab | Output | Fix |
+| --- | --- | --- |
+| Validation | `multimidi_table` | removed `filter = "top"` |
+| Legacy Part 1 → Popularity analysis | `corr_table` | removed `filter = "top"` |
+| Legacy Part 1 → Windows | `window_table` | removed `filter = "top"` |
+| Legacy Part 1 → Studies A–I | `study_B` | removed `filter = "top"` |
+
+`bg_table` (Validation, transform-specific C/D/B) has the same numeric `filter = "top"` pattern. It did not initialize in the browser passes, so it did not throw, and its `filter = "top"` was removed as well so a later init cannot call `noUiSlider`. No other `filter = "top"` calls remain except the two Transitions tables, whose columns are text.
+
+## S_transposition / S_inversion wording
+
+Those scores are not “sequential T/I,” and Policy B activation is not “confidence ≥ 0.5.” The UI now says they compare a melodic candidate and a chroma candidate. The raw score keeps the stronger numerical fit. Policy B activates the strongest candidate with sufficient source-specific support. Melodic support, from `_transform_support` in `symmetry_state.py`, requires alignment length at least 3, confidence at least 0.50, and at least two exact matches (`n * confidence`). Chroma support requires pitched chroma energy in both windows and at least three occupied pitch classes in each. The Scores tab still describes the ordered top-voice method and that melodic confidence requirement on its own. `transposition_k` and `inversion_axis` stay the raw-best parameters.

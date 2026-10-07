@@ -223,7 +223,6 @@ server <- function(input, output, session) {
     DT::datatable(
       tab,
       rownames = FALSE,
-      filter = "top",
       options = list(pageLength = 15, scrollX = TRUE)
     ) %>%
       DT::formatRound(
@@ -278,7 +277,7 @@ server <- function(input, output, session) {
       ),
       names(show)
     )
-    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE, filter = "top",
+    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE,
                   options = list(pageLength = 12, scrollX = TRUE))
   })
 
@@ -288,7 +287,7 @@ server <- function(input, output, session) {
   })
   output$study_B <- DT::renderDT({
     req(analysis$studies$B)
-    DT::datatable(analysis$studies$B, rownames = FALSE, filter = "top", options = list(pageLength = 10, scrollX = TRUE))
+    DT::datatable(analysis$studies$B, rownames = FALSE, options = list(pageLength = 10, scrollX = TRUE))
   })
   output$study_D <- DT::renderDT({
     req(analysis$studies$D)
@@ -748,7 +747,7 @@ server <- function(input, output, session) {
   output$bg_table <- DT::renderDT({
     bg <- analysis$validation$breaking
     req(!is.null(bg))
-    DT::datatable(bg, rownames = FALSE, filter = "top", options = list(pageLength = 8, scrollX = TRUE)) %>%
+    DT::datatable(bg, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE)) %>%
       DT::formatRound(intersect(c("mean_C", "mean_D", "mean_B", "max_B"), names(bg)), 3)
   })
 
@@ -759,7 +758,7 @@ server <- function(input, output, session) {
     if ("feature" %in% names(show)) {
       show <- dplyr::filter(show, is.na(feature) | feature != "_stratum_size")
     }
-    DT::datatable(show, rownames = FALSE, filter = "top", options = list(pageLength = 12, scrollX = TRUE)) %>%
+    DT::datatable(show, rownames = FALSE, options = list(pageLength = 12, scrollX = TRUE)) %>%
       DT::formatRound(intersect(c("icc", "within_var", "between_var", "median_abs_diff"), names(show)), 3)
   })
 }

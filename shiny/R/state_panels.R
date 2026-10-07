@@ -90,11 +90,8 @@ overview_tab_ui <- function(analysis) {
             ". A regular 4/4 grid saturates both near 1.0 even while the next bar is a transposition. Occupation is not “the active transform.”"),
           p(span(class = "ms-chip ms-chip-cont", "Continuation"),
             " How ", tags$code("W_t"), " continues ", tags$code("W_(t−1)"), ": ",
-            tags$code("S_repetition"), " = chroma-material copy (not rhythm copy); ",
-            tags$code("S_transposition"), " / ", tags$code("S_inversion"),
-            " = sequential T/I with ", tags$code("k"), ", axis, n, confidence."),
-          p("A high sequential ", em("fit"), " with exact-match confidence < 0.5 is ",
-            strong("not"), " an active g. Accidental T/I on unrelated phrases scored ~0.73 with conf 0.25.")
+            tags$code("S_repetition"), " = chroma-material copy (not rhythm copy)."),
+          p(TI_RAW_SCORE_PROSE)
         )
       )
     ),
@@ -180,7 +177,8 @@ state_tab_ui <- function(analysis) {
           " (rotation / reflection necklace inside the bar) from ",
           span(class = "ms-chip ms-chip-cont", "continuation"),
           " (how this window continues the previous one). Active g is a ",
-          strong("soft multi-label"), ": empty, one, or several. Sequential T/I need confidence ≥ 0.5."),
+          strong("soft multi-label"), ": empty, one, or several. ",
+          "S_transposition and S_inversion compare melodic and chroma candidates; Policy B activates the strongest candidate with sufficient source-specific support."),
         p("Compare ", tags$code("preservation_aaaa"), " (continuation = repetition) with ",
           tags$code("transform_sequence"), " (continuation = transposition, occupy still saturated).")
       )

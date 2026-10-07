@@ -272,6 +272,37 @@ test_that("algebraic-identity warning appears for known identity pairs", {
   })
 })
 
+test_that("S_transposition and S_inversion copy is Policy B, not a confidence-only gate", {
+  rows <- STATE_COMPONENT_CATALOG[STATE_COMPONENT_CATALOG$key %in% c("S_transposition", "S_inversion"), ]
+  blob <- paste(rows$title, rows$note, collapse = " ")
+  expect_false(grepl("Sequential transposition", blob, fixed = TRUE))
+  expect_false(grepl("Gated", blob, fixed = TRUE))
+  expect_match(blob, "raw-best", ignore.case = TRUE)
+
+  pages <- list(
+    paste(as.character(overview_tab_ui(analysis)), collapse = "\n"),
+    paste(as.character(state_tab_ui(analysis)), collapse = "\n"),
+    paste(as.character(algorithms_tab_ui()), collapse = "\n"),
+    paste(as.character(scores_tab_ui()), collapse = "\n")
+  )
+  stale <- c(
+    "= sequential T/I",
+    "are sequential T/I",
+    "T/I activation is gated",
+    "Sequential T/I need confidence",
+    "Confidence gating is required before calling T/I active"
+  )
+  for (html in pages) {
+    for (phrase in stale) {
+      expect_false(grepl(phrase, html, fixed = TRUE))
+    }
+  }
+  expect_match(pages[[1]], TI_RAW_SCORE_PROSE, fixed = TRUE)
+  expect_match(pages[[3]], TI_RAW_SCORE_PROSE, fixed = TRUE)
+  expect_match(pages[[2]], "source-specific support", fixed = TRUE)
+  expect_match(pages[[4]], "exact-match confidence at least 0.50", fixed = TRUE)
+})
+
 test_that("the app object still builds", {
   expect_s3_class(shiny_app, "shiny.appobj")
 })

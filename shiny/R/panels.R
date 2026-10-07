@@ -160,10 +160,9 @@ algorithms_tab_ui <- function() {
           p(span(class = "ms-chip ms-chip-cont", "Continuation"),
             " ", tags$code("S_repetition"), " is chroma-material copy of ",
             tags$code("W_(t−1)"), ", not rhythm copy (", tags$code("S_rhythm_repeat"),
-            " is stored beside it). ", tags$code("S_transposition"), " / ",
-            tags$code("S_inversion"), " are sequential T/I vs the previous window, with parameters ",
-            tags$code("k"), ", axis, n, and exact-match confidence. Identity transposition (k=0) is repetition, not a sequence."),
-          p("Soft multi-label: none and multiple allowed; no forced winner. T/I activation is gated on confidence ≥ 0.5.")
+            " is stored beside it). Identity transposition (k = 0) is repetition, not a sequence."),
+          p(TI_RAW_SCORE_PROSE),
+          p("Soft multi-label: none and multiple allowed; no forced winner.")
         )
       ),
       bslib::accordion_panel(
@@ -333,7 +332,7 @@ scores_tab_ui <- function() {
     ),
     h3(class = "mt-3", "Sequential continuation (schema 0.8, not in songs.csv aggregates)"),
     p(class = "ms-prose",
-      "These are the objects that actually move when a motive sequences or inverts. Identity k=0 is repetition. Confidence gating is required before calling T/I active."),
+      "These cards are the ordered top-voice method. Identity k = 0 is repetition, not a sequence. Melodic support for that method requires alignment length at least 3, exact-match confidence at least 0.50, and at least two exact matches. S_transposition and S_inversion keep the stronger raw fit of the melodic and chroma candidates; Policy B activation uses source-specific support, not this confidence check alone."),
     bslib::layout_column_wrap(width = 1 / 2, !!!seq_cards),
     h3(class = "mt-4", "Part 1 production 15 (legacy surface, with verdicts)"),
     p(class = "ms-prose mt-2",
