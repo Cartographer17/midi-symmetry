@@ -526,19 +526,37 @@ def _factorized_transition(
     current: list[str],
     prior_scores: dict[str, float] | None,
     current_scores: dict[str, float],
+    *,
+    observed: bool = True,
 ) -> dict[str, Any]:
     """Describe one block using set changes and continuous raw-fit deltas."""
-    prior_set = set(prior)
-    current_set = set(current)
-    kept = prior_set & current_set
-    lost = prior_set - current_set
-    gained = current_set - prior_set
-    first = prior_scores is None
-
-    if first:
+    if not observed:
+        prior_set: set[str] = set()
+        current_set: set[str] = set()
+        kept: set[str] = set()
+        lost: set[str] = set()
+        gained: set[str] = set()
+        first = False
+        establishment = "unobserved"
+        membership = "unobserved"
+    elif prior_scores is None:
+        # First observation has no set transition. In particular, its current
+        # members are not gains from an implicitly observed empty set.
+        prior_set = set()
+        current_set = set(current)
+        kept = set()
+        lost = set()
+        gained = set()
+        first = True
         establishment = "initial"
         membership = "initial"
     else:
+        prior_set = set(prior)
+        current_set = set(current)
+        kept = prior_set & current_set
+        lost = prior_set - current_set
+        gained = current_set - prior_set
+        first = False
         if not prior_set and not current_set:
             establishment = "unestablished"
         elif not prior_set:
@@ -563,6 +581,7 @@ def _factorized_transition(
         return ",".join(group for group in groups if group in values)
 
     result: dict[str, Any] = {
+        f"{prefix}_observed": observed,
         f"{prefix}_establishment_change": establishment,
         f"{prefix}_membership_change": membership,
         f"{prefix}_prior_groups": ordered(prior_set),
@@ -574,7 +593,7 @@ def _factorized_transition(
     for group in groups:
         result[f"{prefix}_{group}_score_delta"] = (
             None
-            if first
+            if not observed or first
             else float(current_scores[group]) - float(prior_scores[group])
         )
     return result
@@ -741,10 +760,11 @@ def _build_transitions(states: list[dict[str, Any]]) -> list[dict[str, Any]]:
             **_factorized_transition(
                 "continuation",
                 CONTINUATION_GROUPS,
-                prior_cont,
-                cur_cont,
-                _raw_cont_map(prev) if prev else None,
+                prior_cont if t > 1 else [],
+                cur_cont if t > 0 else [],
+                _raw_cont_map(prev) if t > 1 else None,
                 _raw_cont_map(row),
+                observed=t > 0,
             ),
         }
         # Everything from here through the override table is the unchanged
