@@ -23,7 +23,7 @@ Two layers, in order:
 
 **Input.** A Standard MIDI file: tracks of messages (`note_on`, `note_off`, `time_signature`, `set_tempo`) whose `time` field is a delta in ticks.
 
-**What the code does.** `parse_midi` merges the tracks, walks messages in tick order, and pairs each note-on with the matching note-off on the same channel and pitch. Time is converted from ticks to quarter-note beats. A `note_on` with velocity 0 counts as a note-off. The first time signature sets the bar. The first tempo is kept. Unmatched note-ons are closed at the last tick (that flush is below the excerpt).
+**What the code does.** `parse_midi` merges the tracks, walks messages in tick order, and pairs each note-on with the matching note-off on the same channel and pitch. Time is converted from ticks to quarter-note beats. A `note_on` with velocity 0 counts as a note-off. Every `time_signature` message overwrites `numerator` and `denominator`; there is no “first signature only” flag. After the loop, one `beats_per_bar = numerator * (4.0 / denominator)` is stored from those last values (the initial pair is 4/4 if no signature appears). Tempo is the exception: `set_tempo` is kept only while `saw_tempo` is false, so only the first tempo is stored. Unmatched note-ons are closed at the last tick (that flush is below the excerpt).
 
 **Output.** A `MidiPerformance`: a tuple of `Note`, plus `ticks_per_beat`, `beats_per_bar`, numerator, denominator, and tempo.
 
@@ -89,7 +89,7 @@ class Note:
 
 ## Stage 3 — rhythm representation (derived)
 
-**Input.** Notes, plus `beats_per_bar` from the time signature (default 4).
+**Input.** Notes, plus the single `beats_per_bar` on `MidiPerformance`. That length comes from the last `time_signature` in the file, or from the default 4/4 when the file has none.
 
 **What the code does.** Two representations are built.
 
@@ -181,13 +181,13 @@ The candidate-ranking that follows this loop (keep the higher score, then the hi
 
 **Input.** Notes, the onset of the first note, and the offset of the last.
 
-**What the code does.** `choose_window_count` picks `K` from `{4, 6, 8, 9, 12}` nearest the number of bars. `notes_by_onset_window` drops each note into a bucket by onset. `chroma_windows` builds a 12-bin pitch-class vector per window, with mass equal to the overlap of the note with the window times velocity/127. Drums do not enter the chroma; if a window has no pitched mass, the function falls back to a one-number onset energy.
+**What the code does.** `choose_window_count` picks `K` from `{4, 6, 8, 9, 12}` nearest the number of bars. `notes_by_onset_window` drops each note into a bucket by onset. `chroma_windows` builds a 12-bin pitch-class vector per window, with mass equal to the overlap of the note with the window times velocity/127. Drums do not enter those 12 bins; they accumulate a separate onset-energy list. The return is all-or-nothing for the sequence: if any window has pitched chroma mass, every window is returned as a 12-dimensional vector, including windows whose chroma is all zeros. Only when every window’s chroma sums to zero does the function return the one-dimensional onset-energy fallback, and then it returns that fallback for the full sequence. One empty window does not switch that window to onset energy while its neighbors stay 12-dimensional.
 
-**Output.** `K` chroma vectors and `K` note buckets. On the extracted sample this is 29748 window rows across 2481 songs (`n_windows` varies per song inside that candidate set).
+**Output.** `K` vectors and `K` note buckets. The vectors are 12-dimensional whenever any window has pitched chroma mass. They are one-dimensional onset energy only when the whole sequence has none. On the extracted sample this is 29748 window rows across 2481 songs (`n_windows` varies per song inside that candidate set).
 
 **Why.** Form scores (phrase reflection, repetition) compare windows with windows. The local state series compares a window with the previous window. Neither comparison can start from a single song-level histogram.
 
-**Source.** `src/midi_symmetry/form.py`, `chroma_windows`. The drum branch that fills `onset_energy` (and the fallback that returns it when every chroma bin is empty) is omitted. The loop below is the pitched overlap.
+**Source.** `src/midi_symmetry/form.py`, `chroma_windows`. The drum branch that fills `onset_energy` is omitted. The return choice is the next statements after this loop: `if any(sum(w) > 0 for w in windows): return windows`, otherwise `return [[energy] for energy in onset_energy]`. The loop below is the pitched overlap.
 
 ```python
 n0, n1 = note.onset, note.offset
@@ -284,12 +284,14 @@ The same `return` continues with note counts and then `rotation_support_eligible
 **What the code does.** `_continuation` compares the two windows in several ways.
 
 - `S_repetition` is the cosine of the two chroma vectors. `S_rhythm_repeat` is the cosine of the two beat-class histograms and is stored beside repetition so a transposed phrase is not called a rhythm copy.
-- Sequential transposition and inversion use `align_melodic_transform` on the two windows’ top-voice pitch-class sequences. A chroma-histogram rotation (`group_actions._best_rotation`) or reflection can outscore the melody alignment; `source_transposition` / `source_inversion` record which one won (`"melody"` or `"chroma"`). Identity `k = 0` is zeroed, because that case is repetition.
-- Support for repetition requires pitched chroma energy and at least two pitched attacks in both windows (`_repetition_support`). Transform support is separate for the melody source and the chroma source.
+- Sequential transposition and inversion use `align_melodic_transform` on the two windows’ top-voice pitch-class sequences. A chroma-histogram rotation (`group_actions._best_rotation`) or reflection can outscore the melody alignment. Identity `k = 0` is zeroed, because that case is repetition.
+- `source_transposition` and `transposition_k` come from that raw comparison (`seq_t` versus `chroma_t`). The same split sets `source_inversion` and `inversion_axis`. These are the raw-best route and its parameter. `transposition_confidence` and `inversion_confidence` travel with that same raw route.
+- Support for repetition requires pitched chroma energy and at least two pitched attacks in both windows (`_repetition_support`). Transform support is evaluated separately for melody and for chroma.
+- Policy B activation is a second choice. `_support_first_candidate` keeps the higher fit among sources that pass support. That writes `transposition_activation_fit` / `transposition_activation_source` and the inversion pair. `activation_source` can be `"melody"`, `"chroma"`, or `"none"`, and it can differ from `source_transposition` or `source_inversion`. When they differ, `transposition_k` and `inversion_axis` still belong to the raw-best route. They describe the active supported transformation only when the raw source equals the activation source.
 
-**Output.** `S_repetition`, `S_transposition`, `S_inversion`, `transposition_k`, `transposition_confidence`, `inversion_axis`, `inversion_confidence`, the source labels, and the support flags and reasons. Policy B then keeps an activation fit only from a supported source (`transposition_activation_fit`, `inversion_activation_fit`).
+**Output.** `S_repetition`, `S_transposition`, `S_inversion` (raw-best scores), `transposition_k`, `transposition_confidence`, `inversion_axis`, `inversion_confidence`, `source_transposition`, `source_inversion`, the activation fit and activation source, and the support flags and reasons.
 
-**Why.** Module 1’s “winning transformation parameter” is this `k` or axis, not the song-level `melodic_transposition_k`. Module 2 needs the score on every window, including windows that fail support, so a later delta is a difference of stored fits rather than a missing row.
+**Why.** The raw-best `k` or axis is the parameter of whichever measurement scored higher before support. It is not automatically the parameter of the group that Policy B activates. Active continuation sets later use `transposition_activation_fit` and `inversion_activation_fit` (`_activation_cont_map`), not the raw `S_transposition` / `S_inversion` alone. Module 2 still needs a score on every window, including windows that fail support, so a later delta is a difference of stored fits rather than a missing row.
 
 **Source.** `src/midi_symmetry/symmetry_state.py`, `_continuation`. The long support bookkeeping after the score choice is omitted.
 
@@ -307,7 +309,7 @@ else:
     t_score, t_src, t_k = chroma_t, "chroma", int(tr_k) if chroma_t > 0 else None
 ```
 
-`tr_k` and `tr_fit` come from `_best_rotation` on the previous and current chroma, a few lines above this excerpt.
+`tr_k` and `tr_fit` come from `_best_rotation` on the previous and current chroma, a few lines above this excerpt. This block stores the raw-best route (`t_src`, `t_k`). `transposition_activation_source` is assigned later, by `_support_first_candidate`, and is not part of this excerpt. The inversion pair follows the same pattern.
 
 ## Stage 9 — active local state (derived)
 

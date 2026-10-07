@@ -65,7 +65,7 @@ There are 13 timelines and 8 windows each: the 10 synthetic `STATE_CASES` plus t
 
 `symmetry_transitions.csv` already contains the Step 11 factorized columns (`occupy_establishment_change`, `occupy_membership_change`, `continuation_establishment_change`, `continuation_membership_change`, kept/lost/gained group lists, and per-group score deltas) **and** the legacy `transition_type`. The Shiny Transitions tab does not display the factorized columns. The EDA can still use them from the CSV.
 
-Scope limit from `docs/STEP_11_FACTORIZED_TRANSITIONS.md`: the ten synthetic cases are the controlled Step 10 Policy B comparison. The three real-MIDI timeline rows are committed example timelines. That memo treats them as a factorization of the historical committed timeline, not as a fresh re-parse of those MIDI files under the current support rules. Report them as examples. Do not generalize them to the 2481-track sample.
+The current `analysis/validation` example timelines, including the three real-MIDI ids, were freshly rescored in Step 12 under current `main`, after Steps 10 and 11. `docs/STEP_11_FACTORIZED_TRANSITIONS.md` is a historical Step 11 comparison. Do not use that memo to judge whether the current validation CSVs are fresh. The three real-MIDI rows are still only three examples. Do not generalize them to the 2481-song sample.
 
 ### What Shiny actually loads
 
@@ -90,44 +90,48 @@ Use these names in the report so a song-level mean is not described as a local s
 
 ## Three hypotheses
 
-Each question is answerable from tables that already exist. The result to report is a comparison that is in those tables, or a plot made from those columns without refitting a threshold.
+Each question is a question about the data, answerable from tables that already exist. The result to report is a comparison that is in those tables, or a plot made from those columns without refitting a threshold. The headings below are the three questions. The lists under them are the columns and plots that can address them.
 
-### Hypothesis 1 — local structure (Module 1)
+### Hypothesis 1 — Local symmetry structure varies across windows, and within-window occupation does not necessarily identify how the previous passage continues (Module 1)
 
-**Question.** In one committed timeline, which symmetry is active inside a window: within-window necklace occupation (rotation, reflection), or continuation of the previous window (repetition, transposition, inversion)? Do the stored parameter and the support flag agree with that active set?
+**Question.** Local symmetry structure varies across windows, and within-window occupation does not necessarily identify how the previous passage continues.
 
-**Why this question.** It is the Module 1 question (“what mathematical structure is present here?”) on data the app already shows, without pretending the user can upload a MIDI file or drag a time range.
+**Why this question.** It is the Module 1 data question (“what mathematical structure is present here?”) on windows the app already shows, without pretending the user can upload a MIDI file or drag a time range.
 
-**Dataset.** `analysis/validation/symmetry_states.csv`. Demonstrate on two timelines that the catalog already names: `preservation_aaaa` and `transform_sequence`. Optionally check one real id, `TRLLLJH12903CC3D7C`, as an example only.
+**Dataset.** `analysis/validation/symmetry_states.csv`. These rows were freshly rescored in Step 12. Compare windows within a timeline, and compare `preservation_aaaa` with `transform_sequence`. Optionally include one real id, `TRLLLJH12903CC3D7C`, as one of the three real examples only.
 
 **Variables.**
 
 - Identity and time: `song_id`, `window_index`, `start_time`, `end_time`, `n_notes`, `n_pitched`, `n_distinct_onsets`.
-- Occupy scores and parameters: `S_rotation`, `S_reflection`, `rotation_offset`, `reflection_axis`.
-- Continuation scores and parameters: `S_repetition`, `S_transposition`, `S_inversion`, `transposition_k`, `transposition_confidence`, `source_transposition`, `inversion_axis`, `inversion_confidence`, `source_inversion`.
+- Occupy scores and raw necklace parameters: `S_rotation`, `S_reflection`, `rotation_offset`, `reflection_axis`.
+- Continuation scores: `S_repetition`, `S_transposition`, `S_inversion`.
+- Raw-best continuation parameters and the route that produced them: `transposition_k`, `transposition_confidence`, `source_transposition`, `inversion_axis`, `inversion_confidence`, `source_inversion`.
+- Policy B activation route, which can differ: `transposition_activation_fit`, `transposition_activation_source`, `inversion_activation_fit`, `inversion_activation_source`.
 - Support: `rotation_support_eligible`, `reflection_support_eligible`, `repetition_support_eligible`, `transposition_support_eligible`, `inversion_support_eligible`, and the matching `*_support_reason` columns.
 - Active state already computed at `ACTIVE_MIN = 0.70`: `occupy_actives`, `transform_actives`, `active_groups`, `dominant_g`, `n_active`, `ambiguous`, `competitor_g`.
 
 Do not re-threshold these flags. The CSV is the result of the current code.
 
+`transposition_k` and `inversion_axis` are the raw-best transformation parameters. They describe the active supported transformation only when `source_transposition == transposition_activation_source` (and the same for inversion). Under Policy B, `_support_first_candidate` picks the best *supported* source, so `transposition_activation_source` can be the other route, or `"none"`, while `transposition_k` still belongs to `source_transposition`. Do not read the stored `k` or axis as the parameter of the active supported transformation when those two source fields differ. The same split holds for `inversion_axis`, `source_inversion`, and `inversion_activation_source`.
+
 **Analysis / plot.**
 
-- A line plot of `S_rotation`, `S_reflection`, `S_repetition`, `S_transposition`, and `S_inversion` against `window_index`, one panel per timeline. That is the same split the Symmetry state tab draws.
-- A small table for the same windows: active sets, the winning parameter (`rotation_offset` or `reflection_axis` for occupy; `transposition_k` or `inversion_axis` for continuation), confidence, `source_transposition` / `source_inversion`, and the support flags.
+- A line plot of `S_rotation`, `S_reflection`, `S_repetition`, `S_transposition`, and `S_inversion` against `window_index`, one panel per timeline. That is the same split the Symmetry state tab draws. Variation of these five scores across `window_index` is the first half of the question.
+- A small table for the same windows: `occupy_actives`, `transform_actives`, the raw-best parameters (`rotation_offset`, `reflection_axis`, `transposition_k`, `inversion_axis`), `source_transposition`, `transposition_activation_source`, `source_inversion`, `inversion_activation_source`, and the support flags. Call `k` or the inversion axis the active supported parameter only on rows where the raw source equals the activation source.
 
-**What would answer it.** On `preservation_aaaa`, continuation actives settle on repetition while occupy can stay high. On `transform_sequence`, continuation actives settle on transposition, with a non-null `transposition_k`, while occupy scores stay high. If those two timelines differ in `transform_actives` and in the parameter column, and the support flag for the reported active group is true, the local structure is the split vector plus its parameter, not one song-level symmetry number.
+**What would answer it.** Occupation stays high on both `preservation_aaaa` and `transform_sequence` (`S_rotation` near 1, occupy actives `rotation,reflection`). Continuation does not: later windows of `preservation_aaaa` list repetition among `transform_actives`, and later windows of `transform_sequence` list transposition. If occupy can stay saturated while the continuation set changes, within-window occupation does not identify how the previous passage continues. That is a fact about these windows, not a check that a function returns its own input.
 
-**What can be concluded.** For these committed windows, occupation of the bar and continuation of the previous window are different measurements. A high `S_rotation` does not identify the continuation. `source_transposition = "melody"` means the ordered top-voice alignment won; `"chroma"` means the pitch-class histogram rotation won. The Symmetry state tab already shows the five scores, `transposition_k`, and `inversion_axis`. It does not show `rotation_offset`, `reflection_axis`, or the support columns, even though they are in the CSV.
+**What can be concluded.** Across these committed windows, local scores and active sets are not constant, and a high `S_rotation` does not name the continuation. `source_transposition = "melody"` means the raw comparison preferred the ordered top-voice alignment; `"chroma"` means it preferred the pitch-class histogram rotation. That label matches the route Policy B activated only when it equals `transposition_activation_source`. The Symmetry state tab already shows the five scores, `transposition_k`, and `inversion_axis`. It does not show `rotation_offset`, `reflection_axis`, either source field, the activation source, or the support columns, even though they are in the CSV. A `k` on that tab is the raw-best parameter.
 
-**What cannot be concluded.** That the same split holds for the 2481 extracted songs (`songs.csv` has no `S_*` columns). That a listener hears the active label. That the user can point the app at an arbitrary MIDI or an arbitrary bar: the app only offers the 13 committed `song_id` values, and it does not offer a window picker or a threshold slider. Support eligibility is a gate on whether a score may become active. It is not independent evidence that the passage is musically a sequence.
+**What cannot be concluded.** That the same split holds for the 2481 extracted songs (`songs.csv` has no `S_*` columns). That a listener hears the active label. That the user can point the app at an arbitrary MIDI or an arbitrary bar: the app only offers the 13 committed `song_id` values, and it does not offer a window picker or a threshold slider. That every displayed `transposition_k` is the parameter of the supported active transposition. Support eligibility is a gate on whether a score may become active. It is not independent evidence that the passage is musically a sequence. The three real-MIDI timelines are three examples from the Step 12 rescore, not a sample of the 2481 songs.
 
-### Hypothesis 2 — change along the song (Module 2)
+### Hypothesis 2 — Changes in occupation and continuation need not occur at the same time, so a single combined transition label can hide different temporal behaviors (Module 2)
 
-**Question.** Along one timeline, do occupy and continuation change separately, and does the legacy `transition_type` hide a change that the Step 11 fields record?
+**Question.** Changes in occupation and continuation need not occur at the same time, so a single combined transition label can hide different temporal behaviors.
 
-**Why this question.** Module 2 asks how structure evolves. The committed transition table already stores both descriptions. The app plots only the legacy word.
+**Why this question.** Module 2 asks how structure evolves through a song. The current transition table stores occupy change and continuation change separately, and it also stores one combined `transition_type`. The app plots only that combined word.
 
-**Dataset.** `analysis/validation/symmetry_transitions.csv`, joined to `symmetry_states.csv` on `song_id` and `window_index`. Primary demonstration: `rotation_to_reflection` and `break_aaab`, because `docs/STEP_11_FACTORIZED_TRANSITIONS.md` already records windows where the two blocks disagree. Use the other synthetic cases as replication, not as a new corpus.
+**Dataset.** `analysis/validation/symmetry_transitions.csv`, joined to `symmetry_states.csv` on `song_id` and `window_index`. Both files are the Step 12 rescore. Read the patterns from these CSVs. Do not treat `docs/STEP_11_FACTORIZED_TRANSITIONS.md` as a description of whether this file is current. Useful timelines in the current CSV: `rotation_to_reflection` and `break_aaab`. Use the other synthetic cases as further windows in the same 13-timeline set, not as a new corpus.
 
 **Variables.**
 
@@ -143,17 +147,17 @@ Do not re-threshold these flags. The CSV is the result of the current code.
 - A count of windows where the occupy membership change is not `"none"` while the continuation membership change is `"none"`, and the reverse. Window `t0` is occupy `initial` and continuation `unobserved`. Continuation deltas are null at `t0` and `t1`. Do not treat those nulls as zero change.
 - The existing Shiny tiles of `occupy_actives` versus `transform_actives` are the picture of membership. The factorized labels are the picture of *how the set changed*. They are not the same plot.
 
-**What would answer it.** If a window’s occupy label and continuation label differ, or a score delta moves in one block while the other block’s membership change is `"none"`, the song’s structure is not one transition word. The memo’s `rotation_to_reflection` rows are the clearest committed example: at some windows the legacy type is `transform`, `new_established`, or `breaking` while the two blocks tell different stories. `break_aaab` is the example where continuation membership contracts or expands while occupy membership stays `"none"`, and the legacy type still says `breaking` or `new_established`.
+**What would answer it.** A window whose occupy establishment or membership changes while continuation does not, or the reverse, answers the timing half. In the current `rotation_to_reflection` rows, occupy membership moves (`lost` / `contracted`, `newly_established` / `expanded`) on windows whose continuation membership is `partial_reconfiguration` or `none`. In the current `break_aaab` rows, continuation membership contracts and then expands while occupy membership stays `"none"`. On those windows the single `transition_type` is still one word (`transform`, `new_established`, or `breaking`). If one label covers two different block behaviors, the combined label hides a temporal difference that the separate columns show.
 
-**What can be concluded.** On these 13 timelines, Step 11 fields are in the CSV and are more specific than `transition_type`. `transition_type` remains a continuation-first label with a narrow occupy override (`symmetry_state._build_transitions`). Persistence, recovery, and regime flags are still defined from that legacy word. `B_g` is “an expected established group failed to continue.” It is not a section boundary. The validation write-up already treats boundary F1 for production `B_t` as a dropped claim.
+**What can be concluded.** On these 13 timelines, occupy change and continuation change are not the same series, and `transition_type` does not preserve that split. `transition_type` remains a continuation-first label with a narrow occupy override (`symmetry_state._build_transitions`). Persistence, recovery, and regime flags are still defined from that legacy word. `B_g` is “an expected established group failed to continue.” It is not a section boundary. The validation write-up already treats boundary F1 for production `B_t` as a dropped claim.
 
-**What cannot be concluded.** A rate of breaking or transformation in the 2481-song sample. Those songs have no factorized transition rows. A claim that `transition_type` equals the factorized description. A claim that the three real MIDI timelines were regenerated with the current support rules. A claim that the Transitions tab already exposes Step 11: the rendered table’s columns are `transition_type`, `from_g`, `to_g`, parameters, a subset of `B_*`, and the legacy recovery flags (`shiny/app.R`, `output$trans_table`).
+**What cannot be concluded.** A rate of breaking or transformation in the 2481-song sample. Those songs have no factorized transition rows. A claim that `transition_type` equals the occupy block or the continuation block. A claim that the three real-MIDI examples stand in for that sample: they were rescored in Step 12, and they are still three files. A claim that the Transitions tab already exposes the separate fields: the rendered table’s columns are `transition_type`, `from_g`, `to_g`, parameters, a subset of `B_*`, and the legacy recovery flags (`shiny/app.R`, `output$trans_table`).
 
-### Hypothesis 3 — relationships across songs (Module 3)
+### Hypothesis 3 — Across songs, rhythmic and pitch structural summaries have distinct distributions and relationships, while observed associations with available popularity variables are weak and exploratory (Module 3)
 
-**Question.** Across the 2481 scored MSD tracks, how are the song-level rhythm and pitch symmetry summaries distributed, how strongly do those summaries co-vary, and how does that co-variation compare with their association with the popularity fields that are actually populated?
+**Question.** Across songs, rhythmic and pitch structural summaries have distinct distributions and relationships, while observed associations with available popularity variables are weak and exploratory.
 
-**Why this question.** Module 3 asks for distributions, a scatter or correlation, and a group comparison or regression only where the columns support it. This question uses the extracted sample. It does not pretend the local `S_t` timelines are a 2481-song panel, and it does not invent a genre or popularity result beyond the tables already written.
+**Why this question.** Module 3 asks what patterns appear across many songs: distributions, a scatter or correlation, and a group comparison or regression only where the columns support it. This question uses the extracted sample. It does not treat the local `S_t` timelines as a 2481-song panel, and it does not replace the committed popularity correlations with a stronger claim.
 
 **Datasets and variables.**
 
@@ -170,7 +174,7 @@ Do not re-threshold these flags. The CSV is the result of the current code.
 - If a regression is shown, use the OLS columns already in `correlations.csv` (`popularity ~ score`) and say what they are. Do not fit a new model that treats genre or hotttnesss as an outcome the project is optimizing.
 - If the genre Kruskal–Wallis table is shown, print `N`, the group sizes, and the metric name from `D_genre.csv`.
 
-**What would answer it.** The structural question is answered by the spread in `A_descriptive.csv` and by a non-identity correlation in `feature_correlations.csv`: songs are not identical in these summaries, and some summaries move together for algebraic reasons while others do not. The popularity comparison is answered by the committed study text, which should be quoted rather than recomputed into a stronger claim: the strongest `|r|` versus `song_hotttnesss` in `analysis/studies/FINDINGS.md` is `contextual_breaking_max` at about −0.051 (N=1306, FDR not small). Song-level listening associations in that file are similarly small. Artist-level familiarity versus `contextual_breaking_mean` is the strongest committed `|r|` among symmetry features (about −0.086, N=2480) and is still an artist-level field, not a recording-level effect.
+**What would answer it.** Distinct distributions are the spread and center in `A_descriptive.csv`: rhythm components and pitch components do not share one profile (rotational rhythm sits high; sequential contour sits low). A relationship is a non-identity pair in `feature_correlations.csv`. Pairs with `algebraic_identity` true, such as `R_b` with `R_s`, are the same measurement written twice and do not answer the question. The popularity half is the committed study text, quoted rather than recomputed into a stronger claim: the strongest `|r|` versus `song_hotttnesss` in `analysis/studies/FINDINGS.md` is `contextual_breaking_max` at about −0.051 (N=1306, FDR not small). Song-level listening associations in that file are similarly small. Artist-level familiarity versus `contextual_breaking_mean` is the strongest committed `|r|` among symmetry features (about −0.086, N=2480) and is still an artist-level field. Those associations are weak and exploratory.
 
 **What can be concluded.** On this stratified LMD-matched sample (seed `20260914`, 2481 readable tracks, one MIDI per track), song-level symmetry summaries have the distributions in `A_descriptive.csv`. Associations with Echo Nest buzz and Taste Profile plays are the correlations already stored, on the rows where those fields are non-missing. `R_s` and `P_s` are compatibility averages. `R_s` is not a balanced rhythm summary (the validation notes describe it as IOI-dominated). A genre test exists only for the 760 labeled rows in `D_genre.csv`, and several genres have fewer than 10 tracks.
 
@@ -180,7 +184,7 @@ Do not re-threshold these flags. The CSV is the result of the current code.
 
 | Hypothesis | Show in the report from the CSV | What the current app already shows | What to call planned |
 | --- | --- | --- | --- |
-| 1 | Scores, parameters, support flags on one timeline | Symmetry state tab: five `S_t` lines, active-set tiles, `transposition_k`, `inversion_axis` | MIDI upload, free window choice, symmetry-type picker, threshold slider, support columns, `rotation_offset` / `reflection_axis` |
+| 1 | Score lines across windows; occupy actives versus continuation actives; raw-best `k` / axis beside activation source | Symmetry state tab: five `S_t` lines, active-set tiles, raw-best `transposition_k` and `inversion_axis` | MIDI upload, free window choice, symmetry-type picker, threshold slider, support columns, `rotation_offset` / `reflection_axis`, raw source versus activation source |
 | 2 | Factorized occupy and continuation labels and score deltas | Transitions tab: `transition_type` strip, `B_g` lines, legacy recovery columns | Step 11 fields on that tab |
 | 3 | Distributions, feature–feature correlation, the committed popularity and genre summaries with their N | Popularity analysis scatter and Studies A, B, D, F, I tables | A general feature-vs-feature explorer, a genre filter, summary-table upload |
 
