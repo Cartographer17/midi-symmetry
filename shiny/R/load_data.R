@@ -112,6 +112,21 @@ load_analysis <- function(data_dir = find_data_dir()) {
       file.path("analysis", "features", "windows.csv"),
       file.path("data", "windows_sample.csv")
     )),
+    # Module 3 prefers the song-level feature table. joined.csv is the fallback.
+    # guess_max = Inf: two spacing columns are blank until late rows, and the
+    # default guess would type them as logical and drop the numeric values.
+    songs = load_optional_csv(c(
+      file.path("..", "analysis", "features", "songs.csv"),
+      file.path("analysis", "features", "songs.csv"),
+      file.path("data", "songs.csv"),
+      file.path("shiny", "data", "songs.csv")
+    ), guess_max = Inf),
+    feature_correlations = load_optional_csv(c(
+      file.path("..", "analysis", "validation", "feature_correlations.csv"),
+      file.path("analysis", "validation", "feature_correlations.csv"),
+      file.path("data", "validation", "feature_correlations.csv"),
+      file.path("shiny", "data", "validation", "feature_correlations.csv")
+    )),
     studies = load_studies(),
     validation = load_validation()
   )
@@ -126,10 +141,15 @@ find_existing <- function(candidates) {
 }
 
 
-load_optional_csv <- function(candidates) {
+load_optional_csv <- function(candidates, guess_max = 1000) {
   path <- find_existing(candidates)
   if (is.null(path)) return(NULL)
-  readr::read_csv(path, show_col_types = FALSE, na = c("", "NA", "NaN"))
+  readr::read_csv(
+    path,
+    show_col_types = FALSE,
+    na = c("", "NA", "NaN"),
+    guess_max = guess_max
+  )
 }
 
 

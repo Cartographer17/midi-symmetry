@@ -21,8 +21,12 @@ ui <- page_navbar(
   ),
   fillable = FALSE,
   nav_panel("Overview", overview_tab_ui(analysis)),
+  # Module 1 — Local Symmetry Explorer: "What mathematical structure is present here?"
   nav_panel("Symmetry state", state_tab_ui(analysis)),
+  # Module 2 — Symmetry Dynamics Explorer: "How does structure evolve through the song?"
   nav_panel("Transitions", transitions_tab_ui(analysis)),
+  # Module 3 — Across-Song Relationship Explorer: "What patterns and relationships appear across many songs?"
+  nav_panel("Across songs", structural_tab_ui(analysis)),
   nav_panel("Validation", verdicts_tab_ui(analysis)),
   nav_panel("Algorithms", algorithms_tab_ui()),
   nav_panel("Scores", scores_tab_ui()),
@@ -329,6 +333,60 @@ server <- function(input, output, session) {
     dplyr::filter(tr, .data$song_id == selected_timeline())
   })
 
+  # Plotted window. A timeline change pins this to the first stored
+  # window_index. A later window_index choice (Module 1 or Module 2) updates it.
+  pinned_window <- reactiveVal(NA_integer_)
+  resetting_window <- reactiveVal(FALSE)
+
+  # Module 1 window selector follows the selected timeline and defaults to
+  # the first window_index stored for that timeline. Module 2 uses the same
+  # window (window_index_t is kept in sync).
+  observeEvent(selected_timeline(), {
+    st <- analysis$validation$states
+    if (is.null(st) || nrow(st) == 0) return()
+    id <- selected_timeline()
+    wins <- window_choice_values(st$window_index[st$song_id == id])
+    first <- if (length(wins)) wins[[1]] else NULL
+    pinned_window(if (length(wins)) as.integer(first) else NA_integer_)
+    resetting_window(TRUE)
+    updateSelectInput(session, "window_index", choices = wins, selected = first)
+    updateSelectInput(session, "window_index_t", choices = wins, selected = first)
+    resetting_window(FALSE)
+  }, ignoreInit = FALSE)
+
+  observeEvent(input$window_index, {
+    if (isTRUE(isolate(resetting_window()))) return()
+    if (!is.null(input$window_index_t) && !identical(input$window_index_t, input$window_index)) {
+      updateSelectInput(session, "window_index_t", selected = input$window_index)
+    }
+    w <- suppressWarnings(as.integer(input$window_index))
+    if (length(w) == 1 && !is.na(w)) pinned_window(w)
+  }, ignoreInit = TRUE)
+  observeEvent(input$window_index_t, {
+    if (isTRUE(isolate(resetting_window()))) return()
+    if (!is.null(input$window_index) && !identical(input$window_index, input$window_index_t)) {
+      updateSelectInput(session, "window_index", selected = input$window_index_t)
+    }
+    w <- suppressWarnings(as.integer(input$window_index_t))
+    if (length(w) == 1 && !is.na(w)) pinned_window(w)
+  }, ignoreInit = TRUE)
+
+  selected_window_index <- reactive({
+    st <- states_sel()
+    wins <- suppressWarnings(as.integer(st$window_index))
+    w <- pinned_window()
+    if (length(w) != 1 || is.na(w) || !(w %in% wins)) {
+      return(first_window_index(wins))
+    }
+    as.integer(w)
+  })
+
+  window_state <- reactive({
+    st <- states_sel()
+    w <- selected_window_index()
+    dplyr::filter(st, as.integer(.data$window_index) == as.integer(w))
+  })
+
   output$timeline_blurb <- renderUI({
     tid <- selected_timeline()
     meta <- TIMELINE_CATALOG[match(tid, TIMELINE_CATALOG$id), ]
@@ -384,7 +442,24 @@ server <- function(input, output, session) {
       labs(x = "window", y = "S_t", color = "component", linetype = "split") +
       theme_minimal(base_size = 13) +
       theme(panel.grid.minor = element_blank())
-    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+    # Marker only. Scores and thresholds are the stored CSV values.
+    w <- selected_window_index()
+    if (length(w) == 1 && !is.na(w)) {
+      ring <- long[as.integer(long$window_index) == as.integer(w), , drop = FALSE]
+      if (nrow(ring) > 0) {
+        p <- p + geom_point(
+          data = ring,
+          aes(x = window_index, y = score),
+          inherit.aes = FALSE,
+          shape = 21,
+          size = 4.2,
+          stroke = 1.05,
+          fill = NA,
+          color = "#922b21"
+        )
+      }
+    }
+    mark_selected_window(ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 36)), w)
   })
 
   output$state_active_plot <- renderPlotly({
@@ -413,18 +488,12 @@ server <- function(input, output, session) {
   })
 
   output$state_param_table <- DT::renderDT({
-    st <- states_sel()
-    keep <- intersect(
-      c(
-        "window_index", "dominant_g", "active_groups", "n_active", "ambiguous", "competitor_g",
-        "transposition_k", "transposition_confidence", "inversion_axis", "inversion_confidence",
-        "periodicity_lag", "periodicity_lag_confidence", "periodicity_lag_is_one",
-        "previous_window_error", "S_repetition", "S_transposition", "S_inversion",
-        "S_rotation", "S_reflection"
-      ),
-      names(st)
+    detail <- module1_window_detail(window_state())
+    DT::datatable(
+      detail,
+      rownames = FALSE,
+      options = list(pageLength = 40, scrollX = TRUE, ordering = FALSE, dom = "t")
     )
-    DT::datatable(st[, keep, drop = FALSE], rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE))
   })
 
   output$trans_type_plot <- renderPlotly({
@@ -446,7 +515,8 @@ server <- function(input, output, session) {
       labs(x = "window", y = NULL, fill = "type") +
       theme_minimal(base_size = 13) +
       theme(panel.grid = element_blank())
-    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+    # Legacy / compatibility strip. transition_type is not a Step 11 factor.
+    mark_selected_window(ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 36)), selected_window_index())
   })
 
   output$trans_b_plot <- renderPlotly({
@@ -522,21 +592,107 @@ server <- function(input, output, session) {
       ), names(g)), 3)
   })
 
+  output$trans_step11_plot <- renderPlot({
+    print(step11_strip_plot(step11_strip_data(trans_sel(), states_sel(), selected_window_index())))
+  })
+
+  output$trans_step11_caption <- renderUI({
+    strip <- step11_strip_data(trans_sel(), states_sel(), selected_window_index())
+    if (nrow(strip) == 0) return(NULL)
+    sel <- strip[strip$selected %in% TRUE, , drop = FALSE]
+    if (nrow(sel) == 0) sel <- strip
+    bits <- vapply(seq_len(nrow(sel)), function(i) {
+      paste0(
+        "<strong>", sel$block[[i]], "</strong> window ", sel$window_index[[i]],
+        ": CURRENT MEMBERSHIP (", sel$current_membership_field[[i]], ") ",
+        sel$current_membership[[i]],
+        "; MEMBERSHIP CHANGE ", sel$membership_change[[i]],
+        " (", sel$establishment[[i]], ")"
+      )
+    }, character(1))
+    HTML(paste0("<p class=\"ms-prose mb-0\">", paste(bits, collapse = "<br>"), "</p>"))
+  })
+
+  output$trans_step11_table <- DT::renderDT({
+    tr <- trans_sel()
+    tab <- as_text_columns(step11_table_frame(tr, analysis$validation$states))
+    highlight_window_dt(
+      DT::datatable(
+        tab,
+        rownames = FALSE,
+        filter = "top",
+        options = list(pageLength = 8, scrollX = TRUE)
+      ),
+      selected_window_index()
+    )
+  })
+
   output$trans_table <- DT::renderDT({
     tr <- analysis$validation$transitions
     req(!is.null(tr))
     show <- dplyr::filter(tr, .data$song_id == selected_timeline())
-    keep <- intersect(
-      c(
-        "window_index", "transition_type", "from_g", "to_g", "prior_actives", "current_actives",
-        "transposition_k", "inversion_axis", "periodicity_lag", "previous_window_error",
-        "B_repetition", "B_transposition", "B_inversion", "B_max", "B_argmax",
-        "temporary_break", "material_recovered", "regime_change", "state_persistence", "break_duration"
+    # Legacy / compatibility diagnostics, including transition_type.
+    highlight_window_dt(
+      DT::datatable(
+        as_text_columns(legacy_transition_table(show)),
+        rownames = FALSE,
+        filter = "top",
+        options = list(pageLength = 8, scrollX = TRUE)
       ),
-      names(show)
+      selected_window_index()
     )
-    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE, filter = "top",
-                  options = list(pageLength = 8, scrollX = TRUE))
+  })
+
+  structural_frame <- reactive({
+    structural_song_frame(analysis)
+  })
+
+  output$struct_identity_warning <- renderUI({
+    req(input$struct_x, input$struct_y)
+    identity_warning_ui(algebraic_identity_note(
+      input$struct_x, input$struct_y, analysis$feature_correlations
+    ))
+  })
+
+  structural_stats <- reactive({
+    req(input$struct_x, input$struct_y)
+    structural_association(structural_frame(), input$struct_x, input$struct_y)
+  })
+
+  output$struct_n <- renderText(as.character(structural_stats()$n))
+  output$struct_r <- renderText(fmt_num(structural_stats()$pearson))
+  output$struct_rho <- renderText(fmt_num(structural_stats()$spearman))
+
+  output$struct_blurb <- renderUI({
+    s <- structural_stats()
+    tags$ul(
+      tags$li(sprintf("N = %s finite pairs.", s$n)),
+      tags$li(HTML(sprintf("Pearson <em>r</em> = %s.", fmt_num(s$pearson)))),
+      tags$li(HTML(sprintf("Spearman ρ = %s.", fmt_num(s$spearman))))
+    )
+  })
+
+  output$struct_scatter <- renderPlotly({
+    req(input$struct_x, input$struct_y)
+    pts <- structural_points(structural_frame(), input$struct_x, input$struct_y)
+    if (nrow(pts) < 3) return(empty_plot("Not enough finite pairs for this structural pair"))
+    bits <- rep("", nrow(pts))
+    add_bit <- function(acc, values) {
+      values <- as.character(values)
+      values[is.na(values)] <- ""
+      ifelse(nzchar(acc) & nzchar(values), paste(acc, values, sep = "\n"), paste0(acc, values))
+    }
+    if ("artist" %in% names(pts)) bits <- add_bit(bits, pts$artist)
+    if ("title" %in% names(pts)) bits <- add_bit(bits, pts$title)
+    if ("msd_track_id" %in% names(pts)) bits <- add_bit(bits, pts$msd_track_id)
+    if ("song_id" %in% names(pts)) bits <- add_bit(bits, pts$song_id)
+    pts$hover <- bits
+    p <- ggplot(pts, aes(x = x, y = y, text = hover)) +
+      geom_point(alpha = 0.45, color = "#0e7c66", size = 1.5) +
+      labs(x = input$struct_x, y = input$struct_y) +
+      theme_minimal(base_size = 13) +
+      theme(panel.grid.minor = element_blank())
+    ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
   })
 
   output$overview_verdicts <- renderUI({
@@ -608,4 +764,5 @@ server <- function(input, output, session) {
   })
 }
 
-shinyApp(ui, server)
+shiny_app <- shinyApp(ui, server)
+shiny_app
