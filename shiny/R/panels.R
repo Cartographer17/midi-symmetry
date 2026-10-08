@@ -479,7 +479,9 @@ structural_tab_ui <- function(analysis) {
             p(
               "Each point is one song in ", tags$code(src),
               sprintf(" (N rows loaded = %s).", if (is.null(frame)) 0 else nrow(frame)),
-              " Pearson r, Spearman rho, and N below use the finite pairs for the selected columns."
+              " Pearson r, Spearman rho, and N below use the finite corpus pairs for the selected columns. ",
+              "An uploaded MIDI, when both axes exist on its summary, is drawn as a distinguished overlay and is not included in those statistics. ",
+              "The corpus is not a normative population."
             ),
             p(
               "Algebraic identities, including ",
@@ -495,9 +497,11 @@ structural_tab_ui <- function(analysis) {
               " in ", tags$code("feature_correlations.csv"), " when that file is loaded."
             ),
             uiOutput("struct_identity_warning"),
+            uiOutput("struct_overlay_note"),
             uiOutput("struct_blurb")
           )
         ),
+        uiOutput("uploaded_song_summary"),
         bslib::layout_column_wrap(
           width = 1 / 3,
           kpi_card("N finite pairs", textOutput("struct_n", inline = TRUE)),

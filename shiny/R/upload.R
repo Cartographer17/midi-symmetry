@@ -1,0 +1,572 @@
+# Researcher-use upload helpers.
+# These functions load tables produced by `midi-symmetry state-export`.
+# They do not rescore, re-threshold, or rewrite Step 10 / Step 11 fields.
+#
+# Python assumption: the Shiny process runs `midi-symmetry` (from
+# `pip install -e .`) or `python3 -m midi_symmetry` when that console script
+# is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
+# verified locally. Cloud deployment is not claimed.
+
+RESEARCHER_EXPORT_FILES <- c(
+  "song.csv", "states.csv", "transitions.csv", "manifest.json"
+)
+
+researcher_privacy_note <- function() {
+  paste(
+    "The MIDI is analyzed for the current Shiny session.",
+    "The app does not add it to the committed research corpus.",
+    "Session-generated analysis is separate from the built-in examples."
+  )
+}
+
+researcher_limitations <- function() {
+  c(
+    "This MVP supports one uploaded MIDI at a time.",
+    "Local analysis uses 8 equal-time windows.",
+    "The current parser exposes one beats_per_bar value for the performance. Changing time signatures are not modeled as a time-varying meter in this MVP.",
+    "No listener or perceptual validation is implied. The 23/23 synthetic oracle is not a perceptual-validation claim.",
+    "Thresholds and support cuts are fixed documented defaults (ACTIVE_MIN = 0.70). They are not fitted to the uploaded file.",
+    "Upload analysis does not join MSD popularity, Taste Profile, or tagtraum metadata.",
+    "The Module 3 overlay compares the uploaded structural summary with the existing corpus. It does not turn the uploaded file into a corpus member, and the corpus is not a normative population.",
+    "Summary-table upload is not implemented. Batch MIDI upload is future work.",
+    "The app calls a local Python command. It was verified locally. Cloud deployment is not claimed."
+  )
+}
+
+researcher_source_ui <- function() {
+  bslib::card(
+    class = "mb-3 researcher-source",
+    bslib::card_header("Data source"),
+    bslib::card_body(
+      radioButtons(
+        "data_source",
+        NULL,
+        choices = c("Built-in examples" = "builtin", "Uploaded MIDI" = "upload"),
+        selected = "builtin",
+        inline = TRUE
+      ),
+      p(
+        class = "upload-note mb-2",
+        "Built-in examples are the committed timelines and the 2,481-row corpus. ",
+        "Uploaded MIDI applies to Symmetry state, Transitions, and Across songs."
+      ),
+      conditionalPanel(
+        condition = "input.data_source == 'upload'",
+        fileInput(
+          "midi_file",
+          "One MIDI file (.mid or .midi)",
+          accept = c(".mid", ".midi", "audio/midi", "audio/x-midi"),
+          multiple = FALSE
+        ),
+        p(class = "upload-note", researcher_privacy_note()),
+        uiOutput("upload_status"),
+        uiOutput("download_panel"),
+        tags$details(
+          class = "upload-limits",
+          tags$summary("Upload assumptions and limitations"),
+          tags$ul(lapply(researcher_limitations(), tags$li))
+        )
+      )
+    )
+  )
+}
+
+safe_song_id <- function(name) {
+  base <- basename(as.character(if (is.null(name) || !nzchar(name)) "upload" else name))
+  stem <- sub("\\.[^.]+$", "", base)
+  cleaned <- gsub("[^A-Za-z0-9._-]", "_", stem)
+  cleaned <- gsub("^[._-]+|[._-]+$", "", cleaned)
+  if (!nzchar(cleaned)) cleaned <- "upload"
+  if (grepl("^[0-9]", cleaned)) cleaned <- paste0("s_", cleaned)
+  substr(cleaned, 1, 80)
+}
+
+display_upload_name <- function(name) {
+  base <- basename(as.character(if (is.null(name)) "" else name))
+  base <- gsub("[\r\n]", "", base)
+  if (!nzchar(base)) return("Uploaded MIDI")
+  substr(base, 1, 180)
+}
+
+upload_point_label <- function(display_name) {
+  name <- display_upload_name(display_name)
+  if (identical(name, "Uploaded MIDI")) return(name)
+  paste0("Uploaded MIDI: ", name)
+}
+
+validate_midi_upload <- function(datapath, filename) {
+  if (!is.null(filename) && length(filename) > 1) {
+    return("This MVP accepts one MIDI file at a time.")
+  }
+  ext <- tolower(tools::file_ext(if (is.null(filename) || !length(filename)) "" else filename[[1]]))
+  if (!nzchar(ext) || !ext %in% c("mid", "midi")) {
+    return("This MVP accepts one .mid or .midi file.")
+  }
+  if (is.null(datapath) || length(datapath) != 1 || !nzchar(as.character(datapath[[1]]))) {
+    return("Choose one .mid or .midi file.")
+  }
+  if (!file.exists(datapath[[1]])) {
+    return("The uploaded file is not available. Choose it again.")
+  }
+  NULL
+}
+
+friendly_python_error <- function(text) {
+  raw <- paste(as.character(text), collapse = "\n")
+  lines <- strsplit(raw, "\n", fixed = TRUE)[[1]]
+  lines <- trimws(lines)
+  lines <- lines[nzchar(lines)]
+  err <- lines[grepl("^error:", lines, ignore.case = TRUE)]
+  if (length(err)) {
+    msg <- sub("^[Ee]rror:\\s*", "", err[[length(err)]])
+    msg <- trimws(msg)
+    if (nzchar(msg)) return(msg)
+  }
+  kept <- lines[!grepl("Traceback|File \"|^Error", lines)]
+  if (!length(kept)) {
+    return("The MIDI file could not be analyzed.")
+  }
+  paste(utils::head(kept, 2), collapse = " ")
+}
+
+midi_symmetry_command <- function() {
+  override <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = "")
+  if (nzchar(override)) {
+    return(list(cmd = override, prefix = character()))
+  }
+  found <- Sys.which("midi-symmetry")
+  if (nzchar(found)) {
+    return(list(cmd = unname(found), prefix = character()))
+  }
+  py <- Sys.which("python3")
+  if (!nzchar(py)) py <- Sys.which("python")
+  if (!nzchar(py)) return(NULL)
+  list(cmd = unname(py), prefix = c("-m", "midi_symmetry"))
+}
+
+# system2() quotes only the executable, then joins args with spaces.
+# Quote path and name values so each arrives as one shell argument.
+# Leave the python -m prefix and the fixed flags unquoted.
+state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name) {
+  c(
+    prefix,
+    "state-export",
+    shQuote(as.character(midi_path)[[1]]),
+    "--out-dir",
+    shQuote(as.character(out_dir)[[1]]),
+    "--song-id",
+    shQuote(as.character(song_id)[[1]]),
+    "--display-name",
+    shQuote(as.character(display_name)[[1]])
+  )
+}
+
+run_state_export <- function(midi_path, out_dir, song_id, display_name) {
+  spec <- midi_symmetry_command()
+  if (is.null(spec)) {
+    return(list(
+      ok = FALSE,
+      message = paste(
+        "The midi-symmetry command was not found.",
+        "Install the Python package in the environment that runs this app (pip install -e .).",
+        "This app was verified locally only."
+      )
+    ))
+  }
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  args <- state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name)
+  out <- tryCatch(
+    suppressWarnings(
+      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE)
+    ),
+    error = function(e) {
+      structure(
+        "The analysis command could not be started.",
+        status = 1L
+      )
+    }
+  )
+  status <- attr(out, "status")
+  if (is.null(status)) status <- 0L
+  if (!identical(as.integer(status), 0L)) {
+    return(list(ok = FALSE, message = friendly_python_error(out)))
+  }
+  bundle <- load_researcher_bundle(out_dir)
+  if (!isTRUE(bundle$ok)) return(list(ok = FALSE, message = bundle$message))
+  list(ok = TRUE, bundle = bundle, message = NULL)
+}
+
+load_researcher_bundle <- function(dir) {
+  fail <- function(message) {
+    list(
+      ok = FALSE,
+      message = message,
+      song = NULL,
+      states = NULL,
+      transitions = NULL,
+      manifest = NULL,
+      song_id = NA_character_,
+      display_name = "Uploaded MIDI",
+      dir = dir
+    )
+  }
+  if (is.null(dir) || !nzchar(dir) || !dir.exists(dir)) {
+    return(fail("The analysis directory is not available."))
+  }
+  manifest <- NULL
+  manifest_path <- file.path(dir, "manifest.json")
+  if (file.exists(manifest_path)) {
+    manifest <- tryCatch(
+      jsonlite::fromJSON(manifest_path, simplifyVector = TRUE),
+      error = function(e) NULL
+    )
+    if (!is.null(manifest) && identical(as.character(manifest$status %||% ""), "error")) {
+      msg <- manifest$message
+      if (is.null(msg) || !nzchar(as.character(msg))) {
+        msg <- "The MIDI file could not be analyzed."
+      }
+      return(fail(as.character(msg)[[1]]))
+    }
+  }
+  song_path <- file.path(dir, "song.csv")
+  states_path <- file.path(dir, "states.csv")
+  trans_path <- file.path(dir, "transitions.csv")
+  if (!file.exists(song_path) || !file.exists(states_path) || !file.exists(trans_path)) {
+    return(fail("The analysis did not produce song, state, and transition tables."))
+  }
+  read_one <- function(path) {
+    tryCatch(
+      readr::read_csv(
+        path,
+        show_col_types = FALSE,
+        na = c("", "NA", "NaN", "None"),
+        guess_max = Inf
+      ),
+      error = function(e) NULL
+    )
+  }
+  song <- read_one(song_path)
+  states <- read_one(states_path)
+  transitions <- read_one(trans_path)
+  if (is.null(song) || is.null(states) || is.null(transitions)) {
+    return(fail("The derived tables could not be read."))
+  }
+  if (nrow(song) != 1) {
+    return(fail("The song summary must be exactly one row."))
+  }
+  if (nrow(states) < 1 || nrow(transitions) < 1) {
+    return(fail("This MIDI does not have enough notes for local state analysis."))
+  }
+  states <- coerce_validation_flags(states)
+  transitions <- coerce_validation_flags(transitions)
+  song_id <- if ("song_id" %in% names(song) && !is.na(song$song_id[[1]]) && nzchar(as.character(song$song_id[[1]]))) {
+    as.character(song$song_id[[1]])
+  } else if (!is.null(manifest$song_id)) {
+    as.character(manifest$song_id)
+  } else {
+    "upload"
+  }
+  display_name <- if (!is.null(manifest$input_filename) && nzchar(as.character(manifest$input_filename))) {
+    as.character(manifest$input_filename)[[1]]
+  } else if ("title" %in% names(song) && !is.na(song$title[[1]]) && nzchar(as.character(song$title[[1]]))) {
+    as.character(song$title[[1]])
+  } else {
+    "Uploaded MIDI"
+  }
+  list(
+    ok = TRUE,
+    message = NULL,
+    song = song,
+    states = states,
+    transitions = transitions,
+    manifest = manifest,
+    song_id = song_id,
+    display_name = display_name,
+    dir = dir
+  )
+}
+
+`%||%` <- function(x, y) if (is.null(x)) y else x
+
+researcher_download_tables <- function(bundle) {
+  if (is.null(bundle) || !isTRUE(bundle$ok)) return(NULL)
+  list(
+    song = bundle$song,
+    states = bundle$states,
+    transitions = bundle$transitions
+  )
+}
+
+copy_derived_table <- function(dir, name, dest) {
+  src <- file.path(dir, name)
+  if (!file.exists(src)) stop("The derived table is not available.")
+  ok <- file.copy(src, dest, overwrite = TRUE)
+  if (!isTRUE(ok)) stop("Could not write the download.")
+  invisible(dest)
+}
+
+write_researcher_zip <- function(dir, dest) {
+  missing <- RESEARCHER_EXPORT_FILES[!file.exists(file.path(dir, RESEARCHER_EXPORT_FILES))]
+  if (length(missing)) {
+    stop("The bundle is missing ", paste(missing, collapse = ", "), ".")
+  }
+  if (file.exists(dest)) unlink(dest)
+  old <- setwd(dir)
+  on.exit(setwd(old), add = TRUE)
+  utils::zip(zipfile = dest, files = RESEARCHER_EXPORT_FILES, flags = "-q")
+  if (!file.exists(dest)) stop("Could not create the zip bundle.")
+  invisible(dest)
+}
+
+uploaded_overlay_point <- function(song, x, y, label = "Uploaded MIDI") {
+  if (is.null(song) || !is.data.frame(song) || nrow(song) != 1) return(NULL)
+  if (length(x) != 1 || length(y) != 1 || is.null(x) || is.null(y)) return(NULL)
+  if (!nzchar(x) || !nzchar(y)) return(NULL)
+  if (!all(c(x, y) %in% names(song))) return(NULL)
+  xv <- suppressWarnings(as.numeric(song[[x]][[1]]))
+  yv <- suppressWarnings(as.numeric(song[[y]][[1]]))
+  if (!is.finite(xv) || !is.finite(yv)) return(NULL)
+  list(x = xv, y = yv, label = as.character(label)[[1]])
+}
+
+# Corpus statistics ignore the uploaded row. The overlay is drawn separately.
+corpus_association_ignoring_overlay <- function(corpus, upload_song, x, y) {
+  structural_association(corpus, x, y)
+}
+
+module1_file_context <- function(display_name, song, manifest, window_row) {
+  value_of <- function(frame, key) {
+    if (is.null(frame) || !is.data.frame(frame) || !(key %in% names(frame))) return(NA)
+    frame[[key]][[1]]
+  }
+  beats <- value_of(song, "beats_per_bar")
+  if (is.na(beats) && !is.null(manifest$beats_per_bar)) beats <- manifest$beats_per_bar
+  n_notes <- value_of(song, "n_notes")
+  if (is.na(n_notes) && !is.null(manifest$n_notes)) n_notes <- manifest$n_notes
+  n_pitched <- value_of(song, "n_pitched")
+  if (is.na(n_pitched) && !is.null(manifest$n_pitched)) n_pitched <- manifest$n_pitched
+  start <- value_of(window_row, "start_time")
+  end <- value_of(window_row, "end_time")
+  window <- value_of(window_row, "window_index")
+  fmt <- function(x, digits = 3) {
+    num <- suppressWarnings(as.numeric(x))
+    if (length(num) != 1 || !is.finite(num)) return("—")
+    formatC(num, format = "f", digits = digits)
+  }
+  tags$div(
+    id = "uploaded-file-context",
+    p(tags$strong("Uploaded file"), br(), display_upload_name(display_name)),
+    tags$ul(
+      class = "upload-note",
+      tags$li(sprintf("beats_per_bar: %s", fmt(beats, 3))),
+      tags$li(sprintf("notes: %s", fmt(n_notes, 0))),
+      tags$li(sprintf("pitched notes: %s", fmt(n_pitched, 0))),
+      tags$li(sprintf(
+        "window %s: %s – %s",
+        if (length(window) == 1 && !is.na(window)) as.character(window) else "—",
+        fmt(start, 3),
+        fmt(end, 3)
+      ))
+    )
+  )
+}
+
+uploaded_summary_card <- function(song, display_name, x = NULL, y = NULL) {
+  if (is.null(song) || !is.data.frame(song) || nrow(song) != 1) return(NULL)
+  keys <- unique(c(
+    "n_notes", "n_pitched", "n_drum", "beats_per_bar", "tempo_bpm",
+    "duration_beats", "duration_seconds",
+    "R_s", "P_s", "R_b", "P_b",
+    "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry",
+    x, y
+  ))
+  keys <- keys[!is.na(keys) & nzchar(keys) & keys %in% names(song)]
+  rows <- lapply(keys, function(key) {
+    val <- song[[key]][[1]]
+    shown <- if (is.numeric(val) && is.finite(val)) formatC(val, format = "fg", digits = 6) else {
+      if (is.na(val) || !nzchar(as.character(val))) "—" else as.character(val)
+    }
+    tags$tr(tags$td(tags$code(key)), tags$td(shown))
+  })
+  tags$div(
+    id = "uploaded-song-summary",
+    p(
+      tags$strong(upload_point_label(display_name)),
+      " is a contextual overlay. It is not included in corpus N, Pearson r, or Spearman rho, ",
+      "and it is not a member of the corpus. The corpus is not a normative population."
+    ),
+    tags$table(class = "table table-sm", tags$tbody(rows))
+  )
+}
+
+register_researcher_upload <- function(input, output, session) {
+  upload_state <- reactiveValues(
+    status = "idle",
+    message = NULL,
+    song = NULL,
+    states = NULL,
+    transitions = NULL,
+    manifest = NULL,
+    display_name = NULL,
+    song_id = NULL,
+    dir = NULL,
+    generation = 0L,
+    fixture_loaded = FALSE
+  )
+  session_dir <- tempfile("midi-symmetry-session-")
+  dir.create(session_dir, recursive = TRUE, showWarnings = FALSE)
+  session$onSessionEnded(function() {
+    unlink(session_dir, recursive = TRUE, force = TRUE)
+  })
+
+  clear_upload_tables <- function() {
+    upload_state$song <- NULL
+    upload_state$states <- NULL
+    upload_state$transitions <- NULL
+    upload_state$manifest <- NULL
+    upload_state$song_id <- NULL
+    upload_state$dir <- NULL
+    upload_state$generation <- upload_state$generation + 1L
+  }
+
+  apply_bundle <- function(bundle, dir) {
+    upload_state$status <- "ok"
+    upload_state$message <- NULL
+    upload_state$song <- bundle$song
+    upload_state$states <- bundle$states
+    upload_state$transitions <- bundle$transitions
+    upload_state$manifest <- bundle$manifest
+    upload_state$display_name <- bundle$display_name
+    upload_state$song_id <- bundle$song_id
+    upload_state$dir <- dir
+    upload_state$generation <- upload_state$generation + 1L
+  }
+
+  apply_failure <- function(message) {
+    upload_state$status <- "error"
+    upload_state$message <- if (is.null(message) || !nzchar(message)) {
+      "The MIDI file could not be analyzed."
+    } else {
+      message
+    }
+    clear_upload_tables()
+  }
+
+  observe({
+    fixture <- getOption("midi_symmetry.test_upload_dir", default = NULL)
+    if (is.null(fixture) || !nzchar(as.character(fixture))) return()
+    if (isTRUE(upload_state$fixture_loaded)) return()
+    upload_state$fixture_loaded <- TRUE
+    bundle <- tryCatch(load_researcher_bundle(fixture), error = function(e) {
+      list(ok = FALSE, message = "The analysis result could not be read.")
+    })
+    if (!isTRUE(bundle$ok)) {
+      apply_failure(bundle$message)
+      return()
+    }
+    apply_bundle(bundle, fixture)
+  }, priority = 100)
+
+  observeEvent(input$midi_file, {
+    info <- input$midi_file
+    if (is.null(info)) return()
+    updateRadioButtons(session, "data_source", selected = "upload")
+    err <- validate_midi_upload(info$datapath, info$name)
+    if (!is.null(err)) {
+      apply_failure(err)
+      return()
+    }
+    tryCatch({
+      midi_copy <- file.path(session_dir, paste0("upload.", tolower(tools::file_ext(info$name))))
+      copied <- file.copy(info$datapath, midi_copy, overwrite = TRUE)
+      if (!isTRUE(copied)) {
+        apply_failure("The uploaded file could not be stored for this session.")
+        return()
+      }
+      out_dir <- file.path(session_dir, "out")
+      shown <- display_upload_name(info$name)
+      result <- run_state_export(midi_copy, out_dir, safe_song_id(info$name), shown)
+      if (!isTRUE(result$ok)) {
+        apply_failure(result$message)
+        return()
+      }
+      apply_bundle(result$bundle, out_dir)
+    }, error = function(e) {
+      apply_failure("The MIDI file could not be analyzed in this session.")
+    })
+  }, ignoreInit = TRUE)
+
+  using_upload <- reactive({
+    identical(input$data_source, "upload") && identical(upload_state$status, "ok")
+  })
+
+  output$upload_status <- renderUI({
+    if (!identical(input$data_source, "upload")) return(NULL)
+    if (identical(upload_state$status, "error")) {
+      return(div(
+        id = "upload-error",
+        class = "caveat",
+        role = "alert",
+        p(tags$strong("Could not analyze this file."), " ", upload_state$message)
+      ))
+    }
+    if (identical(upload_state$status, "ok")) {
+      return(div(
+        id = "upload-ok",
+        class = "upload-note",
+        p(
+          tags$strong("Analyzed for this session:"),
+          " ",
+          display_upload_name(upload_state$display_name),
+          ". Thresholds are the documented defaults and were not fitted to this file."
+        )
+      ))
+    }
+    p(class = "upload-note", "Choose one .mid or .midi file. Nothing is uploaded yet.")
+  })
+
+  output$download_panel <- renderUI({
+    if (!isTRUE(using_upload())) return(NULL)
+    tagList(
+      p(class = "upload-note mb-1", "Download the derived tables for this session."),
+      downloadButton("dl_song", "uploaded_song_summary.csv"),
+      downloadButton("dl_states", "uploaded_symmetry_states.csv"),
+      downloadButton("dl_transitions", "uploaded_symmetry_transitions.csv"),
+      downloadButton("dl_zip", "ZIP (tables + manifest.json)")
+    )
+  })
+
+  output$dl_song <- downloadHandler(
+    filename = function() "uploaded_song_summary.csv",
+    content = function(file) {
+      req(using_upload(), upload_state$dir)
+      copy_derived_table(upload_state$dir, "song.csv", file)
+    }
+  )
+  output$dl_states <- downloadHandler(
+    filename = function() "uploaded_symmetry_states.csv",
+    content = function(file) {
+      req(using_upload(), upload_state$dir)
+      copy_derived_table(upload_state$dir, "states.csv", file)
+    }
+  )
+  output$dl_transitions <- downloadHandler(
+    filename = function() "uploaded_symmetry_transitions.csv",
+    content = function(file) {
+      req(using_upload(), upload_state$dir)
+      copy_derived_table(upload_state$dir, "transitions.csv", file)
+    }
+  )
+  output$dl_zip <- downloadHandler(
+    filename = function() "uploaded_symmetry_bundle.zip",
+    content = function(file) {
+      req(using_upload(), upload_state$dir)
+      write_researcher_zip(upload_state$dir, file)
+    }
+  )
+
+  list(
+    using_upload = using_upload,
+    upload_state = upload_state
+  )
+}

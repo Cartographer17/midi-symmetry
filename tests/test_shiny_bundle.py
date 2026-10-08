@@ -18,6 +18,7 @@ def test_shiny_app_files_exist():
         "panels.R",
         "context_panels.R",
         "state_panels.R",
+        "upload.R",
     ):
         assert (SHINY / "R" / name).is_file()
 

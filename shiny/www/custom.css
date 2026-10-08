@@ -97,3 +97,34 @@
 code {
   font-size: 0.88em;
 }
+
+.researcher-source {
+  border-top: 3px solid #1b4f72;
+}
+
+.upload-note {
+  color: var(--ms-muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.upload-limits {
+  margin-top: 0.75rem;
+  font-size: 0.9rem;
+  color: #243044;
+}
+
+.upload-limits summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.upload-limits ul {
+  margin-top: 0.45rem;
+  margin-bottom: 0;
+  padding-left: 1.15rem;
+}
+
+#uploaded-song-summary table td:first-child {
+  width: 46%;
+}

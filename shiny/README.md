@@ -86,6 +86,22 @@ The primary tabs map to the three midterm modules. Names of the older tabs are u
 
 Module tests: `Rscript shiny/tests/run_tests.R` (plus `Rscript shiny/smoke.R`).
 
+## Researcher MIDI (one file)
+
+**Data source** chooses **Built-in examples** or **Uploaded MIDI**. Built-in examples are the committed timelines and `analysis/features/songs.csv`. They are not rewritten.
+
+**Uploaded MIDI** takes one `.mid` or `.midi` file. The app copies it into a session temporary directory and runs:
+
+```text
+midi-symmetry state-export INPUT.mid --out-dir DIR
+```
+
+via `system2()` with separated arguments. The Python process is the `midi-symmetry` console script from `pip install -e .` in the same environment that runs Shiny. If that script is not on `PATH`, the app uses `python3 -m midi_symmetry`. Set `MIDI_SYMMETRY_BIN` to point at a specific executable. The original filename is only a display label.
+
+The command parses the file once and calls the existing `analyze_notes` and `analyze_state_series` (`n_windows = 8`, `beats_per_bar` from the parse). Modules 1 and 2 read the session `states.csv` and `transitions.csv`. Module 3 draws the song row as an overlay and does not add it to corpus N, Pearson r, or Spearman rho. Downloads are the derived CSVs and a ZIP that includes `manifest.json`. The temporary directory is removed when the session ends. Nothing is written under `analysis/` or `shiny/data/`.
+
+This path was verified locally. Cloud deployment is not claimed. Summary-table upload, batch MIDI upload, and automatic MSD / Taste Profile / tagtraum joins are not part of this MVP. Thresholds stay the documented defaults (`ACTIVE_MIN = 0.70`).
+
 ## What this app is not
 
 - Not an LMD-scale corpus browser

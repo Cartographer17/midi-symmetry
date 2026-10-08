@@ -45,7 +45,8 @@ overview_tab_ui <- function(analysis) {
           tags$li(
             strong("Module 1 — Local Symmetry Explorer."),
             " What mathematical structure is present here?",
-            " Tab: ", strong("Symmetry state"), ". One committed timeline and one window."
+            " Tab: ", strong("Symmetry state"),
+            ". One built-in timeline, or one uploaded MIDI, and one window."
           ),
           tags$li(
             strong("Module 2 — Symmetry Dynamics Explorer."),
@@ -166,7 +167,7 @@ state_tab_ui <- function(analysis) {
       class = "ms-hero mb-3",
       div(class = "ms-kicker", "Module 1 · Local Symmetry Explorer"),
       h1("What mathematical structure is present here?"),
-      p(class = "mb-0", "Symmetry state · one committed timeline, one window")
+      p(class = "mb-0", "Symmetry state · one built-in timeline or one uploaded MIDI, one window")
     ),
     bslib::card(
       class = "mb-3",
@@ -186,8 +187,16 @@ state_tab_ui <- function(analysis) {
     bslib::layout_sidebar(
       sidebar = sidebar(
         width = 320,
-        h5("Example timeline"),
-        selectInput("timeline_id", NULL, choices = choices, selected = default_id),
+        conditionalPanel(
+          condition = "input.data_source != 'upload'",
+          h5("Example timeline"),
+          selectInput("timeline_id", NULL, choices = choices, selected = default_id)
+        ),
+        conditionalPanel(
+          condition = "input.data_source == 'upload'",
+          h5("Analysis source"),
+          uiOutput("module1_upload_context")
+        ),
         selectInput(
           "window_index",
           "Window (window_index)",
@@ -295,11 +304,18 @@ transitions_tab_ui <- function(analysis) {
           ", or ", tags$code("none"),
           ") is how that set differs from the prior window. The two labels answer different questions."
         ),
-        selectInput(
-          "timeline_id_t",
-          "Example timeline (synced with Symmetry state)",
-          choices = timeline_select_choices(v$states),
-          selected = default_id
+        conditionalPanel(
+          condition = "input.data_source != 'upload'",
+          selectInput(
+            "timeline_id_t",
+            "Example timeline (synced with Symmetry state)",
+            choices = timeline_select_choices(v$states),
+            selected = default_id
+          )
+        ),
+        conditionalPanel(
+          condition = "input.data_source == 'upload'",
+          uiOutput("module2_upload_context")
         ),
         selectInput(
           "window_index_t",
@@ -383,40 +399,43 @@ transitions_tab_ui <- function(analysis) {
         bslib::card_body(plotly::plotlyOutput("trans_b_plot", height = "280px"))
       )
     ),
-    bslib::layout_column_wrap(
-      width = 1 / 2,
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header("Committed example plot"),
-        bslib::card_body(
-          uiOutput("timeline_png"),
-          tags$pre(class = "findings-pre mt-2", textOutput("timeline_md"))
+    conditionalPanel(
+      condition = "input.data_source != 'upload'",
+      bslib::layout_column_wrap(
+        width = 1 / 2,
+        bslib::card(
+          class = "mt-3",
+          bslib::card_header("Committed example plot"),
+          bslib::card_body(
+            uiOutput("timeline_png"),
+            tags$pre(class = "findings-pre mt-2", textOutput("timeline_md"))
+          )
+        ),
+        bslib::card(
+          class = "mt-3",
+          bslib::card_header("Synthetic STATE_CASES oracle (23/23 checks)"),
+          bslib::card_body(DT::DTOutput("synth_table"))
         )
       ),
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header("Synthetic STATE_CASES oracle (23/23 checks)"),
-        bslib::card_body(DT::DTOutput("synth_table"))
-      )
-    ),
-    bslib::layout_column_wrap(
-      width = 1 / 2,
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header("periodicity_lag vs previous-window (exploratory)"),
-        bslib::card_body(
-          p(class = "ms-prose",
-            "Pitch, K=8 is the headline in FINDINGS: ABAB mode lag=2, extra 0.228. AAAA/ostinato/rotation are lag=1."),
-          plotly::plotlyOutput("periodicity_plot", height = "320px")
-        )
-      ),
-      bslib::card(
-        class = "mt-3",
-        bslib::card_header("State vs generic MIDI change"),
-        bslib::card_body(
-          p(class = "ms-prose",
-            "Which-g is extra labeling. High previous-window D is still ~48% preservation."),
-          DT::DTOutput("generic_table")
+      bslib::layout_column_wrap(
+        width = 1 / 2,
+        bslib::card(
+          class = "mt-3",
+          bslib::card_header("periodicity_lag vs previous-window (exploratory)"),
+          bslib::card_body(
+            p(class = "ms-prose",
+              "Pitch, K=8 is the headline in FINDINGS: ABAB mode lag=2, extra 0.228. AAAA/ostinato/rotation are lag=1."),
+            plotly::plotlyOutput("periodicity_plot", height = "320px")
+          )
+        ),
+        bslib::card(
+          class = "mt-3",
+          bslib::card_header("State vs generic MIDI change"),
+          bslib::card_body(
+            p(class = "ms-prose",
+              "Which-g is extra labeling. High previous-window D is still ~48% preservation."),
+            DT::DTOutput("generic_table")
+          )
         )
       )
     ),

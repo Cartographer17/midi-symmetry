@@ -64,8 +64,49 @@ local({
   stopifnot(grepl("not the active supported parameter", k_txt, fixed = TRUE))
   stopifnot(!grepl("this value is the active supported parameter", k_txt, fixed = TRUE))
 
+  stopifnot(grepl("system2", paste(deparse(run_state_export), collapse = "\n"), fixed = TRUE))
+  stopifnot(grepl("current Shiny session", researcher_privacy_note(), fixed = TRUE))
+  stopifnot(any(grepl("one uploaded MIDI", researcher_limitations(), ignore.case = TRUE)))
+  base_stats <- structural_association(
+    analysis$songs, "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry"
+  )
+  stopifnot(base_stats$n == 2481)
+  decoy <- analysis$songs[1, , drop = FALSE]
+  decoy$rhythmic_rotational_symmetry <- 999
+  decoy$pitch_transpositional_symmetry <- -999
+  again <- corpus_association_ignoring_overlay(
+    analysis$songs, decoy, "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry"
+  )
+  stopifnot(identical(again$n, base_stats$n))
+  stopifnot(identical(again$pearson, base_stats$pearson))
+  stopifnot(!is.null(uploaded_overlay_point(
+    decoy, "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry", "Uploaded MIDI"
+  )))
+
   sys.source("app.R", envir = globalenv())
   stopifnot(inherits(shiny_app, "shiny.appobj"))
+  stopifnot(grepl("Built-in examples", paste(as.character(ui), collapse = "\n"), fixed = TRUE))
+  stopifnot(grepl("Uploaded MIDI", paste(as.character(ui), collapse = "\n"), fixed = TRUE))
+
+  bin <- Sys.which("midi-symmetry")
+  if (nzchar(bin)) {
+    sample <- normalizePath(file.path(getwd(), "..", "samples", "symmetric.mid"), mustWork = FALSE)
+    if (!file.exists(sample)) {
+      sample <- normalizePath(file.path(getwd(), "samples", "symmetric.mid"), mustWork = FALSE)
+    }
+    if (file.exists(sample)) {
+      out <- tempfile("smoke-state-export-")
+      dir.create(out)
+      exported <- run_state_export(sample, out, "symmetric", "symmetric.mid")
+      stopifnot(isTRUE(exported$ok))
+      stopifnot(nrow(exported$bundle$states) == 8)
+      stopifnot(nrow(exported$bundle$song) == 1)
+      unlink(out, recursive = TRUE)
+      cat("smoke upload: state-export ok for samples/symmetric.mid\n")
+    }
+  } else {
+    cat("smoke note: midi-symmetry was not on PATH; the upload CLI was not executed.\n")
+  }
 
   cat(sprintf(
     paste0(

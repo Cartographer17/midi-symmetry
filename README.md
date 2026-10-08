@@ -39,6 +39,14 @@ midi-symmetry path/to/midi-folder --verbose
 
 `python -m midi_symmetry` is the same as the `midi-symmetry` command.
 
+One arbitrary MIDI file can also be exported as song, local-state, and transition tables. Local states use 8 equal-time windows and the documented thresholds. The command does not rewrite `analysis/` or `shiny/data/`.
+
+```bash
+midi-symmetry state-export path/to/file.mid --out-dir /tmp/midi-symmetry-out
+```
+
+That writes `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json`. `pitch_transpositional_symmetry` in `song.csv` stays the song-level distributional pitch-class measure. `S_transposition` in `states.csv` stays the local Policy-B score.
+
 ```bash
 midi-symmetry --write-samples samples/
 ```

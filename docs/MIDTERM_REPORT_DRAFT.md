@@ -500,15 +500,15 @@ The largest \(|r|\) in this 15-metric file is 0.0725272, with \(R^2 = 0.00526019
 
 ## H. Shiny modules 1–3
 
-The app is the R Shiny reader in `shiny/`. It does not rescore MIDI. This midterm does not port it. What follows matches the app on current `main`, as described in `docs/MIDTERM_SHINY_READINESS.md`. Upload of a MIDI file or of a summary table is not implemented.
+The app is the R Shiny reader in `shiny/`. Built-in examples still read committed tables and are not rescored. A researcher can upload one MIDI file in the current session. The app calls the existing Python package (`midi-symmetry state-export`) and does not reimplement the scores in R. Summary-table upload is not implemented. Batch MIDI upload is not implemented. What follows matches the app, as described in `docs/MIDTERM_SHINY_READINESS.md`.
 
 ### Module 1 — Local Symmetry Explorer
 
 | | |
 | --- | --- |
 | Question | What mathematical structure is present here? |
-| Input | One of the 13 committed timeline ids, and one `window_index` already stored for that timeline. The same control is shared with Transitions. |
-| Process | Filter `symmetry_states.csv`. Draw the five stored scores. Mark the selected window. Show the stored active sets, raw-best parameters, activation sources, and support flags. Thresholds on the figure are the stored defaults (`ACTIVE_MIN = 0.70`). |
+| Input | One of the 13 committed timeline ids and one stored `window_index`, or one uploaded MIDI file and one of its eight windows. The window control is shared with Transitions. |
+| Process | For a built-in example, filter `symmetry_states.csv`. For an upload, read the session `states.csv` from the existing Python analysis (`n_windows = 8`). Draw the five scores. Mark the selected window. Show the active sets, raw-best parameters, activation sources, and support flags. Thresholds stay the documented defaults (`ACTIVE_MIN = 0.70`). |
 | Output | The score lines, the active membership, and a selected-window table. `transposition_k` and `inversion_axis` are labeled as raw-best parameters. The reading calls them the active supported parameters only when the raw source equals the activation source and the source is not `none`. |
 | Tab | **Symmetry state** |
 
@@ -517,8 +517,8 @@ The app is the R Shiny reader in `shiny/`. It does not rescore MIDI. This midter
 | | |
 | --- | --- |
 | Question | How does structure evolve through the song? |
-| Input | The same timeline and window as Module 1. |
-| Process | Read `symmetry_transitions.csv`. Draw a Step 11 strip: occupy on top, continuation below, with establishment and membership change. Show the factorized table (kept, lost, gained, score deltas) joined to the active sets. Keep the legacy `transition_type` strip and the recovery columns under a **Legacy / compatibility** heading. |
+| Input | The same timeline, or the same uploaded file, and the same window as Module 1. |
+| Process | Read the built-in `symmetry_transitions.csv` or the session `transitions.csv`. Draw a Step 11 strip: occupy on top, continuation below, with establishment and membership change. Show the factorized table (kept, lost, gained, score deltas) joined to the active sets. Keep the legacy `transition_type` strip and the recovery columns under a **Legacy / compatibility** heading. |
 | Output | Two change series, plus the compatibility word for comparison. Current membership (who is active now) and membership change (how the set differs from the previous window) are different questions, and the tab says so. |
 | Tab | **Transitions** |
 
@@ -528,8 +528,8 @@ The app is the R Shiny reader in `shiny/`. It does not rescore MIDI. This midter
 | --- | --- |
 | Question | What patterns and relationships appear across many songs? |
 | Input | `analysis/features/songs.csv` (2,481 MSD track rows with 2,307 distinct MIDI hashes). The user picks two numeric structural columns. Identifiers, popularity fields, and columns with fewer than two distinct values are excluded. |
-| Process | Scatter the finite pairs. Report Pearson \(r\), Spearman rho, and \(N\). If the pair is an algebraic identity, show the warning **Algebraic identity, not a discovery.** The explicit list includes `rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry`, `pitch_symmetry_breaking = 1 - overall_pitch_symmetry`, \(R_b = 1 - R_s\), and \(P_b = 1 - P_s\). |
-| Output | A structural scatter and, for identity pairs, the warning. The plot does not fit a new regression. Popularity stays on the legacy **Popularity analysis** tab. |
+| Process | Scatter the finite corpus pairs. Report Pearson \(r\), Spearman rho, and \(N\) for that corpus only. If an upload has both selected fields, draw it as a distinguished overlay and show its one-row structural summary. Do not add that row to N, \(r\), or rho. If the pair is an algebraic identity, show the warning **Algebraic identity, not a discovery.** The explicit list includes `rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry`, `pitch_symmetry_breaking = 1 - overall_pitch_symmetry`, \(R_b = 1 - R_s\), and \(P_b = 1 - P_s\). |
+| Output | A structural scatter, an optional uploaded-file overlay, and, for identity pairs, the warning. The plot does not fit a new regression. Popularity stays on the legacy **Popularity analysis** tab. The corpus is not a normative population. |
 | Tab | **Across songs** |
 
 A short demo that uses all three tabs is in `docs/MIDTERM_PRESENTATION_OUTLINE.md`. The worked window is `rotation_to_reflection` window 3, the same window as in section E.
@@ -545,7 +545,7 @@ A short demo that uses all three tabs is in `docs/MIDTERM_PRESENTATION_OUTLINE.m
 - \(R_s\) and \(P_s\) are compatibility averages. \(R_s\) weights beat-class rotation, beat-class reflection, and the IOI palindrome equally. Ordered melodic transposition and inversion are not inside \(P_s\).
 - LMD-matched is a transcription corpus, concentrated in the music people wrote down as MIDI. The draw is 2,481 MSD track rows with 2,307 distinct MIDI hashes, from a frame of 31,034 tracks, not a census of MSD.
 - 1,133 MSD track rows have `year <= 0`. That value is missing/unknown. It is not a historical year and is not analyzed as a numeric year. Genre is labeled for 762 tracks.
-- The app cannot accept a user MIDI file or a user summary table.
+- The app can accept one user MIDI file for the current session. It cannot accept a user summary table or a batch of MIDI files. The upload is not added to `songs.csv`.
 
 ## J. Next steps
 
@@ -553,4 +553,4 @@ A short demo that uses all three tabs is in `docs/MIDTERM_PRESENTATION_OUTLINE.m
 - A listening study would be required before any claim about perception. The synthetic oracle is the wrong instrument for that claim.
 - Leave `ACTIVE_MIN` and the support rule fixed unless a separate design review changes them. Do not choose a threshold because it increases the 23/23 count or a popularity correlation.
 - Report popularity with its \(N\), its FDR, and its \(R^2\). Keep algebraic complements (\(R_b\) and \(R_s\), pitch breaking and overall pitch symmetry) labeled as identities.
-- The Shiny demo path is enough for the midterm. MIDI upload and summary-table upload remain planned. They are not in the app.
+- The committed-example demo path remains the way to explain Policy B and Step 11. A researcher-use demo, one uploaded MIDI through Modules 1–3 and the downloads, is now in the app. Summary-table upload and batch MIDI upload are not.
