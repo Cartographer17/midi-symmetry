@@ -23,6 +23,19 @@ global_shim_dep <- htmltools::htmlDependency(
   all_files = FALSE
 )
 
+# DT 0.31 selects Bootstrap 5 styling from the bslib theme and asks for
+# dataTables.bootstrap5.min.css, which that package does not ship. A higher
+# version of the same dependency name keeps the scripts and points the
+# stylesheet at the CSS that is installed.
+dt_bootstrap5_dep <- htmltools::htmlDependency(
+  name = "dt-core-bootstrap5",
+  version = "1.13.6.1",
+  src = c(file = system.file("htmlwidgets/lib/datatables", package = "DT")),
+  script = c("js/jquery.dataTables.min.js", "js/dataTables.bootstrap5.min.js"),
+  stylesheet = c("css/jquery.dataTables.min.css", "css/jquery.dataTables.extra.css"),
+  all_files = FALSE
+)
+
 ui <- page_navbar(
   title = "midi-symmetry",
   theme = theme,
@@ -32,7 +45,7 @@ ui <- page_navbar(
         tags$link(rel = "icon", type = "image/x-icon", href = "favicon.ico"),
         tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
       ),
-      global_shim_dep
+      list(global_shim_dep, dt_bootstrap5_dep)
     ),
     researcher_source_ui()
   ),
