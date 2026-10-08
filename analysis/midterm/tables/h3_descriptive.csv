@@ -1,0 +1,13 @@
+feature,label,family,n,mean,sd,min,p25,median,p75,max,sd_definition
+rhythmic_rotational_symmetry,"Main: beat-class
+rotational symmetry",Rhythm,2481,0.8516692901699653,0.09696187971854356,0.27900265380462785,0.8061880089251235,0.8695950583390526,0.9208475761725096,0.9993487352648074,sample standard deviation with denominator n - 1
+rhythmic_reflection_symmetry,"Context: beat-class
+reflection",Rhythm,2481,0.8887379839515612,0.06507474273596618,0.5813444597486368,0.8532971817442723,0.899449499583337,0.9358617314347395,1,sample standard deviation with denominator n - 1
+ioi_palindrome_symmetry,"Context: IOI
+palindrome",Rhythm,2481,0.39208925842188724,0.28783296968391653,0,0.14091435185185197,0.368421052631579,0.6255112474437627,1,sample standard deviation with denominator n - 1
+pitch_transpositional_symmetry,"Main: pitch-class transposition
+distribution similarity",Pitch,2481,0.6670020885851606,0.10138238926197456,0.14015023196339982,0.6095938917417959,0.6799717954279385,0.7374428269249715,1,sample standard deviation with denominator n - 1
+pitch_inversion_symmetry,"Context: pitch-class inversion
+distribution similarity",Pitch,2481,0.7857076666608382,0.0810956671081421,0.49782167009128075,0.7250744982386438,0.7920118314693301,0.8478510375909071,1,sample standard deviation with denominator n - 1
+sequential_contour_symmetry,"Additional contrast:
+sequential contour",Pitch,2481,0.14914850814958786,0.18906446914727484,0,0,0.055933163409798925,0.2613803230543318,1,sample standard deviation with denominator n - 1
