@@ -45,7 +45,8 @@ overview_tab_ui <- function(analysis) {
           tags$li(
             strong("Module 1 — Local Symmetry Explorer."),
             " What mathematical structure is present here?",
-            " Tab: ", strong("Symmetry state"), ". One committed timeline and one window."
+            " Tab: ", strong("Symmetry state"),
+            ". One built-in timeline, or one uploaded MIDI, and one window."
           ),
           tags$li(
             strong("Module 2 — Symmetry Dynamics Explorer."),
@@ -166,7 +167,7 @@ state_tab_ui <- function(analysis) {
       class = "ms-hero mb-3",
       div(class = "ms-kicker", "Module 1 · Local Symmetry Explorer"),
       h1("What mathematical structure is present here?"),
-      p(class = "mb-0", "Symmetry state · one committed timeline, one window")
+      p(class = "mb-0", "Symmetry state · one built-in timeline or one uploaded MIDI, one window")
     ),
     bslib::card(
       class = "mb-3",
@@ -187,7 +188,14 @@ state_tab_ui <- function(analysis) {
       sidebar = sidebar(
         width = 320,
         h5("Example timeline"),
-        selectInput("timeline_id", NULL, choices = choices, selected = default_id),
+        conditionalPanel(
+          condition = "input.data_source != 'upload'",
+          selectInput("timeline_id", NULL, choices = choices, selected = default_id)
+        ),
+        conditionalPanel(
+          condition = "input.data_source == 'upload'",
+          uiOutput("module1_upload_context")
+        ),
         selectInput(
           "window_index",
           "Window (window_index)",
@@ -295,11 +303,18 @@ transitions_tab_ui <- function(analysis) {
           ", or ", tags$code("none"),
           ") is how that set differs from the prior window. The two labels answer different questions."
         ),
-        selectInput(
-          "timeline_id_t",
-          "Example timeline (synced with Symmetry state)",
-          choices = timeline_select_choices(v$states),
-          selected = default_id
+        conditionalPanel(
+          condition = "input.data_source != 'upload'",
+          selectInput(
+            "timeline_id_t",
+            "Example timeline (synced with Symmetry state)",
+            choices = timeline_select_choices(v$states),
+            selected = default_id
+          )
+        ),
+        conditionalPanel(
+          condition = "input.data_source == 'upload'",
+          uiOutput("module2_upload_context")
         ),
         selectInput(
           "window_index_t",

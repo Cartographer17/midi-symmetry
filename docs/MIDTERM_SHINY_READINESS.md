@@ -1,6 +1,6 @@
 # Midterm Shiny readiness
 
-The R app now has a visible path through the three modules in the proposal. It still reads committed tables. It does not rescore MIDI, recompute thresholds, or change Step 10 / Step 11 semantics. `docs/MIDTERM_SHINY_MODULE_AUDIT.md` is the pre-change audit.
+The R app now has a visible path through the three modules in the proposal. Built-in examples still read committed tables. Those tables are not rescored, thresholds are not recomputed, and Step 10 / Step 11 semantics are unchanged. A researcher can also analyze one MIDI file for the current session by calling the existing Python package. `docs/MIDTERM_SHINY_MODULE_AUDIT.md` is the pre-change audit.
 
 ## Module 1 — Local Symmetry Explorer
 
@@ -8,7 +8,7 @@ Question: **What mathematical structure is present here?**
 
 Tab: **Symmetry state**.
 
-- A `window_index` selector for the selected timeline. Choices are the `window_index` values already stored on that song in `symmetry_states.csv`. Changing the timeline resets the selector to the first window. The same control is synced with Transitions.
+- A `window_index` selector for the selected timeline. For a built-in example, choices are the `window_index` values already stored on that song in `symmetry_states.csv`. For an uploaded MIDI, choices are the eight session windows. Changing the timeline, or finishing an upload, resets the selector to the first window. The same control is synced with Transitions.
 - The existing five `S_t` curves stay (`S_rotation`, `S_reflection`, `S_repetition`, `S_transposition`, `S_inversion`). A dotted line and a ring mark the selected window. Scores and thresholds are the stored values (`ACTIVE_MIN=0.70`, `WEAK_DROP=0.12`, `BROKEN_MAX=0.45`, `AMBIGUITY_GAP=0.10`).
 - The selected-window table lists, when the column is present: window bounds and note counts; the five scores; current active state (`occupy_actives`, `transform_actives`, and the related active-set fields); occupy parameters (`rotation_offset`, `reflection_axis`); raw continuation measurement (`source_transposition`, `transposition_k`, `transposition_confidence`, `source_inversion`, `inversion_axis`, `inversion_confidence`); Policy B diagnostics (`transposition_activation_source`, `transposition_activation_fit`, `inversion_activation_source`, `inversion_activation_fit`); and the five `*_support_eligible` / `*_support_reason` pairs.
 - Wording on that card: raw score = strongest numerical measurement route; support = whether enough evidence exists; activation source = strongest supported route.
@@ -32,17 +32,27 @@ Question: **What patterns and relationships appear across many songs?**
 
 Tab: **Across songs**. Legacy Part 1 → **Popularity analysis** is still the score × popularity scatter, with a pointer to this tab.
 
-- Song-level table: `analysis/features/songs.csv` (2481 rows in this tree). `analysis/popularity/joined.csv` is the fallback if `songs.csv` is absent.
+- Song-level table: `analysis/features/songs.csv` (2481 rows in this tree). `analysis/popularity/joined.csv` is the fallback if `songs.csv` is absent. An uploaded MIDI is not appended to that table. When both selected columns exist on its one-row summary, the scatter draws it as a distinguished overlay labeled with the filename. Corpus N, Pearson *r*, and Spearman rho do not include it. A summary card shows the uploaded structural row. The corpus is not a normative population.
 - X and Y selectors list numeric structural columns only. Ids, paths, artist/title, year, genre, match score, and popularity fields (`song_hotttnesss`, `play_count`, `log_play_count`, `artist_hotttnesss`, `artist_familiarity`, and the listener count) are excluded. Columns with fewer than two distinct finite values are excluded, including the constant `contextual_event_threshold`.
 - The plot is a scatter with Pearson *r*, Spearman rho, and N of finite pairs. It does not fit a new regression and it does not draw the popularity OLS line.
 - Algebraic identities show a warning, **Algebraic identity, not a discovery.** The explicit list includes `rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry`, `pitch_symmetry_breaking = 1 - overall_pitch_symmetry`, `R_b = 1 - R_s`, and `P_b = 1 - P_s`, plus the equal-by-construction aliases among `R_s` / `R_b` / `overall_rhythmic_symmetry` / `rhythmic_symmetry_breaking` and the pitch counterparts. Those identities hold on all 2481 rows of `songs.csv`. Pairs flagged `algebraic_identity` in `analysis/validation/feature_correlations.csv` are warned as well. `R_b` and `P_b` are not in that correlation file, so the explicit list covers them.
 
+## Single-MIDI researcher path
+
+**Data source** at the top of the app is **Built-in examples** or **Uploaded MIDI**. Built-in examples are the committed timelines and the 2,481-row corpus. Uploaded MIDI accepts one `.mid` or `.midi` file through `fileInput`. The file is copied into a session temporary directory under a generated name, analyzed with `midi-symmetry state-export`, and removed when the session ends. The command is `system2()` with separated arguments. The original client filename is a display label, not a shell string. Failures stay in the page as a short message. A Python traceback is not the message.
+
+The Python command is `midi-symmetry` after `pip install -e .`, or `python3 -m midi_symmetry` when the console script is not on `PATH`. `MIDI_SYMMETRY_BIN` overrides the executable. This was verified locally. Cloud deployment is not claimed.
+
+Downloads, enabled after a successful analysis, are `uploaded_song_summary.csv`, `uploaded_symmetry_states.csv`, `uploaded_symmetry_transitions.csv`, and a ZIP of those three files plus `manifest.json`. They are the tables the modules are showing.
+
+Near the upload control, the page states that the MIDI is analyzed for the current session, is not added to the committed corpus, and is separate from the built-in examples. The same panel lists the MVP limits: one file; 8 equal-time windows; one `beats_per_bar` for the performance; no listener or perceptual validation; fixed documented thresholds (`ACTIVE_MIN = 0.70`); no automatic MSD, Taste Profile, or tagtraum join; the Module 3 point is an overlay, not a new corpus member; summary-table upload is not implemented; batch upload is future work.
+
 ## Intentionally partial / planned
 
-Not in this pass, and not required for the demo:
+Not in this pass:
 
-- User MIDI upload
 - Summary-table or CSV upload
+- Batch MIDI upload
 - Live threshold recomputation or threshold sliders
 - A symmetry-type selector that hides curves or rescores
 - Genre filters
@@ -75,6 +85,16 @@ Verified from `analysis/validation/symmetry_states.csv` and `symmetry_transition
 3. **Compare songs.** Across songs. Leave the default pair (`rhythmic_rotational_symmetry` × `pitch_transpositional_symmetry`) and read N, Pearson *r*, and Spearman rho. Then set X to `R_b` and Y to `R_s`. The algebraic-identity warning appears (`R_b = 1 - R_s`). That pair is not a finding. Popularity stays on the legacy Popularity analysis tab.
 
 A second stored contrast, if there is time: `transform_then_repeat` window 3 has continuation membership change `partial_reconfiguration`, and there the raw transposition source matches the activation source (`melody`). Window 3 of `rotation_to_reflection` is the one to use when the question is about a mismatch.
+
+## Researcher-use demo
+
+Run this after the `rotation_to_reflection` demo. That committed example stays the Policy B / Step 11 teaching case.
+
+1. Switch **Data source** to **Uploaded MIDI** and upload `samples/symmetric.mid`.
+2. On **Symmetry state**, read the file context and a selected window’s five scores, actives, support, and raw-best parameter warning.
+3. On **Transitions**, keep that window and read the Step 11 occupy and continuation rows. Leave `transition_type` under **Legacy / compatibility**.
+4. On **Across songs**, show the uploaded point on the corpus scatter and the summary card. Read N, *r*, and rho and say they are still the corpus. Then set X to `R_b` and Y to `R_s` and read the algebraic-identity warning.
+5. Download the states and transitions tables.
 
 ## noUiSlider
 

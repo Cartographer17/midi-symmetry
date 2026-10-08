@@ -16,8 +16,11 @@ pop_choices <- setNames(POPULARITY_CATALOG$key, POPULARITY_CATALOG$title)
 ui <- page_navbar(
   title = "midi-symmetry",
   theme = theme,
-  header = tags$head(
-    tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
+  header = tagList(
+    tags$head(
+      tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
+    ),
+    researcher_source_ui()
   ),
   fillable = FALSE,
   nav_panel("Overview", overview_tab_ui(analysis)),
@@ -77,6 +80,10 @@ empty_plot <- function(msg) {
 }
 
 server <- function(input, output, session) {
+  upload_api <- register_researcher_upload(input, output, session)
+  using_upload <- upload_api$using_upload
+  upload_state <- upload_api$upload_state
+
   cors_active <- reactive({
     if (identical(input$unit, "midi") && nrow(analysis$correlations_midi) > 0) {
       analysis$correlations_midi
@@ -313,21 +320,50 @@ server <- function(input, output, session) {
     }
   }, ignoreInit = TRUE)
 
+  active_states <- reactive({
+    if (isTRUE(using_upload())) return(upload_state$states)
+    analysis$validation$states
+  })
+
+  active_transitions <- reactive({
+    if (isTRUE(using_upload())) return(upload_state$transitions)
+    analysis$validation$transitions
+  })
+
   selected_timeline <- reactive({
+    if (identical(input$data_source, "upload")) {
+      if (!isTRUE(using_upload())) return(NA_character_)
+      id <- upload_state$song_id
+      if (is.null(id) || !nzchar(id)) return(NA_character_)
+      return(as.character(id))
+    }
     id <- input$timeline_id
     if (is.null(id) || !nzchar(id)) id <- input$timeline_id_t
     if (is.null(id) || !nzchar(id)) id <- "preservation_aaaa"
     id
   })
 
+  upload_waiting_message <- reactive({
+    if (!is.null(upload_state$message) && nzchar(upload_state$message)) {
+      return(upload_state$message)
+    }
+    "Choose one .mid or .midi file."
+  })
+
   states_sel <- reactive({
-    st <- analysis$validation$states
+    if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
+      validate(need(FALSE, upload_waiting_message()))
+    }
+    st <- active_states()
     req(!is.null(st), nrow(st) > 0)
     dplyr::filter(st, .data$song_id == selected_timeline())
   })
 
   trans_sel <- reactive({
-    tr <- analysis$validation$transitions
+    if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
+      validate(need(FALSE, upload_waiting_message()))
+    }
+    tr <- active_transitions()
     req(!is.null(tr), nrow(tr) > 0)
     dplyr::filter(tr, .data$song_id == selected_timeline())
   })
@@ -340,10 +376,11 @@ server <- function(input, output, session) {
   # Module 1 window selector follows the selected timeline and defaults to
   # the first window_index stored for that timeline. Module 2 uses the same
   # window (window_index_t is kept in sync).
-  observeEvent(selected_timeline(), {
-    st <- analysis$validation$states
+  observeEvent(list(selected_timeline(), upload_state$generation), {
+    st <- active_states()
     if (is.null(st) || nrow(st) == 0) return()
     id <- selected_timeline()
+    if (length(id) != 1 || is.na(id) || !nzchar(id)) return()
     wins <- window_choice_values(st$window_index[st$song_id == id])
     first <- if (length(wins)) wins[[1]] else NULL
     pinned_window(if (length(wins)) as.integer(first) else NA_integer_)
@@ -355,7 +392,7 @@ server <- function(input, output, session) {
 
   observeEvent(input$window_index, {
     if (isTRUE(isolate(resetting_window()))) return()
-    if (!is.null(input$window_index_t) && !identical(input$window_index_t, input$window_index)) {
+    if (!identical(as.character(input$window_index_t), as.character(input$window_index))) {
       updateSelectInput(session, "window_index_t", selected = input$window_index)
     }
     w <- suppressWarnings(as.integer(input$window_index))
@@ -363,7 +400,7 @@ server <- function(input, output, session) {
   }, ignoreInit = TRUE)
   observeEvent(input$window_index_t, {
     if (isTRUE(isolate(resetting_window()))) return()
-    if (!is.null(input$window_index) && !identical(input$window_index, input$window_index_t)) {
+    if (!identical(as.character(input$window_index), as.character(input$window_index_t))) {
       updateSelectInput(session, "window_index", selected = input$window_index_t)
     }
     w <- suppressWarnings(as.integer(input$window_index_t))
@@ -386,7 +423,28 @@ server <- function(input, output, session) {
     dplyr::filter(st, as.integer(.data$window_index) == as.integer(w))
   })
 
+  output$module1_upload_context <- renderUI({
+    if (!isTRUE(using_upload())) return(NULL)
+    module1_file_context(
+      upload_state$display_name,
+      upload_state$song,
+      upload_state$manifest,
+      window_state()
+    )
+  })
+
+  output$module2_upload_context <- renderUI({
+    if (!isTRUE(using_upload())) return(NULL)
+    module1_file_context(
+      upload_state$display_name,
+      upload_state$song,
+      upload_state$manifest,
+      window_state()
+    )
+  })
+
   output$timeline_blurb <- renderUI({
+    if (identical(input$data_source, "upload")) return(NULL)
     tid <- selected_timeline()
     meta <- TIMELINE_CATALOG[match(tid, TIMELINE_CATALOG$id), ]
     if (nrow(meta) == 0 || is.na(meta$id[1])) {
@@ -539,12 +597,21 @@ server <- function(input, output, session) {
   })
 
   output$timeline_png <- renderUI({
+    if (identical(input$data_source, "upload")) {
+      return(p(
+        "Committed example plots stay with the built-in timelines. ",
+        "The strips and tables above are the uploaded MIDI."
+      ))
+    }
     tid <- selected_timeline()
     src <- timeline_png_src(tid)
     tags$img(src = src, alt = tid, style = "max-width: 100%; border: 1px solid #d5d8dc;")
   })
 
   output$timeline_md <- renderText({
+    if (identical(input$data_source, "upload")) {
+      return("No committed markdown note for an uploaded file.")
+    }
     tid <- selected_timeline()
     md <- read_timeline_md(analysis, tid)
     if (is.null(md)) return("No committed markdown note for this timeline.")
@@ -614,7 +681,7 @@ server <- function(input, output, session) {
 
   output$trans_step11_table <- DT::renderDT({
     tr <- trans_sel()
-    tab <- as_text_columns(step11_table_frame(tr, analysis$validation$states))
+    tab <- as_text_columns(step11_table_frame(tr, active_states()))
     highlight_window_dt(
       DT::datatable(
         tab,
@@ -627,9 +694,7 @@ server <- function(input, output, session) {
   })
 
   output$trans_table <- DT::renderDT({
-    tr <- analysis$validation$transitions
-    req(!is.null(tr))
-    show <- dplyr::filter(tr, .data$song_id == selected_timeline())
+    show <- trans_sel()
     # Legacy / compatibility diagnostics, including transition_type.
     highlight_window_dt(
       DT::datatable(
@@ -655,7 +720,12 @@ server <- function(input, output, session) {
 
   structural_stats <- reactive({
     req(input$struct_x, input$struct_y)
-    structural_association(structural_frame(), input$struct_x, input$struct_y)
+    corpus_association_ignoring_overlay(
+      structural_frame(),
+      if (isTRUE(using_upload())) upload_state$song else NULL,
+      input$struct_x,
+      input$struct_y
+    )
   })
 
   output$struct_n <- renderText(as.character(structural_stats()$n))
@@ -664,10 +734,50 @@ server <- function(input, output, session) {
 
   output$struct_blurb <- renderUI({
     s <- structural_stats()
-    tags$ul(
-      tags$li(sprintf("N = %s finite pairs.", s$n)),
-      tags$li(HTML(sprintf("Pearson <em>r</em> = %s.", fmt_num(s$pearson)))),
-      tags$li(HTML(sprintf("Spearman ρ = %s.", fmt_num(s$spearman))))
+    tagList(
+      tags$ul(
+        tags$li(sprintf("N = %s finite corpus pairs.", s$n)),
+        tags$li(HTML(sprintf("Pearson <em>r</em> = %s.", fmt_num(s$pearson)))),
+        tags$li(HTML(sprintf("Spearman ρ = %s.", fmt_num(s$spearman))))
+      ),
+      if (isTRUE(using_upload())) {
+        p(
+          class = "upload-note mb-0",
+          "These N, r, and rho values are the original corpus only. The uploaded MIDI is not included."
+        )
+      }
+    )
+  })
+
+  output$struct_overlay_note <- renderUI({
+    if (!isTRUE(using_upload())) return(NULL)
+    req(input$struct_x, input$struct_y)
+    ov <- uploaded_overlay_point(
+      upload_state$song,
+      input$struct_x,
+      input$struct_y,
+      upload_point_label(upload_state$display_name)
+    )
+    if (is.null(ov)) {
+      return(p(
+        class = "upload-note",
+        "The uploaded summary does not have both selected structural fields as finite numbers, so no overlay point is drawn. Corpus N, r, and rho are unchanged."
+      ))
+    }
+    p(
+      class = "upload-note",
+      "The distinguished point is ", tags$strong(ov$label),
+      ". It is excluded from corpus N, Pearson r, and Spearman rho."
+    )
+  })
+
+  output$uploaded_song_summary <- renderUI({
+    if (!isTRUE(using_upload())) return(NULL)
+    uploaded_summary_card(
+      upload_state$song,
+      upload_state$display_name,
+      input$struct_x,
+      input$struct_y
     )
   })
 
@@ -691,6 +801,27 @@ server <- function(input, output, session) {
       labs(x = input$struct_x, y = input$struct_y) +
       theme_minimal(base_size = 13) +
       theme(panel.grid.minor = element_blank())
+    if (isTRUE(using_upload())) {
+      ov <- uploaded_overlay_point(
+        upload_state$song,
+        input$struct_x,
+        input$struct_y,
+        upload_point_label(upload_state$display_name)
+      )
+      if (!is.null(ov)) {
+        overlay_df <- tibble::tibble(x = ov$x, y = ov$y, hover = ov$label)
+        p <- p + geom_point(
+          data = overlay_df,
+          aes(x = x, y = y, text = hover),
+          inherit.aes = FALSE,
+          shape = 23,
+          size = 5,
+          stroke = 1.1,
+          color = "#6c3483",
+          fill = "#f5b041"
+        )
+      }
+    }
     ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
   })
 

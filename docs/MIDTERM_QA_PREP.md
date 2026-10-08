@@ -115,7 +115,9 @@ No. The design is an observational join with missing outcomes. In `analysis/popu
 
 ## Can users upload MIDI right now?
 
-No. The Shiny sources have no `fileInput`. Timelines are the 13 `song_id` values already in `symmetry_states.csv`. Summary-table upload is also not implemented. Both remain planned.
+One MIDI file, yes. Choose **Uploaded MIDI**, then one `.mid` or `.midi` file. The app copies it into a session temporary directory and runs `midi-symmetry state-export` (`system2`, separate arguments). That command calls the existing `parse_midi`, `analyze_notes`, and `analyze_state_series` once, with `n_windows = 8` and `beats_per_bar` from the parse. Symmetry state and Transitions then read those session tables. Across songs draws the file as an overlay and leaves corpus N, Pearson \(r\), and Spearman rho on the original 2,481 rows. Downloads are `uploaded_song_summary.csv`, `uploaded_symmetry_states.csv`, `uploaded_symmetry_transitions.csv`, and a ZIP that also contains `manifest.json`.
+
+The built-in examples are unchanged: the 13 `song_id` values in `symmetry_states.csv`. Summary-table upload is not implemented. Batch MIDI upload is not implemented. An upload is not written into `analysis/` or `shiny/data/`, and it is not joined to MSD popularity, Taste Profile, or tagtraum. The Python command has to be available in the environment that runs Shiny (`midi-symmetry`, or `python3 -m midi_symmetry`). That path was verified locally. Cloud deployment is not claimed.
 
 ## What are the main limitations?
 
@@ -129,4 +131,4 @@ No. The Shiny sources have no `fileInput`. Timelines are the 13 `song_id` values
 - 1,133 rows have `year <= 0`. That value is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
 - \(R_s\) and \(P_s\) are compatibility averages. Ordered melodic transposition is outside \(P_s\).
 - LMD-matched is a transcription corpus, not a census of MSD, and not audio.
-- The app cannot score a file the user supplies.
+- The app can score one MIDI file the user supplies, for the current session only, with the fixed defaults. It cannot score a batch, and it cannot accept a summary table.

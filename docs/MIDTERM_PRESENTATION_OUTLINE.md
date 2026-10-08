@@ -1,6 +1,6 @@
 # Midterm presentation outline
 
-About 16 slides. This is a speaking outline, not a slide file. The app is the current R Shiny app. It reads committed tables. It does not rescore MIDI. MIDI upload and summary-table upload are not implemented.
+About 16 slides. This is a speaking outline, not a slide file. The app is the current R Shiny app. Built-in examples read committed tables and are not rescored. A researcher can upload one MIDI file in the current session and inspect the derived tables. Summary-table upload and batch MIDI upload are not implemented. Upload analysis does not join MSD, Taste Profile, or tagtraum metadata.
 
 Figures cited below are produced by `Rscript analysis/midterm/midterm_eda.R`.
 
@@ -135,10 +135,10 @@ Figure: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. Table: `analys
 
 **Local Symmetry Explorer.** Tab: Symmetry state.
 
-- **Input.** A committed timeline id and a stored `window_index`. Not a file the user drops in. Not a threshold slider.
-- **Process.** Filter `symmetry_states.csv`. Plot the five stored scores. Show active sets, raw-best \(k\) and axis, activation source, and support.
+- **Input.** A committed timeline id and a stored `window_index`, or one uploaded `.mid` / `.midi` file and one of its eight windows. Not a threshold slider. Not a summary table.
+- **Process.** For a built-in example, filter `symmetry_states.csv`. For an upload, read the session tables from `midi-symmetry state-export` (the existing Python analysis, 8 windows). Plot the five scores. Show active sets, raw-best \(k\) and axis, activation source, and support.
 - **Output.** What is active in this window, and whether the displayed \(k\) is the raw-best parameter or also the active supported parameter.
-- Planned, and not in the app: MIDI upload, a symmetry-type switch, a live threshold.
+- Still not in the app: a symmetry-type switch, a live threshold, summary-table upload, and batch MIDI upload.
 
 ## 13. Module 2 — input, process, output
 
@@ -156,7 +156,7 @@ Figure: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. Table: `analys
 - **Input.** `songs.csv`, 2,481 MSD track rows with 2,307 distinct MIDI hashes. Two numeric structural columns. Popularity fields are not on this picker. The default pair’s pitch axis is pitch-class transposition distribution similarity, not local `S_transposition`.
 - **Process.** Scatter, with Pearson \(r\), Spearman rho, and \(N\). Warn on algebraic identities, including \(R_b = 1 - R_s\).
 - **Output.** A structural relationship, or an explicit identity warning. No new regression.
-- Popularity, if someone asks, is the legacy Popularity analysis tab: the committed correlations, with their \(N\). Summary-table upload is not implemented. There is no genre filter.
+- Popularity, if someone asks, is the legacy Popularity analysis tab: the committed correlations, with their \(N\). Summary-table upload is not implemented. An uploaded MIDI is not joined to popularity or genre, and there is no genre filter.
 
 ## 15. Demo path (about two minutes)
 
@@ -175,6 +175,18 @@ Follow `docs/MIDTERM_SHINY_READINESS.md`. One window carries both a source misma
 
 A second stored contrast, if needed: `transform_then_repeat` window 3 has continuation `partial_reconfiguration`, and there the raw transposition source matches the activation source (`melody`).
 
+## Researcher-use demo
+
+Do this after the `rotation_to_reflection` demo. Do not replace that example. It is still the window that shows Policy B and Step 11.
+
+1. Set **Data source** to **Uploaded MIDI**. Upload the bundled file `samples/symmetric.mid` (or another single `.mid` / `.midi` file). The privacy note says the file is analyzed for this session only and is not added to the committed corpus.
+2. **Symmetry state.** The timeline picker steps aside. The sidebar shows the filename, `beats_per_bar`, note counts, and the selected window’s start and end. Move `window_index` across 0–7. Read the five local scores, occupy and continuation actives, support, and the raw-best `transposition_k` / `inversion_axis` warning.
+3. **Transitions.** The window selector stays on the same index. Read occupy and continuation establishment, membership change, and score deltas. `transition_type` stays under **Legacy / compatibility**.
+4. **Across songs.** The corpus scatter is unchanged. The uploaded file is a distinguished point, labeled with the filename, and a summary card lists its structural row. N, Pearson \(r\), and Spearman rho stay the corpus values (the default pair is still \(N = 2481\)). The algebraic-identity warning still appears for \(R_b\) versus \(R_s\).
+5. Download `uploaded_symmetry_states.csv` and `uploaded_symmetry_transitions.csv` (and the song summary, or the ZIP). Those files are the session tables just shown.
+
+Say the limits out loud: one file, eight equal-time windows, one `beats_per_bar` for the whole file, fixed thresholds, no perceptual claim, and no automatic popularity or tag join.
+
 ## 16. What this cannot conclude
 
 - These local timelines do not estimate rates for the 2,481 MSD track rows.
@@ -183,5 +195,5 @@ A second stored contrast, if needed: `transform_then_repeat` window 3 has contin
 - The scores have not been shown to match what listeners hear. The 23/23 count does not do that.
 - The popularity correlations do not show that symmetry causes popularity.
 - \(r = -1\) for \(R_b\) versus \(R_s\) is the definition \(R_b = 1 - R_s\).
-- Users cannot upload a MIDI file or a summary table in the current app.
+- Users can upload one MIDI file in the current session. They cannot upload a summary table, and they cannot upload a batch of MIDI files. The upload is not added to the 2,481-row corpus.
 - Thresholds were not fitted. Do not offer to “optimize” 0.70 in the room.
