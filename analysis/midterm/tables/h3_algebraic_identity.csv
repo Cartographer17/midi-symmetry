@@ -1,2 +1,2 @@
 feature_x,feature_y,n,max_abs_Rb_minus_one_minus_Rs,pearson,spearman,label,relation
-R_s,R_b,2481,0,-0.9999999999999999,-1,"Algebraic identity, not a discovery.",R_b = 1 - R_s on the scored song rows
+R_s,R_b,2481,0,-0.9999999999999999,-1,"Algebraic identity, not a discovery.",R_b = 1 - R_s on the 2481 MSD track rows

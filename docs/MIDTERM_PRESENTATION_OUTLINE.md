@@ -12,7 +12,7 @@ Figures cited below are produced by `Rscript analysis/midterm/midterm_eda.R`.
   - **Occupy:** what rhythmic symmetries does this passage itself have?
   - **Continuation:** how does this passage continue the one before it?
 - A single song-level average cannot answer either question.
-- Today’s three exploratory questions match the three modules. Say up front that the local examples are 13 timelines, not the 2,481-song sample.
+- Today’s three exploratory questions match the three modules. Say up front that the local examples are 13 timelines, not the 2,481 MSD track rows.
 
 ## 2. What MIDI data are
 
@@ -28,18 +28,18 @@ Figures cited below are produced by `Rscript analysis/midterm/midterm_eda.R`.
 - **LMD-matched:** MIDI files linked to Million Song Dataset track ids. MSD here is metadata, not audio.
 - Frame recorded in `analysis/features/manifest.json`: 31,034 tracks, 116,189 MIDI files. Stratified draw of 2,500 tracks, seed `20260914`, one MIDI per track.
 - Counted from the committed tables (`analysis/midterm/tables/dataset_coverage.csv`):
-  - 2,481 scored songs, 19 unreadable.
+  - 2,481 MSD track rows with 2,307 distinct MIDI hashes, plus 19 unreadable tracks. 147 hashes appear on more than one row.
   - 29,748 windows.
   - `song_hotttnesss` on 1,306 rows; Taste Profile plays on 951; genre label on 762; artist familiarity on 2,480.
-  - 1,133 rows have a nonpositive year, treated as unknown.
-- Optional joins: Echo Nest hotttnesss, Taste Profile play counts, tagtraum genre. A missed join does not drop the song, except when the MIDI itself could not be read.
+  - 1,133 rows have `year <= 0`. That value is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
+- Optional joins: Echo Nest hotttnesss, Taste Profile play counts, tagtraum genre. A missed join does not drop the track row, except when the MIDI itself could not be read.
 - Local \(S_t\) lives in a different file: 13 timelines × 8 windows = 104 rows, including 3 real MIDI ids. Do not generalize those three files.
 
 ## 4. Three observation levels
 
 - **Note.** One sounding event. In memory only. No note-level analysis CSV.
 - **Window.** One time slice. Production windows (29,748) are not the local \(S_t\) rows (104).
-- **Song.** One MIDI, one MSD track in this sample. Module 3 uses this level.
+- **MSD track.** One scored track row. This sample selects one MIDI path per track, but 2,481 rows share 2,307 distinct MIDI hashes. Module 3 uses this level. The primary unit is the track row.
 - Say the sentence: a song-level mean is not a claim about one bar.
 
 ## 5. Raw data to derived data
@@ -88,9 +88,10 @@ Show `_transform_support` and the `ACTIVE_MIN` lines of `_soft_actives`.
 
 **Question.** Local structure varies across windows, and occupation does not necessarily identify the continuation.
 
-Figure: `analysis/midterm/figures/h1_local_st_scores.png`. Table: `analysis/midterm/tables/h1_example_windows.csv`.
+Slide figure (16:9): `analysis/midterm/figures/h1_slide_occupy_vs_continuation.png`. Full report figure, if needed: `analysis/midterm/figures/h1_local_st_scores.png`. Table: `analysis/midterm/tables/h1_example_windows.csv`.
 
-- Say these are example timelines, not the 2,481 songs.
+- Put the slide figure on the slide. It shows `preservation_aaaa` beside `transform_sequence`: occupy is the same, continuation differs. `rotation_to_reflection` stays the worked Module 1 / demo example, not this slide.
+- Say these are example timelines, not the 2,481 MSD track rows.
 - `preservation_aaaa` and `transform_sequence`, windows 1–7: both have `S_rotation = 1.0`, `S_reflection = 1.0`, occupy actives `rotation,reflection`.
 - Continuation differs. Preservation: `S_repetition = 1.0`, active continuation `repetition,inversion`. Transposition score is 0.6666666666666669, below 0.70, so it is not active even though \(k = 2\) matches the chroma activation source.
 - Transform sequence: `S_transposition = 1.0`, \(k = 2\), source and activation source both `melody`, and transposition is active.
@@ -116,15 +117,19 @@ Figure: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. Table: `analys
 
 **Question.** Rhythm and pitch summaries have their own distributions and relationships. Popularity associations that were already computed are weak.
 
-- Distributions: `analysis/midterm/figures/h3_structural_distributions.png`. \(N = 2481\). Beat-class rotation mean 0.8516692901699653, median 0.8695950583390526. Sequential contour mean 0.14914850814958786, median 0.055933163409798925. IOI palindrome is wide (median 0.368421052631579).
-- Scatter, chosen for interpretation rather than for a large correlation: beat-class rotation × pitch-class transposition.
+- Distributions: `analysis/midterm/figures/h3_structural_distributions.png`. \(N = 2481\) MSD track rows. The spoken comparison is the scatter pair, with both the mean and the median:
+  - Beat-class rotational symmetry: mean 0.8516692901699653, median 0.8695950583390526.
+  - Pitch-class transposition distribution similarity (`pitch_transpositional_symmetry`): mean 0.6670020885851606, median 0.6799717954279385. This is the song-level 12-bin histogram measure, not local `S_transposition`.
+- The six-panel figure also shows beat-class reflection, the IOI palindrome, pitch-class inversion distribution similarity, and sequential contour as context. Sequential contour (mean 0.14914850814958786, median 0.055933163409798925) is an additional contrast, not the pitch variable in the scatter. The IOI palindrome is wide (median 0.368421052631579).
+- Scatter, chosen for interpretation rather than for a large correlation: beat-class rotational symmetry × pitch-class transposition distribution similarity.
   - Pearson \(r = 0.00627780353525151\)
   - Spearman \(\rho = 0.0186042918200326\)
-  - \(N = 2481\)
+  - \(N = 2481\) MSD track rows
   - `algebraic_identity = false`
-- Say why this pair: one rhythm component, one pitch component. The largest non-identity \(|r|\) in the correlation file is about 0.9066465149776136 and is a near-duplicate rhythm pair, so it was not used.
-- Optional teaching figure, labeled on the slide: **Algebraic identity, not a discovery.** \(R_b = 1 - R_s\) on all 2,481 rows (maximum absolute gap 0).
-- Popularity, from `analysis/popularity/correlations.csv`: largest \(|r|\) versus `song_hotttnesss` is 0.0322781 (\(N = 1306\), FDR \(p = 0.852666\), \(R^2 = 0.00104188\)), tied by the algebraic complement overall pitch symmetry. Largest \(|r|\) in that file is `temporal_phrase_reflection_symmetry` versus `artist_familiarity`, \(r = 0.0725272\) (\(N = 2480\), \(R^2 = 0.00526019\)). Small \(R^2\) is the claim. Do not say symmetry causes popularity.
+- Say why this pair: one rhythm component, one distributional pitch-class component. The largest non-identity \(|r|\) in the correlation file is about 0.9066465149776136 and is a near-duplicate rhythm pair, so it was not used.
+- If asked about duplicate MIDI hashes: the primary result stays the 2,481 track rows. A unique-MIDI table (`h3_unique_midi_sensitivity.csv`) uses one row per hash (\(N = 2307\)). Repeated hashes agreed on both selected columns (0 of 147 groups disagreed). Deduplicated Pearson is −0.000264208929689667 and Spearman is 0.01910274966408832. Do not replace the primary \(r\).
+- Optional teaching figure, labeled on the slide: **Algebraic identity, not a discovery.** \(R_b = 1 - R_s\) on all 2,481 MSD track rows (maximum absolute gap 0).
+- Popularity, from `analysis/popularity/correlations.csv`: for each popularity field, the figure shows the largest observed \(|r|\) among the 15 precomputed metrics. It is a descriptive ceiling, not a selected predictive model or a confirmatory effect. Largest \(|r|\) versus `song_hotttnesss` is 0.0322781 (\(N = 1306\), FDR \(p = 0.852666\), \(R^2 = 0.00104188\)), tied by the algebraic complement overall pitch symmetry. Largest \(|r|\) in that file is `temporal_phrase_reflection_symmetry` versus `artist_familiarity`, \(r = 0.0725272\) (\(N = 2480\), FDR \(p = 0.00448807\), \(R^2 = 0.00526019\)). Small \(R^2\) is the claim. Do not say symmetry causes popularity.
 
 ## 12. Module 1 — input, process, output
 
@@ -148,7 +153,7 @@ Figure: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. Table: `analys
 
 **Across-Song Relationship Explorer.** Tab: Across songs.
 
-- **Input.** `songs.csv`, 2,481 rows. Two numeric structural columns. Popularity fields are not on this picker.
+- **Input.** `songs.csv`, 2,481 MSD track rows with 2,307 distinct MIDI hashes. Two numeric structural columns. Popularity fields are not on this picker. The default pair’s pitch axis is pitch-class transposition distribution similarity, not local `S_transposition`.
 - **Process.** Scatter, with Pearson \(r\), Spearman rho, and \(N\). Warn on algebraic identities, including \(R_b = 1 - R_s\).
 - **Output.** A structural relationship, or an explicit identity warning. No new regression.
 - Popularity, if someone asks, is the legacy Popularity analysis tab: the committed correlations, with their \(N\). Summary-table upload is not implemented. There is no genre filter.
@@ -165,14 +170,16 @@ Follow `docs/MIDTERM_SHINY_READINESS.md`. One window carries both a source misma
    - Occupy: `lost` / `contracted`. Continuation: `remains_established` / `partial_reconfiguration`.
    - Legacy strip: `transform`, labeled compatibility.
    - If there is time, window 0 of the same timeline: occupy `initial`, continuation `unobserved`.
-3. **Across songs.** Leave the default pair, beat-class rotation × pitch-class transposition, and read \(r\), rho, and \(N\). Then set X to `R_b` and Y to `R_s` and read the identity warning. That pair is not a finding.
+3. **Across songs.** Leave the default pair, beat-class rotational symmetry × pitch-class transposition distribution similarity (`pitch_transpositional_symmetry`), and read \(r\), rho, and \(N\). Then set X to `R_b` and Y to `R_s` and read the identity warning. That pair is not a finding.
 4. Open Popularity analysis only if asked. Do not treat it as the structural result.
 
 A second stored contrast, if needed: `transform_then_repeat` window 3 has continuation `partial_reconfiguration`, and there the raw transposition source matches the activation source (`melody`).
 
 ## 16. What this cannot conclude
 
-- These local timelines do not estimate rates for the 2,481 songs.
+- These local timelines do not estimate rates for the 2,481 MSD track rows.
+- The primary across-song analysis uses MSD track rows. Because some track rows share the same MIDI hash, identical MIDI-derived structural values can receive more than one track-level observation. A unique-MIDI sensitivity analysis is reported separately.
+- `year <= 0` on 1,133 rows is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
 - The scores have not been shown to match what listeners hear. The 23/23 count does not do that.
 - The popularity correlations do not show that symmetry causes popularity.
 - \(r = -1\) for \(R_b\) versus \(R_s\) is the definition \(R_b = 1 - R_s\).

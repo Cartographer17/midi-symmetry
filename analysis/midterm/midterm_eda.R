@@ -104,8 +104,15 @@ theme_midterm <- function(base_size = 11) {
       legend.position = "bottom",
       strip.background = ggplot2::element_rect(fill = "grey95"),
       plot.title = ggplot2::element_text(face = "bold"),
+      plot.title.position = "plot",
+      plot.subtitle = ggplot2::element_text(lineheight = 1.05),
+      plot.margin = ggplot2::margin(8, 14, 8, 10),
       panel.grid.minor = ggplot2::element_blank()
     )
+}
+
+wrap_plot_text <- function(text, width) {
+  paste(strwrap(text, width = width), collapse = "\n")
 }
 
 score_levels <- c(
@@ -201,16 +208,16 @@ coverage <- tibble::tibble(
     length(timeline_ids) - length(real_ids)
   ),
   note = c(
-    "One scored MIDI row in analysis/features/songs.csv.",
+    "One MSD track row in analysis/features/songs.csv. Not one distinct MIDI hash.",
     "MSD track ids on those rows.",
-    "Distinct file hashes. Fewer than song rows means some track rows share a hash.",
-    "Count of hash values that appear on at least two song rows.",
+    "Distinct MIDI hashes. Fewer hashes than track rows means some rows share a file.",
+    "Count of MIDI hashes that appear on at least two track rows.",
     "Rows in analysis/features/windows.csv.",
     "Sum of songs.csv n_windows. Should match the window-row count.",
     "Rows in analysis/features/exclusions.csv.",
     "MIDI that could not be read. Those tracks are not in songs.csv.",
-    "tagtraum genre join missed. The song row is kept.",
-    "Taste Profile join missed. The song row is kept.",
+    "tagtraum genre join missed. The track row is kept.",
+    "Taste Profile join missed. The track row is kept.",
     "Non-missing Echo Nest song_hotttnesss.",
     "Non-missing Taste Profile play_count.",
     "Non-missing log_play_count.",
@@ -218,8 +225,8 @@ coverage <- tibble::tibble(
     "Non-missing artist_hotttnesss.",
     "Non-missing artist_familiarity.",
     "Non-missing tagtraum genre label.",
-    "year > 0 on songs.csv.",
-    "year <= 0. sample.year_bin treats a nonpositive year as unknown.",
+    "Recorded year > 0. This count is not a year analysis.",
+    "year <= 0 is missing/unknown. It is not a historical year and is not analyzed as a numeric year.",
     "Rows in analysis/validation/symmetry_states.csv. Example timelines only.",
     "Rows in analysis/validation/symmetry_transitions.csv. Same windows.",
     "Distinct song_id values on the local state table.",
@@ -297,7 +304,7 @@ h1_table <- h1 %>%
     reflection_support_eligible = .data$reflection_support_eligible,
     repetition_support_eligible = .data$repetition_support_eligible,
     repetition_support_reason = .data$repetition_support_reason,
-    scope = "example timelines only; not the 2481-song sample"
+    scope = "example timelines only; not the 2481 MSD track rows"
   )
 write_table(h1_table, "h1_example_windows.csv")
 
@@ -318,7 +325,10 @@ h1_lines <- ggplot2::ggplot(h1_long, ggplot2::aes(x = .data$window_index_num, y 
   ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.25)) +
   ggplot2::labs(
     title = "Local symmetry scores on three example timelines",
-    subtitle = "Dashed line: documented ACTIVE_MIN = 0.70 (not fitted here). These timelines are examples, not the 2481-song sample.",
+    subtitle = wrap_plot_text(
+      "Dashed line: documented ACTIVE_MIN = 0.70, not fitted here. These timelines are examples, not the 2481 MSD track rows.",
+      88
+    ),
     x = "Window index",
     y = "Stored score"
   ) +
@@ -357,13 +367,67 @@ h1_tiles <- ggplot2::ggplot(h1_member, ggplot2::aes(x = .data$window_index_num, 
   ggplot2::scale_x_continuous(breaks = 0:7) +
   ggplot2::labs(
     title = "Active membership at ACTIVE_MIN = 0.70, given support",
-    subtitle = "Occupy membership is the top two rows. Continuation membership is the bottom three. Empty continuation at window 0 is the first window: there is no previous passage.",
+    subtitle = wrap_plot_text(
+      "Top two rows are occupy. Bottom three are continuation. Window 0 has no previous passage, so continuation is empty.",
+      92
+    ),
     x = "Window index",
     y = NULL
   ) +
   theme_midterm(10)
 
 save_two_panel(h1_lines, h1_tiles, "h1_local_st_scores.png", width = 11, height = 12, heights = c(1.45, 1))
+
+slide_ids <- c("preservation_aaaa", "transform_sequence")
+h1_slide_lines <- h1_long %>%
+  dplyr::filter(.data$song_id %in% slide_ids) %>%
+  dplyr::mutate(song_id = factor(as.character(.data$song_id), levels = slide_ids)) %>%
+  ggplot2::ggplot(ggplot2::aes(x = .data$window_index_num, y = .data$value, color = .data$score_label)) +
+  ggplot2::geom_hline(yintercept = 0.70, linetype = "dashed", linewidth = 0.3, color = "grey40") +
+  ggplot2::geom_line(linewidth = 0.8) +
+  ggplot2::geom_point(size = 1.8) +
+  ggplot2::facet_wrap(~song_id, ncol = 2) +
+  ggplot2::scale_color_manual(values = score_colors, name = NULL) +
+  ggplot2::scale_x_continuous(breaks = 0:7) +
+  ggplot2::scale_y_continuous(limits = c(0, 1), breaks = seq(0, 1, by = 0.25)) +
+  ggplot2::labs(
+    title = "Same occupation, different continuation",
+    subtitle = wrap_plot_text(
+      "Example timelines only. Blue lines are occupy. On both panels they sit at 1 after window 0. Gold, green, and pink are continuation, and those lines differ.",
+      105
+    ),
+    x = "Window index",
+    y = "Stored score"
+  ) +
+  theme_midterm(12)
+
+h1_slide_tiles <- h1_member %>%
+  dplyr::filter(.data$song_id %in% slide_ids) %>%
+  dplyr::mutate(song_id = factor(as.character(.data$song_id), levels = slide_ids)) %>%
+  ggplot2::ggplot(ggplot2::aes(x = .data$window_index_num, y = .data$group_label, fill = .data$active_label)) +
+  ggplot2::geom_tile(color = "white", linewidth = 0.4) +
+  ggplot2::facet_wrap(~song_id, ncol = 2) +
+  ggplot2::scale_fill_manual(values = c("Active" = "#0072B2", "Not active" = "#F0F0F0"), name = NULL) +
+  ggplot2::scale_x_continuous(breaks = 0:7) +
+  ggplot2::labs(
+    title = "Active groups on the same two timelines",
+    subtitle = wrap_plot_text(
+      "Occupy is rotation and reflection. Both stay active. Continuation is repetition on the left and transposition on the right.",
+      105
+    ),
+    x = "Window index",
+    y = NULL
+  ) +
+  theme_midterm(12)
+
+save_two_panel(
+  h1_slide_lines,
+  h1_slide_tiles,
+  "h1_slide_occupy_vs_continuation.png",
+  width = 12.8,
+  height = 7.2,
+  heights = c(1.25, 1)
+)
 
 stopifnot(nrow(h1_table) == 24)
 stopifnot(all(h1_ids %in% h1_table$song_id))
@@ -420,7 +484,7 @@ h2_table <- h2 %>%
     legacy_transition_type_compatibility = .data$transition_type,
     legacy_from_g_compatibility = .data$from_g,
     legacy_to_g_compatibility = .data$to_g,
-    scope = "example timelines only; not the 2481-song sample; legacy transition_type is a compatibility label"
+    scope = "example timelines only; not the 2481 MSD track rows; legacy transition_type is a compatibility label"
   )
 write_table(h2_table, "h2_example_transitions.csv")
 
@@ -478,7 +542,10 @@ h2_plot <- ggplot2::ggplot(h2_plot_df, ggplot2::aes(x = .data$window_index_num, 
   ggplot2::scale_x_continuous(breaks = 0:7) +
   ggplot2::labs(
     title = "Step 11: occupy and continuation on two example timelines",
-    subtitle = "Cell text is establishment, then membership change. Color is membership change. Window 0 is the first observation (occupy initial, continuation unobserved). Legacy transition_type is not this figure.",
+    subtitle = wrap_plot_text(
+      "Cell text is establishment, then membership change. Color is membership change. Window 0 is occupy initial and continuation unobserved. Legacy transition_type is not in this figure.",
+      100
+    ),
     x = "Window index",
     y = NULL
   ) +
@@ -504,12 +571,12 @@ dist_features <- c(
   "sequential_contour_symmetry"
 )
 dist_labels <- c(
-  rhythmic_rotational_symmetry = "Rhythm: beat-class rotation",
-  rhythmic_reflection_symmetry = "Rhythm: beat-class reflection",
-  ioi_palindrome_symmetry = "Rhythm: IOI palindrome",
-  pitch_transpositional_symmetry = "Pitch: pitch-class transposition",
-  pitch_inversion_symmetry = "Pitch: pitch-class inversion",
-  sequential_contour_symmetry = "Pitch: sequential contour"
+  rhythmic_rotational_symmetry = "Main: beat-class\nrotational symmetry",
+  rhythmic_reflection_symmetry = "Context: beat-class\nreflection",
+  ioi_palindrome_symmetry = "Context: IOI\npalindrome",
+  pitch_transpositional_symmetry = "Main: pitch-class transposition\ndistribution similarity",
+  pitch_inversion_symmetry = "Context: pitch-class inversion\ndistribution similarity",
+  sequential_contour_symmetry = "Additional contrast:\nsequential contour"
 )
 dist_family <- c(
   rhythmic_rotational_symmetry = "Rhythm",
@@ -559,13 +626,17 @@ h3_dist <- ggplot2::ggplot(h3_dist_long, ggplot2::aes(x = .data$value, fill = .d
   ggplot2::scale_x_continuous(breaks = seq(0, 1, by = 0.25)) +
   ggplot2::coord_cartesian(xlim = c(0, 1)) +
   ggplot2::labs(
-    title = "Song-level rhythm and pitch summaries on the scored sample",
-    subtitle = "Each panel is one column of analysis/features/songs.csv. Shared axis is the stored score in [0, 1].",
+    title = "Beat-class rotation vs pitch-class transposition distribution similarity",
+    subtitle = wrap_plot_text(
+      "The two Main panels are the H3 pair, on 2481 MSD track rows. Other panels are context. Sequential contour is an additional contrast, not the scatter pitch variable.",
+      100
+    ),
     x = "Score",
-    y = "Songs"
+    y = "MSD track rows"
   ) +
-  theme_midterm(10)
-save_png(h3_dist, "h3_structural_distributions.png", width = 11, height = 6.5)
+  theme_midterm(10) +
+  ggplot2::theme(strip.text = ggplot2::element_text(size = 8))
+save_png(h3_dist, "h3_structural_distributions.png", width = 11.5, height = 7.2)
 
 # Interpretable pair: a within-song rhythm necklace score against a within-song
 # pitch-class histogram score. Not the maximum |r| in feature_correlations.csv.
@@ -602,10 +673,79 @@ h3_pair <- tibble::tibble(
   pearson_abs_diff_vs_recomputed = format(abs(pearson_recomputed - pearson_committed), digits = 3, scientific = TRUE),
   spearman_abs_diff_vs_recomputed = format(abs(spearman_recomputed - spearman_committed), digits = 3, scientific = TRUE),
   n_recomputed = sum(ok),
-  selection = "Chosen as a rhythm component against a pitch component. Not chosen to maximize |correlation|.",
+  selection = "Song-level beat-class rotational symmetry against song-level pitch-class transposition distribution similarity (CSV key pitch_transpositional_symmetry). Not local S_transposition. Not chosen to maximize |correlation|.",
   source = "analysis/validation/feature_correlations.csv; recomputed from analysis/features/songs.csv as a check"
 )
 write_table(h3_pair, "h3_structural_pair.csv")
+
+# Sensitivity only. The primary result stays the 2481 MSD track rows.
+sens_src <- tibble::tibble(
+  midi_md5 = songs$midi_md5,
+  song_id = songs$song_id,
+  msd_track_id = songs$msd_track_id,
+  x_chr = songs[[pair_x]],
+  y_chr = songs[[pair_y]]
+)
+repeated_hashes <- sens_src %>%
+  dplyr::group_by(.data$midi_md5) %>%
+  dplyr::filter(dplyr::n() > 1) %>%
+  dplyr::summarise(
+    n_rows = dplyr::n(),
+    n_distinct_x = dplyr::n_distinct(.data$x_chr),
+    n_distinct_y = dplyr::n_distinct(.data$y_chr),
+    .groups = "drop"
+  )
+n_repeated_groups <- nrow(repeated_hashes)
+n_disagree <- sum(repeated_hashes$n_distinct_x > 1 | repeated_hashes$n_distinct_y > 1)
+values_identical <- n_disagree == 0
+if (!values_identical) {
+  disagree_ids <- repeated_hashes$midi_md5[repeated_hashes$n_distinct_x > 1 | repeated_hashes$n_distinct_y > 1]
+  write_table(
+    sens_src %>%
+      dplyr::filter(.data$midi_md5 %in% disagree_ids) %>%
+      dplyr::arrange(.data$midi_md5, .data$song_id, .data$msd_track_id),
+    "h3_unique_midi_sensitivity_disagreements.csv"
+  )
+  dedup_n <- NA_integer_
+  dedup_pearson <- NA_real_
+  dedup_spearman <- NA_real_
+  sens_note <- "Repeated midi_md5 rows disagree on at least one selected column. No representative row was chosen, and the deduplicated correlation was not computed."
+} else {
+  dedup_rows <- sens_src %>%
+    dplyr::arrange(.data$midi_md5, .data$song_id, .data$msd_track_id) %>%
+    dplyr::group_by(.data$midi_md5) %>%
+    dplyr::slice(1) %>%
+    dplyr::ungroup()
+  dedup_x <- blank_to_na_num(dedup_rows$x_chr)
+  dedup_y <- blank_to_na_num(dedup_rows$y_chr)
+  dedup_ok <- !is.na(dedup_x) & !is.na(dedup_y)
+  dedup_n <- sum(dedup_ok)
+  dedup_pearson <- stats::cor(dedup_x[dedup_ok], dedup_y[dedup_ok], method = "pearson")
+  dedup_spearman <- stats::cor(dedup_x[dedup_ok], dedup_y[dedup_ok], method = "spearman")
+  sens_note <- "Primary unit is the MSD track row. Deduplicated rows keep, within each midi_md5, the lexicographically smallest song_id then msd_track_id. Both selected columns were identical on every repeated hash, so the representative does not choose among different scores."
+}
+h3_sensitivity <- tibble::tibble(
+  feature_x = pair_x,
+  feature_y = pair_y,
+  primary_unit = "msd_track_row",
+  primary_n = committed_pair$n,
+  primary_pearson = committed_pair$pearson,
+  primary_spearman = committed_pair$spearman,
+  deduplicated_unit = "midi_md5",
+  deduplicated_n = ifelse(is.na(dedup_n), "", as.character(dedup_n)),
+  deduplicated_pearson = ifelse(is.na(dedup_pearson), "", format(dedup_pearson, digits = 16, scientific = FALSE)),
+  deduplicated_spearman = ifelse(is.na(dedup_spearman), "", format(dedup_spearman, digits = 16, scientific = FALSE)),
+  abs_diff_n = ifelse(is.na(dedup_n), "", as.character(abs(dedup_n - as.integer(committed_pair$n)))),
+  abs_diff_pearson = ifelse(is.na(dedup_pearson), "", format(abs(dedup_pearson - pearson_committed), digits = 6, scientific = TRUE)),
+  abs_diff_spearman = ifelse(is.na(dedup_spearman), "", format(abs(dedup_spearman - spearman_committed), digits = 6, scientific = TRUE)),
+  n_midi_md5_with_repeated_rows = n_repeated_groups,
+  n_repeated_groups_with_disagreeing_values = n_disagree,
+  values_identical_within_midi_md5 = ifelse(values_identical, "true", "false"),
+  representative_rule = "smallest song_id, then smallest msd_track_id, within midi_md5",
+  note = sens_note
+)
+write_table(h3_sensitivity, "h3_unique_midi_sensitivity.csv")
+stopifnot(n_repeated_groups == 147)
 
 h3_scatter <- ggplot2::ggplot(
   tibble::tibble(x = sx[ok], y = sy[ok]),
@@ -627,13 +767,17 @@ h3_scatter <- ggplot2::ggplot(
     fill = "white"
   ) +
   ggplot2::labs(
-    title = "Beat-class rotation versus pitch-class transposition",
-    subtitle = "Non-algebraic pair. Selected because one score describes rhythm and the other describes pitch, not because |r| is large.",
-    x = "rhythmic_rotational_symmetry",
-    y = "pitch_transpositional_symmetry"
+    title = "Beat-class rotation vs pitch-class transposition distribution similarity",
+    subtitle = wrap_plot_text(
+      "Song-level pair on 2481 MSD track rows. Y is pitch-class transposition distribution similarity, not local S_transposition. Chosen for interpretation, not for a large |r|.",
+      78
+    ),
+    x = "Beat-class rotational symmetry",
+    y = "Pitch-class transposition distribution similarity"
   ) +
-  theme_midterm(11)
-save_png(h3_scatter, "h3_structural_scatter.png", width = 8, height = 6.2)
+  theme_midterm(11) +
+  ggplot2::theme(axis.title.y = ggplot2::element_text(margin = ggplot2::margin(r = 10)))
+save_png(h3_scatter, "h3_structural_scatter.png", width = 9.2, height = 6.6)
 
 # Teaching example only: R_b = 1 - R_s by construction.
 rb <- blank_to_na_num(songs$R_b)
@@ -650,7 +794,7 @@ h3_identity <- tibble::tibble(
   pearson = format(identity_r, digits = 16, scientific = FALSE),
   spearman = format(identity_rho, digits = 16, scientific = FALSE),
   label = "Algebraic identity, not a discovery.",
-  relation = "R_b = 1 - R_s on the scored song rows"
+  relation = "R_b = 1 - R_s on the 2481 MSD track rows"
 )
 write_table(h3_identity, "h3_algebraic_identity.csv")
 stopifnot(identity_gap == 0)
@@ -663,9 +807,12 @@ h3_identity_plot <- ggplot2::ggplot(
   ggplot2::geom_abline(intercept = 1, slope = -1, linewidth = 0.4, color = "#B00020") +
   ggplot2::labs(
     title = "Algebraic identity, not a discovery",
-    subtitle = paste0(
-      "R_b = 1 - R_s on all ", sum(id_ok),
-      " song rows (maximum absolute gap 0). The line is that definition, not a fitted trend."
+    subtitle = wrap_plot_text(
+      paste0(
+        "R_b = 1 - R_s on all ", sum(id_ok),
+        " MSD track rows (maximum absolute gap 0). The line is that definition, not a fitted trend."
+      ),
+      72
     ),
     x = "R_s",
     y = "R_b"
@@ -723,7 +870,7 @@ pop_plot_df <- strongest %>%
     kind = "Popularity field"
   ) %>%
   dplyr::bind_rows(tibble::tibble(
-    label = "Structure: beat-class rotation vs pitch-class transposition",
+    label = "Structure: beat-class rotation vs pitch-class transposition distribution similarity",
     abs_r = abs(pearson_committed),
     n = committed_pair$n,
     kind = "Structural pair"
@@ -736,14 +883,18 @@ h3_pop_plot <- ggplot2::ggplot(pop_plot_df, ggplot2::aes(x = .data$abs_r, y = .d
   ggplot2::geom_text(ggplot2::aes(label = paste0("  N=", .data$n)), hjust = 0, size = 3, color = "grey20") +
   ggplot2::scale_x_continuous(limits = c(0, 0.16), breaks = seq(0, 0.10, by = 0.02), expand = ggplot2::expansion(mult = c(0, 0.02))) +
   ggplot2::scale_color_manual(values = c("Structural pair" = "#0072B2", "Popularity field" = "#B00020"), name = NULL) +
+  ggplot2::scale_y_discrete(labels = function(x) vapply(x, function(s) paste(strwrap(s, width = 42), collapse = "\n"), character(1))) +
   ggplot2::labs(
-    title = "Committed |Pearson r| values stay small",
-    subtitle = "Popularity bars are the strongest |r| in analysis/popularity/correlations.csv for each field (one row when |r| ties). The blue bar is the structural pair.",
+    title = "Largest |r| among 15 precomputed metrics",
+    subtitle = wrap_plot_text(
+      "For each popularity field, this shows the largest observed |r| among the 15 precomputed metrics. It is a descriptive ceiling, not a selected predictive model or a confirmatory effect.",
+      95
+    ),
     x = "Absolute Pearson r",
     y = NULL
   ) +
   theme_midterm(10)
-save_png(h3_pop_plot, "h3_popularity_comparison.png", width = 11, height = 5.2)
+save_png(h3_pop_plot, "h3_popularity_comparison.png", width = 12.2, height = 6.6)
 
 message("Wrote figures to ", fig_dir)
 message("Wrote tables to ", tab_dir)

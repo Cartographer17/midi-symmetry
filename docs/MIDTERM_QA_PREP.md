@@ -6,10 +6,16 @@ Answers match the code and the committed tables on current `main`. Numbers below
 
 Say which table.
 
-- **`analysis/features/songs.csv`:** one scored MIDI file. In this sample that is also one MSD track. 2,481 rows. This row holds song-level symmetry summaries and the joined metadata. It does not hold local \(S_t\).
+- **`analysis/features/songs.csv`:** one MSD track row. The sampler selected one MIDI path per track, but the file has 2,481 MSD track rows with 2,307 distinct MIDI hashes. The row holds song-level symmetry summaries and the joined metadata. It does not hold local \(S_t\). Do not call these rows 2,481 unique MIDI files.
 - **`analysis/features/windows.csv`:** one equal-time window of one of those files. 29,748 rows. Production necklace scores and generic breaking, not the five local \(S_t\) scores.
 - **`analysis/validation/symmetry_states.csv`:** one window of one example timeline. 104 rows, 13 timelines, 8 windows each. The transition file has the same 104 windows.
 - A **note** is not a committed row. It exists only inside `parse_midi`.
+
+## Why are there 2481 track rows but only 2307 distinct MIDI files?
+
+The sample was drawn by MSD track: one selected MIDI path per track, the highest match score, with MD5 as the tie-break. `songs.csv` therefore has 2,481 MSD track rows and 2,481 distinct `msd_track_id` values. Those rows contain only 2,307 distinct `midi_md5` values. 147 hashes appear on more than one row. The same MIDI file can be the best match for more than one MSD track, so identical MIDI-derived structural values can receive more than one track-level observation.
+
+The primary H3 result stays the 2,481 track rows. A separate table, `analysis/midterm/tables/h3_unique_midi_sensitivity.csv`, keeps one deterministic representative per hash (smallest `song_id`, then smallest `msd_track_id`). Before that step, all 147 repeated hashes had identical values on both `rhythmic_rotational_symmetry` and `pitch_transpositional_symmetry` (0 groups disagreed). Deduplicated \(N = 2307\), Pearson \(r = -0.000264208929689667\), Spearman \(\rho = 0.01910274966408832\). Absolute differences from the primary estimates are 174 rows, \(6.54201 \times 10^{-3}\) in Pearson, and \(4.98458 \times 10^{-4}\) in Spearman. That check does not replace the primary correlation.
 
 ## What did you download versus what did you derive?
 
@@ -39,7 +45,7 @@ All five are scores in \([0, 1]\), not listening labels.
 - **Transposition (continuation).** The stronger of two candidates: an ordered top-voice shift \(T_k(x) = x + k \pmod{12}\), and a non-zero rotation of the chroma histogram. The stored `S_transposition` is that raw winner. Identity \(k = 0\) is not called transposition.
 - **Inversion (continuation).** The same split for an axis: ordered \(I_a(x) = a - x \pmod{12}\), or a chroma reflection.
 
-Song-level `pitch_transpositional_symmetry` is only the histogram version. It is not this local continuation score.
+Song-level `pitch_transpositional_symmetry` is pitch-class transposition distribution similarity: the canonical name `pitch_class_transposition_distribution_similarity`, equal to one minus the circular rotation break of the 12-bin pitch-class histogram. It is not this local continuation score. Use the full song-level name wherever the two could be confused.
 
 ## Why separate occupy from continuation?
 
@@ -81,7 +87,7 @@ It was **not fitted**. `src/midi_symmetry/thresholds.py` says the named threshol
 
 \(S_t\) is the local five-vector on one window: rotation, reflection, repetition, transposition, inversion. It exists on the 104 example-timeline rows.
 
-\(R_s\) (`overall_rhythmic_symmetry`) is a song-level equal-weight mean of beat-class rotation, beat-class reflection, and the IOI palindrome. \(P_s\) (`overall_pitch_symmetry`) is a song-level mean of distributional pitch-class transposition, distributional pitch-class inversion, and the sequential contour. Ordered melodic transposition and inversion are not inside \(P_s\). \(R_b = 1 - R_s\) and \(P_b = 1 - P_s\) by construction. On the 2,481 song rows the maximum of \(|R_b - (1 - R_s)|\) is 0.
+\(R_s\) (`overall_rhythmic_symmetry`) is a song-level equal-weight mean of beat-class rotation, beat-class reflection, and the IOI palindrome. \(P_s\) (`overall_pitch_symmetry`) is a song-level mean of pitch-class transposition distribution similarity, pitch-class inversion distribution similarity, and the sequential contour. Ordered melodic transposition and inversion are not inside \(P_s\). \(R_b = 1 - R_s\) and \(P_b = 1 - P_s\) by construction. On the 2,481 MSD track rows the maximum of \(|R_b - (1 - R_s)|\) is 0.
 
 ## Why is `transition_type` now legacy / compatibility?
 
@@ -91,13 +97,13 @@ The word can hide a split the two blocks show. On `rotation_to_reflection` windo
 
 ## What does Module 3 actually analyze?
 
-The **Across songs** tab. Input is `analysis/features/songs.csv` (2,481 rows). The user picks two numeric structural columns. The output is a scatter with Pearson \(r\), Spearman rho, and \(N\), plus a warning when the pair is an algebraic identity. It does not fit a new regression, and the picker excludes popularity fields.
+The **Across songs** tab. Input is `analysis/features/songs.csv` (2,481 MSD track rows with 2,307 distinct MIDI hashes). The user picks two numeric structural columns. The output is a scatter with Pearson \(r\), Spearman rho, and \(N\), plus a warning when the pair is an algebraic identity. It does not fit a new regression, and the picker excludes popularity fields. The midterm scatter’s pitch axis is pitch-class transposition distribution similarity (`pitch_transpositional_symmetry`), not local `S_transposition`.
 
 The legacy **Popularity analysis** tab is a different plot: one of the 15 production scores against a popularity field, using `analysis/popularity/correlations.csv`. Studies A–I are precomputed tables. Module 3 is not a general claim about local \(S_t\) rates, because those columns are not on `songs.csv`.
 
 ## What does \(r = -1\) for \(R_b\) versus \(R_s\) mean?
 
-It means the two columns are the same measurement written as complements. \(R_b\) is defined as \(1 - R_s\). On all 2,481 song rows the maximum absolute gap from that definition is 0. Spearman’s rho is −1. The computed Pearson prints as −0.9999999999999999 because of floating-point centering. The figure is titled **Algebraic identity, not a discovery.** The same kind of identity holds for \(P_b\) and \(P_s\), and for `rhythmic_symmetry_breaking` with `overall_rhythmic_symmetry`.
+It means the two columns are the same measurement written as complements. \(R_b\) is defined as \(1 - R_s\). On all 2,481 MSD track rows the maximum absolute gap from that definition is 0. Spearman’s rho is −1. The computed Pearson prints as −0.9999999999999999 because of floating-point centering. The figure is titled **Algebraic identity, not a discovery.** The same kind of identity holds for \(P_b\) and \(P_s\), and for `rhythmic_symmetry_breaking` with `overall_rhythmic_symmetry`.
 
 ## Does this measure what listeners perceive?
 
@@ -105,7 +111,7 @@ The repository does not contain a listening study. The scores are mathematical f
 
 ## Can this prove symmetry causes popularity?
 
-No. The design is an observational join with missing outcomes. In `analysis/popularity/correlations.csv`, the largest \(|r|\) against `song_hotttnesss` is 0.0322781 (\(N = 1306\), FDR \(p = 0.852666\), OLS \(R^2 = 0.00104188\)), and that value is shared by `pitch_symmetry_breaking` and `overall_pitch_symmetry` because one is 1 minus the other. The largest \(|r|\) in that 15-metric file is 0.0725272 (`temporal_phrase_reflection_symmetry` versus `artist_familiarity`, \(N = 2480\), \(R^2 = 0.00526019\)). The studies write-up, which also includes contextual-breaking features, still reports small correlations (the largest \(|r|\) it quotes against artist familiarity is −0.08627888385722247, \(N = 2480\)). A small correlation, even with a small FDR, is not a causal effect of symmetry on popularity.
+No. The design is an observational join with missing outcomes. In `analysis/popularity/correlations.csv`, the largest \(|r|\) against `song_hotttnesss` is 0.0322781 (\(N = 1306\), FDR \(p = 0.852666\), OLS \(R^2 = 0.00104188\)), and that value is shared by `pitch_symmetry_breaking` and `overall_pitch_symmetry` because one is 1 minus the other. The largest \(|r|\) in that 15-metric file is 0.0725272 (`temporal_phrase_reflection_symmetry` versus `artist_familiarity`, \(N = 2480\), FDR \(p = 0.00448807\), \(R^2 = 0.00526019\)). For each popularity field, that largest \(|r|\) is the largest observed \(|r|\) among the 15 precomputed metrics. It is a descriptive ceiling, not a selected predictive model or a confirmatory effect. The studies write-up, which also includes contextual-breaking features, still reports small correlations (the largest \(|r|\) it quotes against artist familiarity is −0.08627888385722247, \(N = 2480\)). A small correlation, even with a small FDR, is not a causal effect of symmetry on popularity.
 
 ## Can users upload MIDI right now?
 
@@ -114,12 +120,13 @@ No. The Shiny sources have no `fileInput`. Timelines are the 13 `song_id` values
 ## What are the main limitations?
 
 - Local results are 13 example timelines. Three real MIDI files in that set are still three files.
-- `songs.csv` has no \(S_t\) and no Step 11 fields, so H2 has no rate in the 2,481-song sample.
+- `songs.csv` has no \(S_t\) and no Step 11 fields, so H2 has no rate in the 2,481 MSD track rows.
+- The primary across-song analysis uses MSD track rows. Because some track rows share the same MIDI hash, identical MIDI-derived structural values can receive more than one track-level observation. A unique-MIDI sensitivity analysis is reported separately.
 - Thresholds and support cuts are documented defaults, not fitted.
 - There is no listener validation. The 23/23 oracle does not supply it.
-- Popularity fields are missing for many tracks (song hotttnesss 1,306 / 2,481; Taste Profile 951 / 2,481), and the correlations are small.
+- Popularity fields are missing for many track rows (song hotttnesss 1,306 / 2,481; Taste Profile 951 / 2,481), and the correlations are small.
 - Genre is labeled for 762 tracks. The app has no genre filter.
-- 1,133 rows have a nonpositive year, coded as unknown.
+- 1,133 rows have `year <= 0`. That value is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
 - \(R_s\) and \(P_s\) are compatibility averages. Ordered melodic transposition is outside \(P_s\).
 - LMD-matched is a transcription corpus, not a census of MSD, and not audio.
 - The app cannot score a file the user supplies.

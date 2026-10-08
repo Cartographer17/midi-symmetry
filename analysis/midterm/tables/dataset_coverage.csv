@@ -1,14 +1,14 @@
 item,value,note
-song_rows,2481,One scored MIDI row in analysis/features/songs.csv.
+song_rows,2481,One MSD track row in analysis/features/songs.csv. Not one distinct MIDI hash.
 unique_msd_track_id,2481,MSD track ids on those rows.
-unique_midi_md5,2307,Distinct file hashes. Fewer than song rows means some track rows share a hash.
-midi_md5_values_shared_by_more_than_one_row,147,Count of hash values that appear on at least two song rows.
+unique_midi_md5,2307,Distinct MIDI hashes. Fewer hashes than track rows means some rows share a file.
+midi_md5_values_shared_by_more_than_one_row,147,Count of MIDI hashes that appear on at least two track rows.
 window_rows,29748,Rows in analysis/features/windows.csv.
 sum_of_n_windows_on_song_rows,29748,Sum of songs.csv n_windows. Should match the window-row count.
 exclusion_rows,3268,Rows in analysis/features/exclusions.csv.
 exclusions_unreadable_midi,19,MIDI that could not be read. Those tracks are not in songs.csv.
-exclusions_genre_unmatched,1719,tagtraum genre join missed. The song row is kept.
-exclusions_listening_unmatched,1530,Taste Profile join missed. The song row is kept.
+exclusions_genre_unmatched,1719,tagtraum genre join missed. The track row is kept.
+exclusions_listening_unmatched,1530,Taste Profile join missed. The track row is kept.
 songs_with_song_hotttnesss,1306,Non-missing Echo Nest song_hotttnesss.
 songs_with_play_count,951,Non-missing Taste Profile play_count.
 songs_with_log_play_count,951,Non-missing log_play_count.
@@ -16,8 +16,8 @@ songs_with_n_listeners,951,Non-missing Taste Profile n_listeners.
 songs_with_artist_hotttnesss,2481,Non-missing artist_hotttnesss.
 songs_with_artist_familiarity,2480,Non-missing artist_familiarity.
 songs_with_genre_label,762,Non-missing tagtraum genre label.
-songs_with_positive_year,1348,year > 0 on songs.csv.
-songs_with_nonpositive_year_unknown_code,1133,year <= 0. sample.year_bin treats a nonpositive year as unknown.
+songs_with_positive_year,1348,Recorded year > 0. This count is not a year analysis.
+songs_with_nonpositive_year_unknown_code,1133,year <= 0 is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
 local_state_rows,104,Rows in analysis/validation/symmetry_states.csv. Example timelines only.
 local_transition_rows,104,Rows in analysis/validation/symmetry_transitions.csv. Same windows.
 local_timelines,13,Distinct song_id values on the local state table.

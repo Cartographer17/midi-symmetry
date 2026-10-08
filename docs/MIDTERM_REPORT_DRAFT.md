@@ -25,7 +25,7 @@ The midterm keeps the proposal’s three modules and asks three exploratory ques
 - **H2.** Changes in occupation and continuation need not occur at the same time, so a single combined transition label can hide different temporal behaviors.
 - **H3.** Across songs, rhythmic and pitch structural summaries have distinct distributions and relationships, while observed associations with available popularity variables are weak and exploratory.
 
-H1 and H2 use 13 worked example timelines (8 windows each). They are not estimates for the 2,481-song sample. H3 uses that song sample. The three real MIDI timelines in the example set were rescored with the current code, and they remain three examples.
+H1 and H2 use 13 worked example timelines (8 windows each). They are not estimates for the 2,481 MSD track rows. H3 uses those track rows: 2,481 MSD track rows with 2,307 distinct MIDI hashes. The three real MIDI timelines in the example set were rescored with the current code, and they remain three examples.
 
 ## B. Dataset
 
@@ -49,23 +49,23 @@ The sampling record in `analysis/features/manifest.json` and `analysis/features/
 
 | Item | Count | Where it was counted |
 | --- | ---: | --- |
-| Scored song rows | 2,481 | `analysis/features/songs.csv` |
+| MSD track rows | 2,481 | `analysis/features/songs.csv`. These are not 2,481 distinct MIDI files. |
 | Distinct MSD track ids | 2,481 | same file |
 | Distinct `midi_md5` values | 2,307 | same file; 147 hashes appear on more than one row |
 | Window rows | 29,748 | `analysis/features/windows.csv`, and the sum of `n_windows` |
 | Exclusion rows | 3,268 | `analysis/features/exclusions.csv` |
 | Unreadable MIDI | 19 | exclusion reason `unreadable_midi` (those tracks are absent from `songs.csv`) |
-| Genre join missed | 1,719 | `genre_unmatched`; the song row is kept |
-| Taste Profile join missed | 1,530 | `listening_unmatched`; the song row is kept |
+| Genre join missed | 1,719 | `genre_unmatched`; the track row is kept |
+| Taste Profile join missed | 1,530 | `listening_unmatched`; the track row is kept |
 | `song_hotttnesss` present | 1,306 | non-empty on `songs.csv` |
 | `play_count`, `log_play_count`, `n_listeners` | 951 each | non-empty on `songs.csv` |
 | `artist_hotttnesss` | 2,481 | non-empty on `songs.csv` |
 | `artist_familiarity` | 2,480 | non-empty on `songs.csv` |
 | tagtraum genre label | 762 | non-empty `genre` |
 | Positive `year` | 1,348 | `year > 0` |
-| Nonpositive `year` | 1,133 | `year <= 0`, which `year_bin` in `src/midi_symmetry/sample.py` treats as unknown |
+| Nonpositive `year` | 1,133 | `year <= 0` is missing/unknown. `year_bin` in `src/midi_symmetry/sample.py` treats a value ≤ 0 as unknown. It is not a historical year and is not analyzed as a numeric year. |
 
-2,481 scored rows and 19 unreadable files account for the 2,500 requested tracks. A shared `midi_md5` means some track rows point at the same file hash. The sample rule is still one selected MIDI path per MSD track.
+2,481 scored MSD track rows and 19 unreadable files account for the 2,500 requested tracks. Those 2,481 rows contain 2,307 distinct MIDI hashes. A shared `midi_md5` means some track rows point at the same MIDI file. The sample rule is still one selected MIDI path per MSD track.
 
 Local symmetry state is a different table. `analysis/validation/symmetry_states.csv` and `symmetry_transitions.csv` each have **104** rows: **13** timelines × **8** windows. Three song ids start with `TR` (`TRLLZRQ128F93309D3`, `TRLLLJH12903CC3D7C`, `TRLLTCK128F9307CEF`). The other ten are synthetic cases. `songs.csv` does not contain the local scores \(S_t\).
 
@@ -77,7 +77,7 @@ The same song is observed at three levels. A number at one level is not a number
 | --- | --- | --- |
 | Note / event | One sounding note: pitch, onset, duration, velocity, channel | In memory, as a `Note` inside `parse_midi`. No note-level CSV is committed under `analysis/` |
 | Time window | One equal-time slice of one MIDI | `analysis/features/windows.csv` (29,748 production windows: necklace scores and generic breaking). Separately, the 104 local-state windows |
-| Song / MIDI summary | One scored file, and in this sample one MSD track | `analysis/features/songs.csv` (2,481 rows) and the popularity tables built from that join |
+| MSD track summary | One scored MSD track row. This sample selects one MIDI path per track, but the 2,481 rows share 2,307 distinct MIDI hashes | `analysis/features/songs.csv` (2,481 MSD track rows) and the popularity tables built from that join |
 
 A production window row is not a local \(S_t\) row. The Windows tab of the app reads the production table. The Symmetry state tab reads the 13 example timelines.
 
@@ -302,7 +302,7 @@ The hypothesis sections quote the lines that build each figure and table.
 
 **Question.** Local symmetry structure varies across windows, and within-window occupation does not necessarily identify how the previous passage continues.
 
-**Data.** `analysis/validation/symmetry_states.csv`. Primary timelines: `preservation_aaaa` and `transform_sequence`. `rotation_to_reflection` is included because one window separates the raw-best route from the supported route. These are 24 windows, not 2,481 songs.
+**Data.** `analysis/validation/symmetry_states.csv`. Primary timelines: `preservation_aaaa` and `transform_sequence`. `rotation_to_reflection` is included because one window separates the raw-best route from the supported route. These are 24 windows on example timelines, not the 2,481 MSD track rows. The slide figure uses the two primary timelines only. `rotation_to_reflection` stays the worked Module 1 example.
 
 **Method.** Keep the five stored scores and the stored active sets. The dashed line in the figure is the documented `ACTIVE_MIN = 0.70`. The script does not re-threshold.
 
@@ -328,9 +328,11 @@ h1_lines <- ggplot2::ggplot(h1_long, ggplot2::aes(x = .data$window_index_num, y 
   ggplot2::facet_wrap(~song_id, ncol = 1)
 ```
 
-**Result.** Figure: [h1_local_st_scores.png](../analysis/midterm/figures/h1_local_st_scores.png). Table: [h1_example_windows.csv](../analysis/midterm/tables/h1_example_windows.csv).
+**Result.** Full figure: [h1_local_st_scores.png](../analysis/midterm/figures/h1_local_st_scores.png) (three timelines, including `rotation_to_reflection`). Slide figure, 16:9: [h1_slide_occupy_vs_continuation.png](../analysis/midterm/figures/h1_slide_occupy_vs_continuation.png) (`preservation_aaaa` beside `transform_sequence`). Table: [h1_example_windows.csv](../analysis/midterm/tables/h1_example_windows.csv).
 
 ![Five local scores and active membership on three example timelines](../analysis/midterm/figures/h1_local_st_scores.png)
+
+![Same occupation, different continuation](../analysis/midterm/figures/h1_slide_occupy_vs_continuation.png)
 
 On `preservation_aaaa` and `transform_sequence`, windows 1 through 7 have the same occupation: `S_rotation = 1.0`, `S_reflection = 1.0`, and `occupy_actives = rotation,reflection`. Continuation does not match across the two timelines.
 
@@ -403,19 +405,19 @@ Occupy is the top row of each panel. Of the 16 windows on these two timelines, 6
 
 Window 3 is the clearest split. Occupy loses both rotation and reflection (`S_rotation` delta −0.2987012987012986, `S_reflection` delta −0.33766233766233755). Continuation stays established and reconfigures: repetition’s score delta is −0.6286093236458963 and transposition’s is 0.9284766908852594. The compatibility word is the single label `transform`. Window 6 of `break_aaab` tells the opposite timing story: occupy membership stays `none` while continuation contracts, and the compatibility word is `breaking`. Window 0 is a different kind of mismatch by construction: occupy is `initial`, continuation is `unobserved`, and the compatibility word is already `new_established`.
 
-**Interpretation.** On these two timelines, occupy change and continuation change are not the same series. One compatibility word covers windows whose blocks moved differently. That is a description of these 16 stored rows. It is not a rate of breaking in the 2,481-song sample, and it is not a listening result.
+**Interpretation.** On these two timelines, occupy change and continuation change are not the same series. One compatibility word covers windows whose blocks moved differently. That is a description of these 16 stored rows. It is not a rate of breaking in the 2,481 MSD track rows, and it is not a listening result.
 
 ## G. H3 — across-song structure
 
 **Question.** Across songs, rhythmic and pitch structural summaries have distinct distributions and relationships, while observed associations with available popularity variables are weak and exploratory.
 
-**Data.** Distributions and the scatter use `analysis/features/songs.csv` (2,481 rows). The reported correlation is the committed row in `analysis/validation/feature_correlations.csv`. The popularity comparison uses only `analysis/popularity/correlations.csv` (15 production scores × 6 popularity fields, 90 rows).
+**Data.** Distributions and the scatter use `analysis/features/songs.csv`: 2,481 MSD track rows with 2,307 distinct MIDI hashes. The primary unit stays the track row. The reported correlation is the committed row in `analysis/validation/feature_correlations.csv`. The popularity comparison uses only `analysis/popularity/correlations.csv` (15 production scores × 6 popularity fields, 90 rows).
 
 **Method.** Summarize six song-level columns. The standard deviation is R’s sample sd (denominator \(n-1\)). Quartiles use R’s type-7 quantile. The means and quartiles match `analysis/studies/A_descriptive.csv`. That file’s `std` is the population standard deviation (denominator \(n\)); multiplying this table’s sd by \(\sqrt{(n-1)/n}\) reproduces it.
 
-The scatter is **beat-class rotational symmetry** against **pitch-class transpositional symmetry**. Both are within-song structural summaries, one of rhythm and one of pitch, and `algebraic_identity` is false for the pair. The pair was not chosen to maximize \(|r|\). The largest \(|\mathrm{Pearson}|\) in `feature_correlations.csv` among pairs that are not algebraic identities is `overall_rhythmic_symmetry` with `ioi_palindrome_symmetry`, \(r = 0.9066465149776136\) (\(N = 2481\), class `nearly_redundant`). That pair is two views of rhythm, including a compatibility average, so it does not answer a rhythm-versus-pitch question.
+The main comparison is **beat-class rotational symmetry** (`rhythmic_rotational_symmetry`) against **pitch-class transposition distribution similarity** (`pitch_transpositional_symmetry`). The pitch column is the song-level distributional measure: in the scorer its canonical name is `pitch_class_transposition_distribution_similarity`, stored as one minus the circular rotation break of the 12-bin pitch-class histogram. It is not the local sequential `S_transposition` / Policy B construct. Both summaries are within-track structural summaries, one of rhythm and one of pitch, and `algebraic_identity` is false for the pair. The pair was not chosen to maximize \(|r|\). The largest \(|\mathrm{Pearson}|\) in `feature_correlations.csv` among pairs that are not algebraic identities is `overall_rhythmic_symmetry` with `ioi_palindrome_symmetry`, \(r = 0.9066465149776136\) (\(N = 2481\), class `nearly_redundant`). That pair is two views of rhythm, including a compatibility average, so it does not answer a rhythm-versus-pitch question.
 
-Pairs such as \(R_b\) with \(R_s\) are excluded from the finding. \(R_b = 1 - R_s\) on every song row. A small identity figure is included only as a teaching example.
+Pairs such as \(R_b\) with \(R_s\) are excluded from the finding. \(R_b = 1 - R_s\) on every MSD track row. A small identity figure is included only as a teaching example.
 
 ```r
 pair_x <- "rhythmic_rotational_symmetry"
@@ -433,41 +435,51 @@ spearman_recomputed <- stats::cor(sx[ok], sy[ok], method = "spearman")
 
 The script stops if the recomputed correlation disagrees with the committed row by more than \(10^{-10}\). The absolute differences on this run are \(8.67 \times 10^{-19}\) (Pearson) and \(3.47 \times 10^{-18}\) (Spearman).
 
-**Result, distributions.** Figure: [h3_structural_distributions.png](../analysis/midterm/figures/h3_structural_distributions.png). Table: [h3_descriptive.csv](../analysis/midterm/tables/h3_descriptive.csv). \(N = 2481\) in every row.
+**Result, distributions.** Figure: [h3_structural_distributions.png](../analysis/midterm/figures/h3_structural_distributions.png). Table: [h3_descriptive.csv](../analysis/midterm/tables/h3_descriptive.csv). \(N = 2481\) MSD track rows in every row. The two **Main** rows are the scatter pair. The other rows are descriptive context. Sequential contour is an additional contrast, not the pitch variable in the scatter.
 
 ![Song-level rhythm and pitch distributions](../analysis/midterm/figures/h3_structural_distributions.png)
 
-| Feature | Mean | Sample sd | Median |
-| --- | ---: | ---: | ---: |
-| Beat-class rotation | 0.8516692901699653 | 0.09696187971854356 | 0.8695950583390526 |
-| Beat-class reflection | 0.8887379839515612 | 0.06507474273596618 | 0.899449499583337 |
-| IOI palindrome | 0.39208925842188724 | 0.28783296968391653 | 0.368421052631579 |
-| Pitch-class transposition | 0.6670020885851606 | 0.10138238926197456 | 0.6799717954279385 |
-| Pitch-class inversion | 0.7857076666608382 | 0.0810956671081421 | 0.7920118314693301 |
-| Sequential contour | 0.14914850814958786 | 0.18906446914727484 | 0.055933163409798925 |
+| Feature | CSV key | Role | Mean | Sample sd | Median |
+| --- | --- | --- | ---: | ---: | ---: |
+| Beat-class rotational symmetry | `rhythmic_rotational_symmetry` | Main | 0.8516692901699653 | 0.09696187971854356 | 0.8695950583390526 |
+| Beat-class reflection | `rhythmic_reflection_symmetry` | Context | 0.8887379839515612 | 0.06507474273596618 | 0.899449499583337 |
+| IOI palindrome | `ioi_palindrome_symmetry` | Context | 0.39208925842188724 | 0.28783296968391653 | 0.368421052631579 |
+| Pitch-class transposition distribution similarity | `pitch_transpositional_symmetry` | Main | 0.6670020885851606 | 0.10138238926197456 | 0.6799717954279385 |
+| Pitch-class inversion distribution similarity | `pitch_inversion_symmetry` | Context | 0.7857076666608382 | 0.0810956671081421 | 0.7920118314693301 |
+| Sequential contour | `sequential_contour_symmetry` | Additional contrast | 0.14914850814958786 | 0.18906446914727484 | 0.055933163409798925 |
 
-Beat-class rotation and reflection sit high and tight. The IOI palindrome spreads from 0 to 1 (median 0.368421052631579). Sequential contour sits low (25th percentile 0, median 0.055933163409798925). Rhythm summaries do not share one shape with each other, and they do not share one shape with the pitch summaries.
+The main comparison is beat-class rotational symmetry (mean 0.8516692901699653, median 0.8695950583390526) against pitch-class transposition distribution similarity (mean 0.6670020885851606, median 0.6799717954279385). Beat-class reflection is high and tight as context (mean 0.8887379839515612, median 0.899449499583337). The IOI palindrome spreads from 0 to 1 (mean 0.39208925842188724, median 0.368421052631579). Pitch-class inversion distribution similarity is also context (mean 0.7857076666608382, median 0.7920118314693301). Sequential contour is an additional contrast, not the scatter’s pitch variable (mean 0.14914850814958786, median 0.055933163409798925; 25th percentile 0). Rhythm summaries do not share one shape with each other, and they do not share one shape with the pitch summaries.
 
-**Result, relationship.** Figure: [h3_structural_scatter.png](../analysis/midterm/figures/h3_structural_scatter.png). Row: [h3_structural_pair.csv](../analysis/midterm/tables/h3_structural_pair.csv).
+**Result, relationship.** Figure: [h3_structural_scatter.png](../analysis/midterm/figures/h3_structural_scatter.png). Row: [h3_structural_pair.csv](../analysis/midterm/tables/h3_structural_pair.csv). The axes are beat-class rotational symmetry and pitch-class transposition distribution similarity. The CSV keys stay `rhythmic_rotational_symmetry` and `pitch_transpositional_symmetry`.
 
-![Beat-class rotation versus pitch-class transposition](../analysis/midterm/figures/h3_structural_scatter.png)
+![Beat-class rotational symmetry versus pitch-class transposition distribution similarity](../analysis/midterm/figures/h3_structural_scatter.png)
 
-Committed values, \(N = 2481\):
+Committed values on the 2,481 MSD track rows:
 
 - Pearson \(r = 0.00627780353525151\)
 - Spearman \(\rho = 0.0186042918200326\)
 - `class = distinct` (the file’s label for \(|r| < 0.40\))
 - `algebraic_identity = false`
 
-A song’s beat-class rotation and its pitch-class transposition are almost linearly unrelated on this sample. That is the relationship the pair was chosen to show: the two summaries are not copies of each other.
+Beat-class rotational symmetry and pitch-class transposition distribution similarity are almost linearly unrelated on these track rows. That is the relationship the pair was chosen to show: the two summaries are not copies of each other.
+
+**Unique-MIDI sensitivity (table only).** The primary result above is not replaced. Table: [h3_unique_midi_sensitivity.csv](../analysis/midterm/tables/h3_unique_midi_sensitivity.csv). Before deduplicating, the script compared every hash that appears on more than one row. All 147 repeated `midi_md5` groups have identical character values on both selected columns (`n_repeated_groups_with_disagreeing_values = 0`). The sensitivity row is one deterministic representative per hash: the lexicographically smallest `song_id`, then the smallest `msd_track_id`.
+
+| Unit | \(N\) | Pearson \(r\) | Spearman \(\rho\) |
+| --- | ---: | ---: | ---: |
+| Primary MSD track rows | 2481 | 0.00627780353525151 | 0.0186042918200326 |
+| One row per `midi_md5` | 2307 | −0.000264208929689667 | 0.01910274966408832 |
+| Absolute difference | 174 | 6.54201e-03 | 4.98458e-04 |
+
+The deduplicated association is still near zero.
 
 **Teaching example, not a finding.** Figure: [h3_algebraic_identity_Rb_Rs.png](../analysis/midterm/figures/h3_algebraic_identity_Rb_Rs.png). Table: [h3_algebraic_identity.csv](../analysis/midterm/tables/h3_algebraic_identity.csv).
 
 ![Algebraic identity, not a discovery](../analysis/midterm/figures/h3_algebraic_identity_Rb_Rs.png)
 
-On all 2,481 rows, the maximum of \(|R_b - (1 - R_s)|\) is 0. Spearman’s rho is −1. The computed Pearson prints as −0.9999999999999999 because of floating-point centering of two exact complements. The line on the figure is the definition \(R_b = 1 - R_s\), not a fitted trend. **Algebraic identity, not a discovery.**
+On all 2,481 MSD track rows, the maximum of \(|R_b - (1 - R_s)|\) is 0. Spearman’s rho is −1. The computed Pearson prints as −0.9999999999999999 because of floating-point centering of two exact complements. The line on the figure is the definition \(R_b = 1 - R_s\), not a fitted trend. **Algebraic identity, not a discovery.**
 
-**Result, popularity.** Figure: [h3_popularity_comparison.png](../analysis/midterm/figures/h3_popularity_comparison.png). Table: [h3_popularity_comparison.csv](../analysis/midterm/tables/h3_popularity_comparison.csv). Each popularity bar is the strongest \(|\mathrm{Pearson}\ r|\) in `analysis/popularity/correlations.csv` for that field. Song hotttnesss ties two columns that are the same association written twice (`pitch_symmetry_breaking = 1 - overall_pitch_symmetry`).
+**Result, popularity.** Figure: [h3_popularity_comparison.png](../analysis/midterm/figures/h3_popularity_comparison.png). Table: [h3_popularity_comparison.csv](../analysis/midterm/tables/h3_popularity_comparison.csv). For each popularity field, this shows the largest observed \(|r|\) among the 15 precomputed metrics. It is a descriptive ceiling, not a selected predictive model or a confirmatory effect. Song hotttnesss ties two columns that are the same association written twice (`pitch_symmetry_breaking = 1 - overall_pitch_symmetry`). The committed source table is unchanged.
 
 ![Committed absolute correlations](../analysis/midterm/figures/h3_popularity_comparison.png)
 
@@ -480,11 +492,11 @@ On all 2,481 rows, the maximum of \(|R_b - (1 - R_s)|\) is 0. Spearman’s rho i
 | `artist_hotttnesss` | `variance_breaking_strength` | 2481 | −0.052656 | −0.0121818 | 0.103334 | 0.00277266 |
 | `artist_familiarity` | `temporal_phrase_reflection_symmetry` | 2480 | 0.0725272 | 0.0365598 | 0.00448807 | 0.00526019 |
 
-The two structural features against `song_hotttnesss` are smaller still: beat-class rotation \(r = -0.023359\) and pitch-class transposition \(r = -0.0254576\), both \(N = 1306\), both FDR \(p = 0.852666\).
+The two structural features against `song_hotttnesss` are smaller still: beat-class rotational symmetry \(r = -0.023359\) and pitch-class transposition distribution similarity (`pitch_transpositional_symmetry`) \(r = -0.0254576\), both \(N = 1306\), both FDR \(p = 0.852666\).
 
 The largest \(|r|\) in this 15-metric file is 0.0725272, with \(R^2 = 0.00526019\). That artist-familiarity FDR is small. The association is still a fraction of a percent of variance, on an artist-level field, in an observational join. Song-level hotttnesss and play-count FDRs in this file are not small. `analysis/studies/FINDINGS.md`, which also includes contextual-breaking summaries absent from the 15-metric file, reports `contextual_breaking_max` versus `song_hotttnesss` at \(r = -0.051317335017099314\) (\(N = 1306\), FDR \(p = 0.5762049363660449\)) and `contextual_breaking_mean` versus `artist_familiarity` at \(r = -0.08627888385722247\) (\(N = 2480\), FDR \(p = 0.00021075599471189634\)). Those committed magnitudes are still small. None of these correlations is a design that can show symmetry causing popularity.
 
-**Interpretation.** On this sample, rhythm and pitch summaries have different distributions, and the chosen rhythm-versus-pitch pair is nearly uncorrelated. Popularity associations that were already computed are weak. Missingness is part of that statement: song hotttnesss is present for 1,306 of 2,481 tracks, and Taste Profile counts for 951.
+**Interpretation.** On these 2,481 MSD track rows, beat-class rotational symmetry and pitch-class transposition distribution similarity have different distributions and are nearly uncorrelated. Popularity associations that were already computed are weak, and the largest \(|r|\) per field is a descriptive ceiling over 15 metrics. Missingness is part of that statement: song hotttnesss is present for 1,306 of 2,481 track rows, and Taste Profile counts for 951.
 
 ## H. Shiny modules 1–3
 
@@ -515,7 +527,7 @@ The app is the R Shiny reader in `shiny/`. It does not rescore MIDI. This midter
 | | |
 | --- | --- |
 | Question | What patterns and relationships appear across many songs? |
-| Input | `analysis/features/songs.csv` (2,481 rows). The user picks two numeric structural columns. Identifiers, popularity fields, and columns with fewer than two distinct values are excluded. |
+| Input | `analysis/features/songs.csv` (2,481 MSD track rows with 2,307 distinct MIDI hashes). The user picks two numeric structural columns. Identifiers, popularity fields, and columns with fewer than two distinct values are excluded. |
 | Process | Scatter the finite pairs. Report Pearson \(r\), Spearman rho, and \(N\). If the pair is an algebraic identity, show the warning **Algebraic identity, not a discovery.** The explicit list includes `rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry`, `pitch_symmetry_breaking = 1 - overall_pitch_symmetry`, \(R_b = 1 - R_s\), and \(P_b = 1 - P_s\). |
 | Output | A structural scatter and, for identity pairs, the warning. The plot does not fit a new regression. Popularity stays on the legacy **Popularity analysis** tab. |
 | Tab | **Across songs** |
@@ -524,14 +536,15 @@ A short demo that uses all three tabs is in `docs/MIDTERM_PRESENTATION_OUTLINE.m
 
 ## I. Limitations
 
-- H1 and H2 describe 13 example timelines (104 windows). Three of those timelines are real MIDI files rescored with the current code. They are not a sample of the 2,481 songs, and `songs.csv` has no \(S_t\) columns and no Step 11 columns.
+- H1 and H2 describe 13 example timelines (104 windows). Three of those timelines are real MIDI files rescored with the current code. They are not a sample of the 2,481 MSD track rows, and `songs.csv` has no \(S_t\) columns and no Step 11 columns.
+- The primary across-song analysis uses MSD track rows. Because some track rows share the same MIDI hash, identical MIDI-derived structural values can receive more than one track-level observation. A unique-MIDI sensitivity analysis is reported separately.
 - The 23/23 synthetic oracle checks legacy compatibility behavior. It does not show that Step 11 labels match what a listener hears.
 - `ACTIVE_MIN = 0.70`, the support counts, and the other named cuts are documented defaults. They were not fitted to labels. `BROKEN_MAX = 0.45` is named and unused by the classifier.
 - Nothing here shows that the scores measure what listeners perceive as symmetry.
 - The popularity results are observational correlations on incomplete joins. They cannot show that symmetry causes popularity, streams, or genre.
 - \(R_s\) and \(P_s\) are compatibility averages. \(R_s\) weights beat-class rotation, beat-class reflection, and the IOI palindrome equally. Ordered melodic transposition and inversion are not inside \(P_s\).
-- LMD-matched is a transcription corpus, concentrated in the music people wrote down as MIDI. The draw is 2,481 tracks from a frame of 31,034, not a census of MSD.
-- 1,133 song rows have a nonpositive year, which the sampler treats as unknown. Genre is labeled for 762 tracks.
+- LMD-matched is a transcription corpus, concentrated in the music people wrote down as MIDI. The draw is 2,481 MSD track rows with 2,307 distinct MIDI hashes, from a frame of 31,034 tracks, not a census of MSD.
+- 1,133 MSD track rows have `year <= 0`. That value is missing/unknown. It is not a historical year and is not analyzed as a numeric year. Genre is labeled for 762 tracks.
 - The app cannot accept a user MIDI file or a user summary table.
 
 ## J. Next steps
