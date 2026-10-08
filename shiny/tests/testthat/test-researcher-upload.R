@@ -232,11 +232,136 @@ test_that("invalid upload messages are useful and do not include a traceback", {
 test_that("the upload command is system2 with separate arguments", {
   src <- paste(deparse(run_state_export), collapse = "\n")
   expect_match(src, "system2\\(")
+  expect_match(src, "args = args", fixed = TRUE)
   expect_false(grepl("system(", src, fixed = TRUE))
   expect_false(grepl("shell(", src, fixed = TRUE))
-  expect_match(src, "state-export", fixed = TRUE)
+  expect_false(grepl("paste(c(", src, fixed = TRUE))
+  args_src <- paste(deparse(state_export_args), collapse = "\n")
+  expect_match(args_src, "state-export", fixed = TRUE)
+  expect_match(args_src, "shQuote", fixed = TRUE)
+  expect_false(grepl("paste(", args_src, fixed = TRUE))
   cmd <- midi_symmetry_command()
   expect_false(is.null(cmd$cmd))
+})
+
+test_that("state_export_args quotes variable paths and names and leaves flags plain", {
+  args <- state_export_args(
+    c("-m", "midi_symmetry"),
+    "/tmp/my song.mid",
+    "/tmp/out dir",
+    "song id",
+    "My Song (final).mid"
+  )
+  expect_equal(args[1:3], c("-m", "midi_symmetry", "state-export"))
+  expect_equal(args[[4]], shQuote("/tmp/my song.mid"))
+  expect_equal(args[[5]], "--out-dir")
+  expect_equal(args[[6]], shQuote("/tmp/out dir"))
+  expect_equal(args[[7]], "--song-id")
+  expect_equal(args[[8]], shQuote("song id"))
+  expect_equal(args[[9]], "--display-name")
+  expect_equal(args[[10]], shQuote("My Song (final).mid"))
+  flags <- args[c(1, 2, 3, 5, 7, 9)]
+  expect_false(any(grepl("^'", flags)))
+})
+
+quoted_export_case <- function(midi_path, out_dir, song_id, display_name) {
+  bin <- unname(Sys.which("midi-symmetry"))
+  expect_true(nzchar(bin))
+  log_path <- tempfile("argv-log-")
+  file.create(log_path)
+  wrapper <- tempfile("ms-argv-", fileext = ".sh")
+  writeLines(
+    c(
+      "#!/bin/sh",
+      sprintf("printf '%%s\\n' \"$@\" >> %s", shQuote(log_path)),
+      sprintf("exec %s \"$@\"", shQuote(bin))
+    ),
+    wrapper
+  )
+  Sys.chmod(wrapper, "0755")
+  old <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = NA_character_)
+  Sys.setenv(MIDI_SYMMETRY_BIN = normalizePath(wrapper, mustWork = TRUE))
+  on.exit({
+    if (is.na(old)) Sys.unsetenv("MIDI_SYMMETRY_BIN") else Sys.setenv(MIDI_SYMMETRY_BIN = old)
+  }, add = TRUE)
+  dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+  result <- run_state_export(midi_path, out_dir, song_id, display_name)
+  argv <- readLines(log_path, warn = FALSE)
+  list(result = result, argv = argv)
+}
+
+expect_one_argv_each <- function(argv, midi_path, out_dir, song_id, display_name) {
+  expect_equal(argv[[1]], "state-export")
+  expect_equal(argv[[2]], as.character(midi_path))
+  expect_equal(argv[[3]], "--out-dir")
+  expect_equal(argv[[4]], as.character(out_dir))
+  expect_equal(argv[[5]], "--song-id")
+  expect_equal(argv[[6]], as.character(song_id))
+  expect_equal(argv[[7]], "--display-name")
+  expect_equal(argv[[8]], as.character(display_name))
+  expect_equal(length(argv), 8)
+}
+
+test_that("ordinary filename is one state-export argument and stays in the manifest", {
+  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
+  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  out <- tempfile("ordinary-export-")
+  shown <- "symmetric.mid"
+  launched <- quoted_export_case(sample, out, "symmetric", shown)
+  expect_true(isTRUE(launched$result$ok))
+  expect_one_argv_each(launched$argv, sample, out, "symmetric", shown)
+  expect_equal(launched$result$bundle$manifest$input_filename, shown)
+  expect_equal(launched$result$bundle$display_name, shown)
+})
+
+test_that("display name with spaces and parentheses is one argument", {
+  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
+  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  spaced <- file.path(tempdir(), "upload dir")
+  dir.create(spaced, recursive = TRUE, showWarnings = FALSE)
+  midi_path <- file.path(spaced, "My Song (final).mid")
+  expect_true(file.copy(sample, midi_path, overwrite = TRUE))
+  out <- tempfile("paren-export-")
+  shown <- "My Song (final).mid"
+  launched <- quoted_export_case(midi_path, out, "my_song_final", shown)
+  expect_true(isTRUE(launched$result$ok))
+  expect_one_argv_each(launched$argv, midi_path, out, "my_song_final", shown)
+  expect_equal(launched$result$bundle$manifest$input_filename, "My Song (final).mid")
+  expect_equal(launched$result$bundle$display_name, "My Song (final).mid")
+  expect_false(grepl("\"", launched$result$bundle$manifest$input_filename))
+})
+
+test_that("apostrophe parentheses and brackets arrive as one display name", {
+  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
+  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  shown <- "My Song's (final) [take 2].mid"
+  quoted <- shQuote(shown)
+  skip_if(
+    !grepl("'", quoted, fixed = TRUE),
+    "this platform's shQuote does not use single quotes for apostrophes"
+  )
+  out <- tempfile("apostrophe-export-")
+  launched <- quoted_export_case(sample, out, "take 2", shown)
+  expect_true(isTRUE(launched$result$ok))
+  expect_one_argv_each(launched$argv, sample, out, "take 2", shown)
+  expect_equal(launched$result$bundle$manifest$input_filename, shown)
+  expect_equal(launched$result$bundle$display_name, shown)
+  expect_equal(sum(launched$argv == shown), 1)
+  expect_equal(sum(launched$argv == "take 2"), 1)
+})
+
+test_that("output directory path with spaces is one argument", {
+  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
+  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  out <- file.path(tempdir(), "export dir with spaces")
+  shown <- "symmetric.mid"
+  launched <- quoted_export_case(sample, out, "symmetric", shown)
+  expect_true(isTRUE(launched$result$ok))
+  expect_one_argv_each(launched$argv, sample, out, "symmetric", shown)
+  expect_true(grepl(" ", launched$argv[[4]], fixed = TRUE))
+  expect_equal(sum(launched$argv == launched$argv[[4]]), 1)
+  expect_equal(launched$result$bundle$manifest$input_filename, shown)
+  expect_true(file.exists(file.path(out, "manifest.json")))
 })
 
 test_that("source switch preserves built-in examples and serves uploaded windows", {
@@ -348,6 +473,12 @@ test_that("privacy note and limitations are visible in the upload UI", {
   expect_match(html, "midi_file", fixed = TRUE)
   expect_match(html, "type=\"file\"", fixed = TRUE)
   expect_match(html, researcher_privacy_note(), fixed = TRUE)
+  expect_match(html, "Upload assumptions and limitations", fixed = TRUE)
+  expect_match(html, "<details", fixed = TRUE)
+  expect_false(grepl("<details[^>]*\\bopen\\b", html))
+  priv_at <- regexpr(researcher_privacy_note(), html, fixed = TRUE)
+  limits_at <- regexpr("Upload assumptions and limitations", html, fixed = TRUE)
+  expect_true(priv_at[[1]] > 0 && limits_at[[1]] > priv_at[[1]])
   expect_match(html, "one uploaded MIDI at a time", ignore.case = TRUE)
   expect_match(html, "8 equal-time windows", fixed = TRUE)
   expect_match(html, "beats_per_bar", fixed = TRUE)
@@ -359,10 +490,26 @@ test_that("privacy note and limitations are visible in the upload UI", {
   expect_match(html, "verified locally", fixed = TRUE)
   state_html <- paste(as.character(state_tab_ui(analysis)), collapse = "\n")
   expect_match(state_html, "module1_upload_context", fixed = TRUE)
+  expect_match(state_html, "Analysis source", fixed = TRUE)
+  expect_match(state_html, "Example timeline", fixed = TRUE)
   struct_html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
   expect_match(struct_html, "uploaded_song_summary", fixed = TRUE)
   expect_match(struct_html, "Algebraic identities", fixed = TRUE)
   expect_match(struct_html, "struct_identity_warning", fixed = TRUE)
+  trans_html <- paste(as.character(transitions_tab_ui(analysis)), collapse = "\n")
+  expect_match(trans_html, "trans_step11_plot", fixed = TRUE)
+  expect_match(trans_html, "trans_step11_table", fixed = TRUE)
+  expect_match(trans_html, "Committed example plot", fixed = TRUE)
+  expect_match(trans_html, "Synthetic STATE_CASES oracle", fixed = TRUE)
+  expect_match(trans_html, "periodicity_lag vs previous-window", fixed = TRUE)
+  expect_match(trans_html, "State vs generic MIDI change", fixed = TRUE)
+  expect_match(trans_html, "input.data_source != &#39;upload&#39;", fixed = TRUE)
+  plot_at <- regexpr("trans_step11_plot", trans_html, fixed = TRUE)
+  ref_at <- regexpr("Committed example plot", trans_html, fixed = TRUE)
+  legacy_at <- regexpr("trans_table", trans_html, fixed = TRUE)
+  expect_true(plot_at[[1]] > 0 && plot_at[[1]] < ref_at[[1]])
+  expect_true(legacy_at[[1]] > ref_at[[1]])
+  expect_equal(length(gregexpr("Committed example plot", trans_html, fixed = TRUE)[[1]]), 1)
 })
 
 test_that("the local CLI export loads when midi-symmetry is installed", {

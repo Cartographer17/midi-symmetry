@@ -114,7 +114,13 @@ code {
   color: #243044;
 }
 
+.upload-limits summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
 .upload-limits ul {
+  margin-top: 0.45rem;
   margin-bottom: 0;
   padding-left: 1.15rem;
 }

@@ -61,9 +61,9 @@ researcher_source_ui <- function() {
         p(class = "upload-note", researcher_privacy_note()),
         uiOutput("upload_status"),
         uiOutput("download_panel"),
-        tags$div(
+        tags$details(
           class = "upload-limits",
-          tags$p(class = "mb-1", tags$strong("Limitations")),
+          tags$summary("Upload assumptions and limitations"),
           tags$ul(lapply(researcher_limitations(), tags$li))
         )
       )
@@ -144,6 +144,23 @@ midi_symmetry_command <- function() {
   list(cmd = unname(py), prefix = c("-m", "midi_symmetry"))
 }
 
+# system2() quotes only the executable, then joins args with spaces.
+# Quote path and name values so each arrives as one shell argument.
+# Leave the python -m prefix and the fixed flags unquoted.
+state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name) {
+  c(
+    prefix,
+    "state-export",
+    shQuote(as.character(midi_path)[[1]]),
+    "--out-dir",
+    shQuote(as.character(out_dir)[[1]]),
+    "--song-id",
+    shQuote(as.character(song_id)[[1]]),
+    "--display-name",
+    shQuote(as.character(display_name)[[1]])
+  )
+}
+
 run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   spec <- midi_symmetry_command()
   if (is.null(spec)) {
@@ -157,17 +174,7 @@ run_state_export <- function(midi_path, out_dir, song_id, display_name) {
     ))
   }
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-  args <- c(
-    spec$prefix,
-    "state-export",
-    as.character(midi_path),
-    "--out-dir",
-    as.character(out_dir),
-    "--song-id",
-    as.character(song_id),
-    "--display-name",
-    as.character(display_name)
-  )
+  args <- state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name)
   out <- tryCatch(
     suppressWarnings(
       system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE)

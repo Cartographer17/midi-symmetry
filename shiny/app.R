@@ -13,12 +13,26 @@ metric_choices <- setNames(
 )
 pop_choices <- setNames(POPULARITY_CATALOG$key, POPULARITY_CATALOG$title)
 
+# Attached to the first header tag so htmltools records it before plotly's
+# typedarray dependency, which is discovered later in the page tree.
+global_shim_dep <- htmltools::htmlDependency(
+  name = "plotly-global-shim",
+  version = "1.0.0",
+  src = c(file = "www"),
+  script = "global-shim.js",
+  all_files = FALSE
+)
+
 ui <- page_navbar(
   title = "midi-symmetry",
   theme = theme,
   header = tagList(
-    tags$head(
-      tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
+    htmltools::attachDependencies(
+      tags$head(
+        tags$link(rel = "icon", type = "image/x-icon", href = "favicon.ico"),
+        tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
+      ),
+      global_shim_dep
     ),
     researcher_source_ui()
   ),
