@@ -1,10 +1,49 @@
 # midi-symmetry
 
-Measure **symmetry** and **symmetry-breaking** in MIDI files along rhythmic, pitch, and formal axes. Each analysis prints **15 scores**.
+Measure symmetry and symmetry-breaking in MIDI, from one file through a scored reference corpus.
+
+The current project supports five uses:
+
+1. **Song-level structural measurements.** Fifteen named scores on rhythm, pitch, and form, plus the component symmetries those scores are built from.
+2. **Local symmetry state.** Equal-time windows carry occupy scores, continuation scores, and support-aware activation. An empty or unsupported window is not activated as a symmetry state.
+3. **Factorized temporal transitions.** Occupy and continuation each keep their own transition factors. The single label `transition_type` remains as a legacy compatibility projection.
+4. **Corpus-scale exploratory analysis.** A stratified sample of LMD-matched MIDI is scored and joined to Million Song Dataset metadata. Those joins are descriptive.
+5. **An R Shiny researcher workflow.** A user can upload one MIDI, inspect its local state and dynamics, compare its song-level summary with the reference corpus, and export the derived tables. The app runs locally. Cloud deployment is not claimed.
+
+## Researcher workflow
+
+MIDI → note/event representation → derived symmetry measurements → local state + transitions → Shiny exploration → downloadable song/state/transition tables
+
+From the command line, one file:
+
+```bash
+midi-symmetry state-export INPUT.mid --out-dir DIR
+```
+
+That writes `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` in `DIR`. Local states use 8 equal-time windows and the documented thresholds. The command does not write under `analysis/` or `shiny/data/`.
+
+In the Shiny app:
+
+Built-in examples **or** Uploaded MIDI → Module 1 Local Symmetry Explorer → Module 2 Symmetry Dynamics Explorer → Module 3 Across-Song Relationship Explorer → downloads
+
+The app tab names are **Symmetry state**, **Transitions**, and **Across songs**. Module 1 asks what mathematical structure is present. Module 2 asks how that structure evolves through the song. Module 3 places the song-level summary against the reference corpus. An uploaded song is an overlay on Module 3. It is not added to the corpus counts or correlations. Details: [`shiny/README.md`](shiny/README.md).
+
+## Repository structure
+
+```
+src/midi_symmetry/       Python measurement + state pipeline
+shiny/                   R Shiny researcher application
+analysis/features/       scored corpus song/window tables
+analysis/validation/     validation and state-model evidence
+analysis/popularity/     exploratory metadata/popularity joins
+analysis/studies/        saved corpus studies
+analysis/midterm/        course EDA and report figures (reproducibility material, not the scientific core)
+docs/                    design decisions, audits, and supporting notes
+```
 
 ## Convention
 
-Two families share one run, with opposite “high is good” directions on purpose:
+Two families share one song-level run, with opposite “high is good” directions on purpose:
 
 | Family | Metrics | Direction | Range |
 | --- | --- | --- | --- |
@@ -12,7 +51,7 @@ Two families share one run, with opposite “high is good” directions on purpo
 | **Symmetry-breaking** | 9–14 | **higher = more breaking** | \[0, 1\] except **variance**, which is the population variance of a \[0, 1\] series so it lies in \[0, 0.25\] |
 | **Events** | 15 | count of local breaking regions | integer ≥ 0 |
 
-Empty files (or axes with no data) are treated as vacuously symmetric: symmetry = 1, breaking = 0, events = 0.
+Song-level score definitions can be mathematically vacuous on an empty axis: symmetry = 1, breaking = 0, events = 0 (`rhythm_score` and the matching pitch and form empties). The local-state model does not treat that vacuous score as an active symmetry. Occupy support requires rhythm energy, at least three distinct onsets, and at least three occupied beat classes. Continuation support has its own evidence checks. `_soft_actives` activates a group only when that support flag is true and the fit meets `ACTIVE_MIN` (0.70). An empty or unsupported window therefore stays inactive. See `src/midi_symmetry/symmetry_state.py`.
 
 The old three fields `pitch`, `rhythm`, and `form` are **deprecated aliases** of breaking scores (`pitch_symmetry_breaking`, `rhythmic_symmetry_breaking`, and `1 − max(phrase reflection, repetition)`). Prefer the named 15-metric surface.
 
@@ -39,13 +78,13 @@ midi-symmetry path/to/midi-folder --verbose
 
 `python -m midi_symmetry` is the same as the `midi-symmetry` command.
 
-One arbitrary MIDI file can also be exported as song, local-state, and transition tables. Local states use 8 equal-time windows and the documented thresholds. The command does not rewrite `analysis/` or `shiny/data/`.
+One arbitrary MIDI file can also be exported as song, local-state, and transition tables:
 
 ```bash
 midi-symmetry state-export path/to/file.mid --out-dir /tmp/midi-symmetry-out
 ```
 
-That writes `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json`. `pitch_transpositional_symmetry` in `song.csv` stays the song-level distributional pitch-class measure. `S_transposition` in `states.csv` stays the local Policy-B score.
+That writes `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json`. `pitch_transpositional_symmetry` in `song.csv` stays the song-level distributional pitch-class measure. `S_transposition` in `states.csv` stays the local Policy-B score. They are different measurements.
 
 ```bash
 midi-symmetry --write-samples samples/
@@ -71,7 +110,7 @@ samples/asymmetric.mid    irregular IOIs, jagged register, through-composed
 
 Pitch **transpositional** symmetry is a **distributional pitch-class necklace** (schema 0.8 canonical name: `pitch_class_transposition_distribution_similarity`). A scattered chromatic texture can score *higher* than a diatonic top-voice contour. Sequential “this motive moves by *k* semitones” is a different object: CLI metrics 16–17 (`melodic_transposition_symmetry`, `melodic_inversion_symmetry`), not folded into `R_s`/`P_s`. Unit tests use a single pitch class (inversion yes, transposition no) and a whole-tone collection (distributional transposition yes).
 
-JSON analysis reports `schema_version` **0.8**. Extract tables (`songs.csv` / `windows.csv`) stay schema **0.6** so Part 1 batch/Shiny keep working. See [`SCHEMA.md`](SCHEMA.md).
+JSON analysis reports `schema_version` **0.8**. Extract tables (`songs.csv` / `windows.csv`) stay schema **0.6**, with the same 15-metric columns the batch extract writes. Analysis JSON adds canonical distributional pitch-class names and sequence-aware melody scores beside those columns. See [`SCHEMA.md`](SCHEMA.md).
 
 ## Lakh MIDI Dataset and Million Song Dataset
 
@@ -152,22 +191,24 @@ midi-symmetry analyze-popularity \
   --out-dir analysis/popularity
 ```
 
-Results from the sample that was actually scored live:
+Results from the sample that was actually scored:
 
 - writeup: [`analysis/popularity/FINDINGS.md`](analysis/popularity/FINDINGS.md)
 - studies: [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md)
-- tables: `analysis/features/{songs,windows,exclusions}.csv`, `analysis/popularity/joined.csv`
+- feature tables: [`analysis/features/README.md`](analysis/features/README.md)
+- files: `analysis/features/{songs,windows,exclusions}.csv`, `analysis/features/{sample,manifest}.json`, `analysis/popularity/joined.csv`
 
-**N = 2481 unique MSD tracks** (2,500 drawn, 19 unreadable) from a **stratified random** sample of the LMD-matched tree (frame: 31,034 tracks / 116,189 MIDI files in `lmd_matched.tar.gz`). Strata = folder letter × year decade; seed `20260914`; one highest-confidence MIDI per track. `song_hotttnesss` N=1306; Taste Profile play_count N=951; tagtraum CD2 genre N=762. This is **not** a tar prefix and **not** a population claim about LMD-matched or MSD (~1M).
+**Statistical unit.** [`songs.csv`](analysis/features/songs.csv) has **2481 scored MSD track rows** and **2481 distinct `msd_track_id` values**. It has **2307 distinct `midi_md5` values**. **147** of those hashes appear on more than one track row (321 rows in total). Sampling selected one highest-confidence MIDI candidate per sampled MSD track. The same hash can still be the selected match for more than one track. The 2481 rows are track assignments. Repeated hashes carry identical MIDI-derived structural features and can carry different artist, title, year, and popularity fields.
+
+The draw is a **stratified random** sample of **2500** MSD tracks (seed `20260914`; strata = folder letter × year decade; frame **31,034** tracks / **116,189** MIDI files in `lmd_matched.tar.gz`). **19** files were unreadable (`exclusions.csv` reason `unreadable_midi`). Those 19 hashes do not appear in `songs.csv`. The scored table has **29748** equal-time windows. This is not a tar prefix and not a population claim about LMD-matched or MSD (~1M).
+
+Metadata coverage on the 2481 scored rows: `song_hotttnesss` N=1306; Taste Profile `play_count` / `n_listeners` / `log_play_count` N=951; tagtraum CD2 genre N=762 (1,719 `genre_unmatched`); `artist_hotttnesss` N=2481; `artist_familiarity` N=2480. Listening ids with no Taste Profile match: 1,530 (`listening_unmatched`). Unmatched ids stay in `songs.csv`; they are recorded in `exclusions.csv`.
+
+**Year.** A missing, unparseable, or nonpositive year is unknown for sampling and for year-controlled analysis, not a calendar year. `year_bin` and `years_from_popularity` in `src/midi_symmetry/sample.py` map those values to the unknown stratum. `partial_r_given_year` in `src/midi_symmetry/popularity.py` uses a year only when `year > 0`. This `songs.csv` stores year `0` on **1133** rows and a positive year on **1348** rows, with no negative years. The 2500-track draw puts **1141** tracks in the unknown-year stratum (`analysis/features/sample.json`).
 
 ## Explore the analysis (R Shiny)
 
-A local Shiny app teaches the post–PR #2 **symmetry-state** story — occupy vs
-continuation in local `S_t`, soft multi-label actives, typed transitions,
-transform-specific `B_g,t = C·D` (not a section detector), and the CORE /
-USEFUL WITH CONDITIONS / EXPLORATORY / DROP-COMPAT classification. Legacy
-Part 1 15-score × popularity tabs remain, clearly labeled as exploratory
-corpus studies. The app **does not download LMD**.
+The local Shiny app is the researcher interface for the symmetry-state measurements and for the legacy 15-score corpus tables. It has two data modes: built-in examples and committed corpus tables, and one uploaded MIDI analyzed for the current session. The app **does not download LMD**. Cloud deployment is not claimed.
 
 ```r
 source("shiny/install.R")          # shiny, bslib, ggplot2, dplyr, plotly, DT, …
@@ -180,11 +221,13 @@ Rscript -e 'shiny::runApp("shiny", launch.browser = TRUE)'
 Rscript shiny/smoke.R
 ```
 
-Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and tab guide: [`shiny/README.md`](shiny/README.md). Primary demo data is `analysis/validation/` (with copies under `shiny/data/validation/` and example plots under `shiny/www/`). Legacy tables remain in `analysis/popularity/` plus `analysis/features/` and `analysis/studies/` (with copies under `shiny/data/`).
+Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and the module guide: [`shiny/README.md`](shiny/README.md). Built-in state demos read `analysis/validation/` (with copies under `shiny/data/validation/` and example plots under `shiny/www/`). Corpus tables remain in `analysis/popularity/`, `analysis/features/`, and `analysis/studies/` (with copies under `shiny/data/`).
 
 ## Time windows and contextual breaking
 
 Each analysis also builds an equal-time **window table** (same K as form). Columns include `rhythm_symmetry`, `pitch_symmetry`, `established_pattern_confidence` (\(C_t\)), predicted distance \(D_t\), and **contextual breaking** \(B_t = C_t \cdot D(W_t, \widehat{W}_t)\), with \(\widehat{W}_t\) = mean of prior windows. Music that is irregular from the start does not automatically look like a sequence of strong events. Recipe: [`analysis/CONTEXTUAL.md`](analysis/CONTEXTUAL.md). \(R_s\) / \(P_s\) are equal-weight means of named components (`midi_symmetry.weights`); z = (R_s, P_s, 1−R_s, 1−P_s) does not drop those parts.
+
+Song-level contextual \(B_t\) is the production mean-of-priors summary. Local state breaking \(B_{g,t} = C_{g,t} \cdot D_{g,t}\) is a per-group quantity inside the state model. Legacy `transition_type` is a compatibility label. The three are not interchangeable.
 
 ```bash
 midi-symmetry extract --lmd-matched "$LMD_ROOT/lmd_matched" \
@@ -200,11 +243,20 @@ midi-symmetry analyze-studies --songs analysis/features/songs.csv \
   --windows analysis/features/windows.csv --out-dir analysis/studies
 ```
 
-This VM sample: stratified draw of 2500 LMD-matched tracks (seed `20260914`, letter × year-decade) → **2481** scored MIDI rows, **19** unreadable (recorded), **29748** windows, **2481** MSD tracks for inference. tagtraum CD2 majority labeled **762** tracks; unmatched genre/listening ids are in `exclusions.csv`, not dropped. `song_hotttnesss` N=1306 (`msd_summary_file.h5`); Taste Profile `play_count` N=951. Studies A–I live in [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md). Do not commit the multi-GB archives.
+The committed sample is the 2481-row table described above (seed `20260914`, **19** unreadable, **29748** windows). Studies A–I live in [`analysis/studies/FINDINGS.md`](analysis/studies/FINDINGS.md). Do not commit the multi-GB archives.
 
-## Validation (does the measurement mean what it claims?)
+## Validation and model evidence
 
-Part 1 production scores, CLI, `songs.csv` / `windows.csv`, and Shiny are unchanged. This suite asks whether those numbers correspond to the musical symmetries they are named for — not whether we can squeeze a larger popularity correlation out of them.
+Validation asks whether the named measurements behave as their definitions say. It writes `analysis/validation/` and does not rewrite the 15-metric extract columns in `analysis/features/songs.csv` or `windows.csv` (extract schema 0.6).
+
+The command-line tool now includes `state-export`. The Shiny app now includes researcher upload and Modules 1–3 (local state, dynamics, and across-song comparison). Those paths sit beside the 15 song-level scores.
+
+Evidence is reported in four categories. A result in one category does not transfer to another. Failed checks are kept in the tables. Thresholds are the documented defaults in `src/midi_symmetry/thresholds.py`; they were not refit to preserve an earlier pass count.
+
+1. **Construct validation.** Named scores on synthetic orderings, perturbations, sequential pitch, and transformation breaking.
+2. **State / compatibility-oracle validation.** **23/23** is only the controlled synthetic legacy `transition_type` compatibility oracle on the ten `STATE_CASES` fixtures. It is not perceptual validation and not general validation on real music. Step 11 factorized occupy/continuation transitions are covered by truth-table and implementation tests. Those tests add no perceptual-validation claim.
+3. **Sensitivity.** Window scale, quantization, drums, and polyphony.
+4. **Reliability.** Same-song multi-MIDI agreement, including `conditional_multimidi_reliability.csv`.
 
 ```bash
 # synthetic + perturbation + sensitivity + committed song-table analyses
@@ -215,11 +267,11 @@ midi-symmetry validate --out-dir analysis/validation \
   --lmd-root "$LMD_ROOT" --match-scores "$LMD_ROOT/match_scores.json"
 ```
 
-Seed `20260915`. Outputs: `analysis/validation/*.csv`, `plots/`, and the blunt writeup [`analysis/validation/VALIDATION_FINDINGS.md`](analysis/validation/VALIDATION_FINDINGS.md). Experimental contextual predictors (previous window, ABAB, nearest motif, lag, transform) and surprise \(U_t\) are compared **separately** from the production mean-of-priors \(B_t\). They are not auto-combined and they do not change extract columns.
+Seed `20260915`. The authoritative interpretation is [`analysis/validation/VALIDATION_FINDINGS.md`](analysis/validation/VALIDATION_FINDINGS.md). The file list is [`analysis/validation/README.md`](analysis/validation/README.md). Experimental contextual predictors (previous window, ABAB, nearest motif, lag, transform) and surprise \(U_t\) are compared **separately** from the production mean-of-priors \(B_t\). They are not auto-combined and they do not change extract columns.
 
 ## Metric definitions
 
-Times are quarter-note beats. The MIDI time signature sets bar length (default 4/4). General MIDI channel 10 (index 9) is percussion: it counts for rhythm, not for pitch-class or the top-voice contour.
+Times are quarter-note beats. The parser exposes one `beats_per_bar` for the performance: `numerator * 4 / denominator` (`src/midi_symmetry/notes.py`). With no time-signature message, that value stays 4/4. Each later time-signature message overwrites the same pair, so the value that remains is a single meter, the last one seen in merged-track order. Local analysis uses that one number. Changing time signatures are not modeled as a time-varying meter. General MIDI channel 10 (index 9) is percussion: it counts for rhythm, not for pitch-class or the top-voice contour.
 
 Shared residual on a histogram \(h\) of length \(n\), after L1 normalization:
 
@@ -337,6 +389,10 @@ Coverage includes rotation vs reflection, transposition vs inversion, the 15-key
 
 - The top-voice contour is the highest pitch at each quantized onset; inner voices live only in the pitch-class histogram.
 - Form windows are equal in time, not phrase-aware.
+- The parser keeps one `beats_per_bar` per file. Meter changes inside the performance are not tracked.
 - Transpositional symmetry is distributional (pitch-class necklace), not “this motive sequences by a fifth.”
+- Corpus rows are scored MSD track assignments. A repeated `midi_md5` is the same MIDI content on more than one track row, so those rows are not independent performances.
 - Scores are not quality ratings. High breaking means “through-composed / unbalanced,” not “badly written.”
+- The 23/23 synthetic state oracle is a compatibility check on toy pieces. It is not a perceptual validation.
 - MIDI only (no audio).
+- The Shiny app runs locally. Cloud deployment is not claimed.
