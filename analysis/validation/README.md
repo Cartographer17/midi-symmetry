@@ -14,20 +14,19 @@ Four evidence categories answer different questions. A pass in one category
 does not transfer to another. None of them is general musical or perceptual
 validation.
 
-1. **Construct validation.** Does the named score move when the named musical object moves? Ordering checks, perturbations, sequential-versus-distributional pitch, and transformation breaking. The synthetic ordering failure is kept.
+1. **Construct validation.** Does the named score move when the named musical object moves? Ordering checks, perturbations, sequential-versus-distributional pitch, and predictive transformation breaking. The synthetic ordering failure is kept.
 2. **State / compatibility-oracle validation.** Does the pre-existing synthetic compatibility oracle emit the expected legacy word on a toy piece? **23/23** is only that controlled oracle (`STATE_CASES` / `_case_checks` in `src/midi_symmetry/validation/state_prototype.py`). Several checks inspect legacy `transition_type`, and several of those booleans are disjunctions. **23/23 is not perceptual validation and not general validation on real music.** Step 11 factorized occupy/continuation transition semantics are covered by truth-table and implementation tests. Those tests add no perceptual-validation claim.
 3. **Sensitivity.** Do bin count, window scale, drums, and polyphony move the number? The sweep records movement. It does not retune production. This directory has no threshold-sweep table. `python -m midi_symmetry.threshold_sweep` can write a local CSV; that file is not committed here.
 4. **Reliability.** How stable is a score across MIDI files matched to the same song, including the conditional multi-MIDI slice? Poor agreement is left in the tables.
 
-## Three breaking quantities
+## Breaking quantities and compatibility labels
 
-These names sit next to each other in the outputs. They are different objects.
+Four objects share this vocabulary. They are not interchangeable.
 
-| Name | What it is |
-| --- | --- |
-| Contextual `B_t` | Production song-level window summary: `C_t · D(W_t, mean of prior windows)`. Columns in `analysis/features/windows.csv` and the predictor comparison tables. |
-| Local `B_g,t` | Per-group state breaking, `C_g,t · D_g,t`, inside the symmetry-state model (`transformation_breaking.csv`). High `B_g` means an expected group was violated. It is not a section detector. |
-| Legacy `transition_type` | Single-label compatibility projection (`preservation`, `breaking`, `transform`, and the other words). It is not the Step 11 factorized occupy/continuation representation. |
+1. **Production contextual `B_t`.** Mean-of-priors contextual breaking. The committed column is `contextual_breaking` in [`analysis/features/windows.csv`](../features/windows.csv).
+2. **Current state `B_g,t`.** For each group, `C_g,t = s_g(t-1)`, `D_g,t = 1 - s_g(t)`, and `B_g,t = clamp(C_g,t * D_g,t)`. Here `s_g` is `_score_map` in `src/midi_symmetry/symmetry_state.py`: the occupy scores plus the confidence-gated continuation scores. With no previous window, `C_g,t` is 0. `C_*`, `D_*`, and `B_*` are stored on rows of `symmetry_states.csv`. The `B_*` values are also copied onto `symmetry_transitions.csv`. This is the breaking quantity used by the current local-state model. A high `B_g` means the group scored high in the previous window and low in the current one.
+3. **Predictive transformation-breaking `B_g,t`.** Implemented in `src/midi_symmetry/transform_breaking.py`. `C` is the fit of a transform inferred from earlier windows (`t-2` → `t-1`, with fallback behaviour) that predicts the next window, and `D` is the current window's deviation from that prediction. `B` is that product clamped to [0, 1]. When `t-2` is missing or empty, rotation, reflection, transposition, and inversion fall back to the necklace self-symmetry of window `t-1`; repetition then uses confidence 1 and predicts a repeat of `t-1`. Summaries are in `transformation_breaking.csv`. Window rows are in `transformation_breaking_windows.csv`. This is a separate validation-era construct. It is not the state-row `B_g,t`.
+4. **Legacy `transition_type`.** A single compatibility label. It is not a `B` quantity and not the Step 11 factorized occupy/continuation representation.
 
 ## Files in this directory
 
@@ -46,15 +45,15 @@ committed tree.
 | `perturbation_monotonicity.csv` | Monotonicity of those series |
 | `targeted_perturbations.csv` | Destroy one group; accidental symmetry |
 | `pitch_sequence_validation.csv` | Sequential pitch versus distributional pitch-class |
-| `transformation_breaking.csv` | Per-group C, D, B summaries |
-| `transformation_breaking_windows.csv` | Per-window transformation-breaking rows |
+| `transformation_breaking.csv` | Predictive transformation-breaking validation summary, not the current state `B_g,t` |
+| `transformation_breaking_windows.csv` | Per-window rows of that same predictive construct |
 
 ### State / compatibility-oracle validation
 
 | File | What |
 | --- | --- |
-| `symmetry_states.csv` | Local occupy/continuation state rows |
-| `symmetry_transitions.csv` | Transition rows, including legacy `transition_type` and factorized fields |
+| `symmetry_states.csv` | Local occupy/continuation state rows, including current state `C_g`, `D_g`, and `B_g` |
+| `symmetry_transitions.csv` | Transition rows, including legacy `transition_type`, factorized fields, and the state-row `B_g` values |
 | `state_transition_synthetics.csv` | Synthetic state/transition cases |
 | `symmetry_transition_examples.csv` | Preserved / transformed / broken examples |
 | `state_vs_generic_change.csv` | State change compared with generic change |
