@@ -100,19 +100,6 @@ local({
       exported <- run_state_export(sample, out, "symmetric", "symmetric.mid")
       if (!isTRUE(exported$ok)) {
         message("smoke upload failed: ", exported$message)
-        spec <- midi_symmetry_command()
-        message("command: ", if (is.null(spec)) "(none)" else spec$cmd)
-        raw <- tryCatch(
-          system2(
-            spec$cmd,
-            args = state_export_args(spec$prefix, sample, out, "symmetric", "symmetric.mid"),
-            stdout = TRUE,
-            stderr = TRUE
-          ),
-          error = function(e) structure(paste("system2 error:", conditionMessage(e)), status = NA_integer_)
-        )
-        message("status: ", paste(attr(raw, "status"), collapse = ","))
-        message("output:\n", paste(as.character(raw), collapse = "\n"))
       }
       stopifnot(isTRUE(exported$ok))
       stopifnot(nrow(exported$bundle$states) == 8)
