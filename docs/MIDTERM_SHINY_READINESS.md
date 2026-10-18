@@ -1,6 +1,6 @@
 # Midterm Shiny readiness
 
-The R app now has a visible path through the three modules in the proposal. Built-in examples still read committed tables. Those tables are not rescored, thresholds are not recomputed, and Step 10 / Step 11 semantics are unchanged. A researcher can also analyze one MIDI file for the current session by calling the existing Python package. `docs/MIDTERM_SHINY_MODULE_AUDIT.md` is the pre-change audit.
+The R app now has a visible path through the three modules in the proposal. Built-in examples still read committed tables. Those tables are not rescored, thresholds are not recomputed, and Step 10 / Step 11 semantics are unchanged. A researcher can also analyze one MIDI file for the current session by calling the existing Python package. `docs/MIDTERM_SHINY_MODULE_AUDIT.md` is the pre-change audit. The speaking outline is `docs/MIDTERM_PRESENTATION_OUTLINE.md`. The code to open during that talk is `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`. The one-page course report is `docs/MIDTERM_COURSE_REPORT.md`.
 
 ## Module 1 — Local Symmetry Explorer
 

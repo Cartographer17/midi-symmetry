@@ -1,199 +1,212 @@
 # Midterm presentation outline
 
-About 16 slides. This is a speaking outline, not a slide file. The app is the current R Shiny app. Built-in examples read committed tables and are not rescored. A researcher can upload one MIDI file in the current session and inspect the derived tables. Summary-table upload and batch MIDI upload are not implemented. Upload analysis does not join MSD, Taste Profile, or tagtraum metadata.
+About 12 sections. This is a speaking outline, not a slide file. The code to put on screen is `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`. The one-page course report is `docs/MIDTERM_COURSE_REPORT.md`. The long EDA draft stays `docs/MIDTERM_REPORT_DRAFT.md`.
+
+Dr. Chang’s five requirements, and where each one is answered:
+
+1. **What the underlying mathematical music symmetry research is.** Sections 2 and 3.
+2. **What the Statistical Computing project is.** Section 4.
+3. **How the project’s data and derived variables are obtained.** Section 5.
+4. **What each of the three application modules specifically does.** Sections 6–8, the “What the module does” lines.
+5. **How the modules actually operate, through their implementation.** Sections 6–8, the function lists, and the live path in section 9. Open the walkthrough for the excerpts.
+
+The app is the current R Shiny app. The three modules are tabs (`nav_panel` in `shiny/app.R`), not namespaced Shiny modules. Built-in examples read committed tables and are not rescored. A researcher can upload one MIDI file in the current session. Summary-table upload and batch MIDI upload are not implemented. Upload analysis does not join MSD, Taste Profile, or tagtraum metadata.
+
+H1–H3, the popularity correlations, and the corpus distributions are backup. Use them when a question asks for a result. Do not lead with them.
 
 Figures cited below are produced by `Rscript analysis/midterm/midterm_eda.R`.
 
-## 1. Problem and project goal
+## 1. Title
 
-- Symbolic music can be symmetric in more than one way at the same time.
-- The project measures those patterns in MIDI, then asks how they change, then how they vary across songs.
-- Two local questions, in plain language:
-  - **Occupy:** what rhythmic symmetries does this passage itself have?
-  - **Continuation:** how does this passage continue the one before it?
-- A single song-level average cannot answer either question.
-- Today’s three exploratory questions match the three modules. Say up front that the local examples are 13 timelines, not the 2,481 MSD track rows.
+**Slide.** midi-symmetry. Three questions: what structure is in this passage, how that structure changes, and how song-level summaries vary across a corpus.
 
-## 2. What MIDI data are
+**Speaking notes.** Say that the talk follows the five requested points: the mathematics, the computing project, the data, what each module does, and the code that does it. The local examples are 13 timelines. They are not the 2,481 MSD track rows.
 
-- MIDI is a list of timed messages, not a recording.
-- A note message has a pitch number, a velocity, a channel, and a time in ticks.
-- The parser turns ticks into quarter-note beats and pairs each note-on with its note-off.
-- Pitch class is the pitch number modulo 12, so octave is set aside when we ask about pitch class.
-- Drums are channel 9. They can mark rhythm. They are left out of pitch histograms.
-- Point at `src/midi_symmetry/notes.py`, `parse_midi` and `Note`.
+**Figure.** None.
 
-## 3. Data sources and this sample
+**Sources.** `shiny/app.R` (`nav_panel` for Symmetry state, Transitions, Across songs). `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`.
 
-- **LMD-matched:** MIDI files linked to Million Song Dataset track ids. MSD here is metadata, not audio.
-- Frame recorded in `analysis/features/manifest.json`: 31,034 tracks, 116,189 MIDI files. Stratified draw of 2,500 tracks, seed `20260914`, one MIDI per track.
-- Counted from the committed tables (`analysis/midterm/tables/dataset_coverage.csv`):
-  - 2,481 MSD track rows with 2,307 distinct MIDI hashes, plus 19 unreadable tracks. 147 hashes appear on more than one row.
-  - 29,748 windows.
-  - `song_hotttnesss` on 1,306 rows; Taste Profile plays on 951; genre label on 762; artist familiarity on 2,480.
-  - 1,133 rows have `year <= 0`. That value is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
-- Optional joins: Echo Nest hotttnesss, Taste Profile play counts, tagtraum genre. A missed join does not drop the track row, except when the MIDI itself could not be read.
-- Local \(S_t\) lives in a different file: 13 timelines × 8 windows = 104 rows, including 3 real MIDI ids. Do not generalize those three files.
+## 2. The mathematical research
 
-## 4. Three observation levels
+**Requirement 1.**
 
-- **Note.** One sounding event. In memory only. No note-level analysis CSV.
-- **Window.** One time slice. Production windows (29,748) are not the local \(S_t\) rows (104).
-- **MSD track.** One scored track row. This sample selects one MIDI path per track, but 2,481 rows share 2,307 distinct MIDI hashes. Module 3 uses this level. The primary unit is the track row.
-- Say the sentence: a song-level mean is not a claim about one bar.
+**Slide.**
 
-## 5. Raw data to derived data
+- A MIDI passage can be symmetric under more than one action at once.
+- Two local questions, kept separate on purpose:
+  - **Occupy:** what rhythmic symmetries does this passage itself have? Rotation and reflection of the beat-class histogram.
+  - **Continuation:** how does this passage continue the one before it? Repetition, transposition, and inversion.
+- A song-level average such as \(R_s\) cannot answer either question.
+- Several groups may be active. None may be active. Activation is a documented threshold plus a support check, not a fitted label.
 
-Walk the pipeline once, left to right:
+**Speaking notes.** The research object is the group action, not a listener survey. Rotation and reflection here are cyclic matches of a 16-bin onset histogram. Transposition and inversion here are matches on pitch class, either of the top-voice contour or of a chroma vector. Repetition is the same material again. Identity transposition (shift 0) is not called transposition.
 
-1. MIDI messages → `Note` (`notes.py`).
-2. 16-bin beat-class histogram (`rhythm.py`) and 12-bin pitch-class histogram (`pitch.py`).
-3. Top-voice contour: highest non-drum pitch at each quantized onset (`melody_contour`).
-4. Equal-time chroma windows (`form.py`).
-5. Local scores, support flags, active sets (`symmetry_state.py`).
-6. Factorized occupy and continuation transitions, then the legacy compatibility word.
-7. R only reads the CSVs. Shiny only reads the CSVs.
+**Figure.** None on this slide. The contrast figure is in the backup section.
 
-## 6. Code: notes and the 16 rhythm bins
+**Sources.** `src/midi_symmetry/symmetry_state.py` (`_window_occupy`, `_continuation`). `src/midi_symmetry/thresholds.py` (`ACTIVE_MIN = 0.70`). `docs/MIDTERM_METHODS.md`.
 
-Show two short excerpts.
+## 3. The mathematical model that the code implements
 
-- `parse_midi`: note-on is stacked; note-off builds a `Note` with onset and duration in beats.
-- `beat_class_histogram`: `onset % bar`, then `int((pos / bar) * 16)`.
-- Say why: later math never sees ticks. Sixteen bins are a fixed grid, not a tuned parameter. In 4/4 a bin is one sixteenth of the bar. The cut is truncation, not the nearest bin.
-- Rotation ignores the do-nothing shift, because every histogram matches itself at shift 0.
+**Requirement 1, continued.**
 
-## 7. Code: pitch class, top voice, and windows
+**Slide.**
 
-Show three short excerpts.
+- Five local scores: `S_rotation`, `S_reflection`, `S_repetition`, `S_transposition`, `S_inversion`.
+- Raw transposition and inversion scores keep the stronger of two routes (top voice, chroma). `transposition_k` and `inversion_axis` are that raw-best parameter.
+- Policy B activates the strongest *supported* route. That route can be the other one, or neither. The stored `k` is not rewritten.
+- Step 11 reports occupy and continuation separately: kept, lost, and gained groups; establishment; membership change; raw-fit deltas.
+- `transition_type` remains a legacy compatibility word. It is not the Step 11 description.
 
-- `pitch_class_histogram`: 12 bins, drums skipped, mass = duration × velocity/127.
-- `melody_contour`: one pitch per quantized onset, the highest one. That is the top voice. Inner voices are invisible to \(k\).
-- `_align_transform`: \(T_k(x) = x + k \pmod{12}\), score \(1 - (\text{mean distance})/6\).
-- `chroma_windows`: overlap of each note with each time slice.
-- Say why: a histogram symmetry and an ordered transposition are different claims. Windows exist so continuation can compare a slice with the previous slice.
+**Speaking notes.** Support is not the same thing as a high score. A window can have eligible occupy support and still have empty occupy actives, because both scores are below 0.70. Walk through that distinction on the demo window, not as a new formula.
 
-## 8. Code: support and active state
+**Figure.** Optional, if you need a picture before the app: `analysis/midterm/figures/h2_occupy_vs_continuation.png`.
 
-Show `_transform_support` and the `ACTIVE_MIN` lines of `_soft_actives`.
+**Sources.** `_soft_actives`, `_support_first_candidate`, `_factorized_transition`, `_build_transitions`, `_transition_type` in `src/midi_symmetry/symmetry_state.py`. `docs/STEP_10_SOURCE_SELECTION.md`. `docs/STEP_11_FACTORIZED_TRANSITIONS.md`.
 
-- Raw score: the stronger of the ordered (melody) route and the chroma route. `S_transposition` and `S_inversion` store that raw value. `transposition_k` and `inversion_axis` are its parameters.
-- Support, melody: alignment length ≥ 3, confidence ≥ 0.50, at least two exact matches.
-- Support, chroma: pitched chroma energy in both windows, and at least 3 occupied pitch classes in each.
-- Activation: supported scores at or above 0.70. Policy B keeps the strongest *supported* route, which can be the other route, or `none`.
-- `ACTIVE_MIN = 0.70` is a documented default in `thresholds.py`. It was not fitted to labels.
-- Several groups may be active. None may be active.
+## 4. What the Statistical Computing project is
 
-## 9. H1 result — local structure
+**Requirement 2.**
 
-**Question.** Local structure varies across windows, and occupation does not necessarily identify the continuation.
+**Slide.**
 
-Slide figure (16:9): `analysis/midterm/figures/h1_slide_occupy_vs_continuation.png`. Full report figure, if needed: `analysis/midterm/figures/h1_local_st_scores.png`. Table: `analysis/midterm/tables/h1_example_windows.csv`.
+- Python performs the measurements, the state classification, the transitions, and the MIDI export.
+- R Shiny is the interactive application: reactive selection, the three explorers, the scatter, and the correlation statistics.
+- The instructor permits either framework. This project keeps both, because the split already runs.
+- The three modules are conceptual modules presented as tabs. They are not formal namespaced Shiny modules.
 
-- Put the slide figure on the slide. It shows `preservation_aaaa` beside `transform_sequence`: occupy is the same, continuation differs. `rotation_to_reflection` stays the worked Module 1 / demo example, not this slide.
-- Say these are example timelines, not the 2,481 MSD track rows.
+**Speaking notes.** Do not offer a migration. If asked why not Shiny for Python: the Python package already owns the measurements, and the R app already presents them. Moving the UI would not change a score. If asked whether the tabs are formal Shiny modules: no. `shiny/app.R` has one `server` function and three `nav_panel` pages. Flag formal namespaced-module encapsulation only if the syllabus requires it. That packaging would not change the analysis.
+
+**Figure.** None. The app is the figure.
+
+**Sources.** `shiny/app.R`. `shiny/R/state_panels.R` (`state_tab_ui`, `transitions_tab_ui`). `shiny/R/panels.R` (`structural_tab_ui`). `src/midi_symmetry/state_export.py` (`export_one_midi`).
+
+## 5. How the data and the derived variables are obtained
+
+**Requirement 3.**
+
+**Slide.** Left to right, and name which layer you are in:
+
+1. Raw MIDI messages → `Note` (`parse_midi`). In memory only.
+2. `beat_class_histogram`, `pitch_class_histogram`, `melody_contour`, `chroma_windows`. In memory only.
+3. `_window_occupy` and `_continuation`, then `_soft_actives`, then `_factorized_transition`.
+4. `export_one_midi` writes `song.csv`, `states.csv`, `transitions.csv`, `manifest.json`.
+5. The corpus tables are an earlier Python extract: `analysis/features/songs.csv` and `analysis/features/windows.csv`.
+6. R reads those files. An upload calls the Python CLI through `system2()` and loads the session tables. The session files are not added to the corpus.
+
+**Counts to say out loud.**
+
+- 2,481 MSD track rows, 2,307 distinct MIDI hashes, 19 unreadable tracks. 147 hashes appear on more than one row. These rows are not 2,481 unique MIDI files.
+- 29,748 production windows. They are not local Step 10/11 state rows.
+- Local examples: 13 timelines × 8 windows = 104 state rows, including 3 real MIDI ids.
+- `song_hotttnesss` on 1,306 rows; Taste Profile plays on 951; genre label on 762; artist familiarity on 2,480.
+- 1,133 rows have `year <= 0`. That value is missing/unknown. It is not a historical year.
+
+**Speaking notes.** A song-level mean is not a claim about one bar. Production windows and local state windows are different tables. The sampling frame in `analysis/features/manifest.json` is 31,034 tracks and 116,189 MIDI files, stratified draw of 2,500 tracks, seed `20260914`, one MIDI path per track.
+
+**Figure.** None required. Coverage table: `analysis/midterm/tables/dataset_coverage.csv`.
+
+**Sources.** `src/midi_symmetry/notes.py`, `rhythm.py`, `pitch.py`, `form.py`, `symmetry_state.py`, `state_export.py`. `shiny/R/upload.R` (`run_state_export`). `docs/MIDTERM_DERIVED_DATA_WALKTHROUGH.md`.
+
+## 6. Module 1 — Local Symmetry Explorer
+
+**Requirements 4 and 5.** Tab: **Symmetry state**.
+
+**Slide.**
+
+- **Does:** shows the five local scores for one window, which groups are active, and whether the displayed `k` is the raw-best parameter or also the active supported parameter.
+- **Input:** one committed timeline and one `window_index`, or one uploaded MIDI and one of its eight windows.
+- **Code path:** `_window_occupy`, `_continuation`, `_soft_actives`, `analyze_state_series` write the row. `states_sel` and `window_state` choose it. `module1_window_detail` labels it. `state_tab_ui` lays out the tab. The plot is `output$state_s_plot`.
+- Changing the window filters the stored table. It does not rescore.
+
+**Speaking notes.** Point at the walkthrough excerpts for `_soft_actives` and for `window_state`. Say that `S_transposition` is the raw-best score and `transposition_activation_fit` is the supported score. They are allowed to disagree.
+
+**Figure.** The app. Backup still: `analysis/midterm/figures/h1_local_st_scores.png`.
+
+**Sources.** `src/midi_symmetry/symmetry_state.py`. `shiny/app.R`. `shiny/R/midterm_modules.R`. `shiny/R/state_panels.R`.
+
+## 7. Module 2 — Symmetry Dynamics Explorer
+
+**Requirements 4 and 5.** Tab: **Transitions**.
+
+**Slide.**
+
+- **Does:** shows whether occupy and continuation changed together, as kept / lost / gained groups, establishment, and membership change.
+- **Input:** the same timeline and window. The selector is synced with Module 1.
+- **Code path:** `_factorized_transition` and `_build_transitions` write the columns. `step11_strip_data`, `step11_strip_plot`, and `step11_table_frame` display them. `transitions_tab_ui` lays out the tab.
+- `transition_type` stays under **Legacy / compatibility**. It is not the Step 11 description.
+
+**Speaking notes.** Current membership and membership change are different questions. Window 0 is the first observation: occupy `initial`, continuation `unobserved`. Do not read those blanks as zero change.
+
+**Figure.** The app. Backup: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. Table: `analysis/midterm/tables/h2_divergence_windows.csv`.
+
+**Sources.** `src/midi_symmetry/symmetry_state.py`. `shiny/R/midterm_modules.R`. `shiny/R/state_panels.R`. `shiny/app.R` (the two `observeEvent` blocks that sync `window_index` and `window_index_t`).
+
+## 8. Module 3 — Across-Song Relationship Explorer
+
+**Requirements 4 and 5.** Tab: **Across songs**.
+
+**Slide.**
+
+- **Does:** scatters two song-level structural columns and reports Pearson \(r\), Spearman rho, and \(N\). Warns when the pair is an algebraic identity, including \(R_b = 1 - R_s\).
+- **Input:** `analysis/features/songs.csv`. Popularity fields are not on this picker. The default pitch axis is `pitch_transpositional_symmetry`, the song-level distributional measure, not local `S_transposition`.
+- **Code path:** Python wrote the columns (`flatten_song` / the extract). R filters columns in `structural_numeric_columns`, drops non-finite pairs in `structural_points`, and correlates in `structural_association`. `corpus_association_ignoring_overlay` ignores the uploaded row. `algebraic_identity_note` writes the warning. `structural_tab_ui` lays out the tab.
+- An uploaded MIDI is a distinguished point. It is excluded from the corpus \(N\), \(r\), and rho.
+
+**Speaking notes.** Say why a column can be missing from the picker: it is an id, a path, a genre, a year, a popularity field, or it does not have two distinct finite values. Say why a point can be missing from the cloud: one of the two values is not finite. Say why the identity warning matters: the correlation restates the definition. It is not a relationship found across songs. Do not describe \(r\) as a cause.
+
+**Figure.** The app. Backup scatter: `analysis/midterm/figures/h3_structural_scatter.png`. Identity figure: `analysis/midterm/figures/h3_algebraic_identity_Rb_Rs.png`. Distributions: `analysis/midterm/figures/h3_structural_distributions.png`.
+
+**Sources.** `shiny/R/midterm_modules.R`. `shiny/R/upload.R`. `shiny/R/panels.R`. `shiny/app.R` (`structural_stats`, `output$struct_scatter`). `src/midi_symmetry/extract.py` (`flatten_song`).
+
+## 9. Live demonstration
+
+**Requirement 5.** Follow the procedure in `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`. The numbers below were checked against `analysis/validation/symmetry_states.csv` and `analysis/validation/symmetry_transitions.csv` for `rotation_to_reflection`, window 3. The `shiny/data/validation/` copies of those two rows match.
+
+1. **Symmetry state.** Timeline `rotation_to_reflection`, window `3`. Stored times `17.700000000000003`–`23.600000000000005`. Seven notes, all pitched.
+   - Rotation `0.4285714285714287`, reflection `0.5714285714285715`, repetition `0.3713906763541037`, transposition and inversion both `0.9284766908852594`.
+   - Occupy actives empty. Continuation actives `transposition,inversion`. Occupy support is still eligible; the occupy scores are below 0.70.
+   - Raw route chroma (`transposition_k = 3`, `inversion_axis = 11`). Activation route melody, fit `0.8571428571428572`. Chroma support is false: `ineligible:prior_occupied_pitch_classes,current_occupied_pitch_classes` (prior occupied pitch classes `1`, current `2`).
+2. **Transitions.** Same window.
+   - Occupy: `lost` / `contracted` (lost `rotation,reflection`).
+   - Continuation: `remains_established` / `partial_reconfiguration` (kept inversion, lost repetition, gained transposition).
+   - Legacy strip: `transform`, from repetition to transposition, labeled compatibility.
+3. **Across songs.** Leave the default pair and read \(r\), rho, and \(N\). Then set X to `R_b` and Y to `R_s` and read the identity warning.
+4. If there is time: **Uploaded MIDI**, file `samples/symmetric.mid`. Walk windows 0–7 in Module 1, confirm Module 2 stays on the same index, and show the Module 3 overlay sitting outside the corpus statistics. Download `uploaded_symmetry_states.csv` and `uploaded_symmetry_transitions.csv`.
+
+**Fallback.** If the upload fails, stop at step 3. The built-in timeline does not need a live Python call. The same rows are in the validation CSVs.
+
+**Sources.** The walkthrough’s checked table. `shiny/R/upload.R` (`researcher_privacy_note`, the download buttons).
+
+## 10. Backup results, if asked
+
+These are not the spine of the talk. They illustrate the modules. Do not add a causal sentence.
+
+**H1.** Local structure varies, and occupy does not identify continuation. Figure: `analysis/midterm/figures/h1_slide_occupy_vs_continuation.png`. Table: `analysis/midterm/tables/h1_example_windows.csv`. Example timelines only.
+
 - `preservation_aaaa` and `transform_sequence`, windows 1–7: both have `S_rotation = 1.0`, `S_reflection = 1.0`, occupy actives `rotation,reflection`.
-- Continuation differs. Preservation: `S_repetition = 1.0`, active continuation `repetition,inversion`. Transposition score is 0.6666666666666669, below 0.70, so it is not active even though \(k = 2\) matches the chroma activation source.
-- Transform sequence: `S_transposition = 1.0`, \(k = 2\), source and activation source both `melody`, and transposition is active.
-- Stronger window: `rotation_to_reflection` window 3. Occupy actives empty (`S_rotation` 0.4285714285714287, `S_reflection` 0.5714285714285715). Continuation actives `transposition,inversion`. Raw route chroma (\(k = 3\), axis 11, scores about 0.9284766908852594). Activation route melody, fit 0.8571428571428572. The displayed \(k\) is not the active supported parameter.
+- Preservation continuation: `S_repetition = 1.0`, active continuation `repetition,inversion`. Transposition score is `0.6666666666666669`, below 0.70.
+- Transform sequence: `S_transposition = 1.0`, \(k = 2\), source and activation source both `melody`.
 
-## 10. H2 result — change over time
+**H2.** Occupy and continuation need not change together. Figure: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. The worked case is the demo window. Also, if asked: `break_aaab` window 6 keeps occupy membership `none` while continuation contracts, and the legacy word is `breaking`. The 23/23 oracle checks the legacy word on synthetic cases. It is not evidence that Step 11 matches perception.
 
-**Question.** Occupy and continuation need not change together, so one combined label can hide the difference.
+**H3.** \(N = 2481\) MSD track rows. Spoken pair, beat-class rotational symmetry × pitch-class transposition distribution similarity: mean `0.8516692901699653` and median `0.8695950583390526` against mean `0.6670020885851606` and median `0.6799717954279385`. Pearson \(r = 0.00627780353525151\), Spearman \(\rho = 0.0186042918200326\), `algebraic_identity = false`. A unique-MIDI table uses \(N = 2307\); do not replace the primary \(r\). \(R_b = 1 - R_s\) holds on all 2,481 rows (maximum absolute gap 0).
 
-Figure: `analysis/midterm/figures/h2_occupy_vs_continuation.png`. Table: `analysis/midterm/tables/h2_divergence_windows.csv`.
+**Popularity.** From `analysis/popularity/correlations.csv`. Largest \(|r|\) versus `song_hotttnesss` is `0.0322781` (\(N = 1306\), FDR \(p = 0.852666\), \(R^2 = 0.00104188\)). Largest \(|r|\) in that file is `temporal_phrase_reflection_symmetry` versus `artist_familiarity`, \(r = 0.0725272\) (\(N = 2480\), FDR \(p = 0.00448807\), \(R^2 = 0.00526019\)). Small \(R^2\) is the claim. Do not say symmetry causes popularity.
 
-- Occupy is the top row. Cell text is establishment, then membership.
-- Window 0 is the first observation: occupy `initial`, continuation `unobserved`, kept/lost/gained empty. Do not treat those blanks as zero change.
-- Point at `rotation_to_reflection` window 3:
-  - Occupy: `lost` / `contracted` (lost `rotation,reflection`).
-  - Continuation: `remains_established` / `partial_reconfiguration` (kept inversion, lost repetition, gained transposition).
-  - Legacy compatibility word: `transform` (`repetition` → `transposition`).
-- Point at `break_aaab` window 6: occupy membership stays `none` (still `rotation,reflection`, score deltas 0) while continuation `contracted`. Legacy word: `breaking`.
-- Also name window 5 and window 7 of `rotation_to_reflection`, and window 7 of `break_aaab`, if asked for the full list (6 later divergences on these two timelines).
-- The 23/23 oracle checks the legacy word on synthetic cases. It is not evidence that Step 11 matches perception.
+## 11. What this cannot conclude
 
-## 11. H3 result — across songs
-
-**Question.** Rhythm and pitch summaries have their own distributions and relationships. Popularity associations that were already computed are weak.
-
-- Distributions: `analysis/midterm/figures/h3_structural_distributions.png`. \(N = 2481\) MSD track rows. The spoken comparison is the scatter pair, with both the mean and the median:
-  - Beat-class rotational symmetry: mean 0.8516692901699653, median 0.8695950583390526.
-  - Pitch-class transposition distribution similarity (`pitch_transpositional_symmetry`): mean 0.6670020885851606, median 0.6799717954279385. This is the song-level 12-bin histogram measure, not local `S_transposition`.
-- The six-panel figure also shows beat-class reflection, the IOI palindrome, pitch-class inversion distribution similarity, and sequential contour as context. Sequential contour (mean 0.14914850814958786, median 0.055933163409798925) is an additional contrast, not the pitch variable in the scatter. The IOI palindrome is wide (median 0.368421052631579).
-- Scatter, chosen for interpretation rather than for a large correlation: beat-class rotational symmetry × pitch-class transposition distribution similarity.
-  - Pearson \(r = 0.00627780353525151\)
-  - Spearman \(\rho = 0.0186042918200326\)
-  - \(N = 2481\) MSD track rows
-  - `algebraic_identity = false`
-- Say why this pair: one rhythm component, one distributional pitch-class component. The largest non-identity \(|r|\) in the correlation file is about 0.9066465149776136 and is a near-duplicate rhythm pair, so it was not used.
-- If asked about duplicate MIDI hashes: the primary result stays the 2,481 track rows. A unique-MIDI table (`h3_unique_midi_sensitivity.csv`) uses one row per hash (\(N = 2307\)). Repeated hashes agreed on both selected columns (0 of 147 groups disagreed). Deduplicated Pearson is −0.000264208929689667 and Spearman is 0.01910274966408832. Do not replace the primary \(r\).
-- Optional teaching figure, labeled on the slide: **Algebraic identity, not a discovery.** \(R_b = 1 - R_s\) on all 2,481 MSD track rows (maximum absolute gap 0).
-- Popularity, from `analysis/popularity/correlations.csv`: for each popularity field, the figure shows the largest observed \(|r|\) among the 15 precomputed metrics. It is a descriptive ceiling, not a selected predictive model or a confirmatory effect. Largest \(|r|\) versus `song_hotttnesss` is 0.0322781 (\(N = 1306\), FDR \(p = 0.852666\), \(R^2 = 0.00104188\)), tied by the algebraic complement overall pitch symmetry. Largest \(|r|\) in that file is `temporal_phrase_reflection_symmetry` versus `artist_familiarity`, \(r = 0.0725272\) (\(N = 2480\), FDR \(p = 0.00448807\), \(R^2 = 0.00526019\)). Small \(R^2\) is the claim. Do not say symmetry causes popularity.
-
-## 12. Module 1 — input, process, output
-
-**Local Symmetry Explorer.** Tab: Symmetry state.
-
-- **Input.** A committed timeline id and a stored `window_index`, or one uploaded `.mid` / `.midi` file and one of its eight windows. Not a threshold slider. Not a summary table.
-- **Process.** For a built-in example, filter `symmetry_states.csv`. For an upload, read the session tables from `midi-symmetry state-export` (the existing Python analysis, 8 windows). Plot the five scores. Show active sets, raw-best \(k\) and axis, activation source, and support.
-- **Output.** What is active in this window, and whether the displayed \(k\) is the raw-best parameter or also the active supported parameter.
-- Still not in the app: a symmetry-type switch, a live threshold, summary-table upload, and batch MIDI upload.
-
-## 13. Module 2 — input, process, output
-
-**Symmetry Dynamics Explorer.** Tab: Transitions.
-
-- **Input.** The same timeline and window. The selector is synced with Module 1.
-- **Process.** Read the Step 11 columns already on `symmetry_transitions.csv`. Draw occupy and continuation (establishment, then membership). Keep `transition_type`, recovery, and regime columns under **Legacy / compatibility**.
-- **Output.** Whether occupy and continuation changed together. Current membership and membership change are different questions.
-- The compatibility word remains available for comparison. It is not the Step 11 description.
-
-## 14. Module 3 — input, process, output
-
-**Across-Song Relationship Explorer.** Tab: Across songs.
-
-- **Input.** `songs.csv`, 2,481 MSD track rows with 2,307 distinct MIDI hashes. Two numeric structural columns. Popularity fields are not on this picker. The default pair’s pitch axis is pitch-class transposition distribution similarity, not local `S_transposition`.
-- **Process.** Scatter, with Pearson \(r\), Spearman rho, and \(N\). Warn on algebraic identities, including \(R_b = 1 - R_s\).
-- **Output.** A structural relationship, or an explicit identity warning. No new regression.
-- Popularity, if someone asks, is the legacy Popularity analysis tab: the committed correlations, with their \(N\). Summary-table upload is not implemented. An uploaded MIDI is not joined to popularity or genre, and there is no genre filter.
-
-## 15. Demo path (about two minutes)
-
-Follow `docs/MIDTERM_SHINY_READINESS.md`. One window carries both a source mismatch and a real membership change.
-
-1. **Symmetry state.** Timeline `rotation_to_reflection`, window `3` (about 17.70–23.60; 7 notes, all pitched).
-   - Scores: rotation 0.4285714285714287, reflection 0.5714285714285715, repetition 0.3713906763541037, transposition and inversion both 0.9284766908852594.
-   - Occupy actives empty. Continuation actives `transposition,inversion`.
-   - Raw route chroma (\(k = 3\), axis 11). Activation route melody, fit 0.8571428571428572. Say that \(k\) is not the active supported parameter. Support reason for transposition: `eligible:melody`.
-2. **Transitions.** Same timeline and window.
-   - Occupy: `lost` / `contracted`. Continuation: `remains_established` / `partial_reconfiguration`.
-   - Legacy strip: `transform`, labeled compatibility.
-   - If there is time, window 0 of the same timeline: occupy `initial`, continuation `unobserved`.
-3. **Across songs.** Leave the default pair, beat-class rotational symmetry × pitch-class transposition distribution similarity (`pitch_transpositional_symmetry`), and read \(r\), rho, and \(N\). Then set X to `R_b` and Y to `R_s` and read the identity warning. That pair is not a finding.
-4. Open Popularity analysis only if asked. Do not treat it as the structural result.
-
-A second stored contrast, if needed: `transform_then_repeat` window 3 has continuation `partial_reconfiguration`, and there the raw transposition source matches the activation source (`melody`).
-
-## Researcher-use demo
-
-Do this after the `rotation_to_reflection` demo. Do not replace that example. It is still the window that shows Policy B and Step 11.
-
-1. Set **Data source** to **Uploaded MIDI**. Upload the bundled file `samples/symmetric.mid` (or another single `.mid` / `.midi` file). The privacy note says the file is analyzed for this session only and is not added to the committed corpus.
-2. **Symmetry state.** The timeline picker steps aside. The sidebar shows the filename, `beats_per_bar`, note counts, and the selected window’s start and end. Move `window_index` across 0–7. Read the five local scores, occupy and continuation actives, support, and the raw-best `transposition_k` / `inversion_axis` warning.
-3. **Transitions.** The window selector stays on the same index. Read occupy and continuation establishment, membership change, and score deltas. `transition_type` stays under **Legacy / compatibility**.
-4. **Across songs.** The corpus scatter is unchanged. The uploaded file is a distinguished point, labeled with the filename, and a summary card lists its structural row. N, Pearson \(r\), and Spearman rho stay the corpus values (the default pair is still \(N = 2481\)). The algebraic-identity warning still appears for \(R_b\) versus \(R_s\).
-5. Download `uploaded_symmetry_states.csv` and `uploaded_symmetry_transitions.csv` (and the song summary, or the ZIP). Those files are the session tables just shown.
-
-Say the limits out loud: one file, eight equal-time windows, one `beats_per_bar` for the whole file, fixed thresholds, no perceptual claim, and no automatic popularity or tag join.
-
-## 16. What this cannot conclude
+**Slide.**
 
 - These local timelines do not estimate rates for the 2,481 MSD track rows.
-- The primary across-song analysis uses MSD track rows. Because some track rows share the same MIDI hash, identical MIDI-derived structural values can receive more than one track-level observation. A unique-MIDI sensitivity analysis is reported separately.
-- `year <= 0` on 1,133 rows is missing/unknown. It is not a historical year and is not analyzed as a numeric year.
+- Some track rows share a MIDI hash, so identical MIDI-derived values can appear on more than one row. The primary across-song analysis still uses the track rows.
+- `year <= 0` on 1,133 rows is missing/unknown.
 - The scores have not been shown to match what listeners hear. The 23/23 count does not do that.
 - The popularity correlations do not show that symmetry causes popularity.
 - \(r = -1\) for \(R_b\) versus \(R_s\) is the definition \(R_b = 1 - R_s\).
-- Users can upload one MIDI file in the current session. They cannot upload a summary table, and they cannot upload a batch of MIDI files. The upload is not added to the 2,481-row corpus.
-- Thresholds were not fitted. Do not offer to “optimize” 0.70 in the room.
+- One session MIDI can be uploaded. A summary table cannot. A batch of MIDI files cannot. The upload is not added to the corpus.
+- Thresholds were not fitted. Do not offer to tune 0.70 in the room.
+- The three modules are tabs. Formal namespaced Shiny modules are not part of this app.
+
+**Speaking notes.** Stop on the claim that was asked. Do not widen it.
+
+**Sources.** `docs/MIDTERM_QA_PREP.md`. `analysis/validation/VALIDATION_FINDINGS.md`. `shiny/README.md`.
