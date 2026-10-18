@@ -53,6 +53,9 @@ jobs:
             any::testthat
             any::sessioninfo
       - name: Run Shiny smoke test
+        id: smoke
         run: Rscript shiny/smoke.R
       - name: Run Shiny testthat suite
+        id: tests
+        if: always()
         run: Rscript shiny/tests/run_tests.R
