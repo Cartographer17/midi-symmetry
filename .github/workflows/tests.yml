@@ -38,10 +38,12 @@ jobs:
           # cannot import the package. This wrapper forces the interpreter
           # that just installed it and drops Python path overrides.
           py="$(readlink -f "$(command -v python)")"
+          site="$(${py} -c 'import midi_symmetry, os; print(os.path.dirname(os.path.dirname(midi_symmetry.__file__)))')"
           mkdir -p "$RUNNER_TEMP/bin"
           printf '%s\n' \
             '#!/bin/bash' \
-            'unset PYTHONHOME PYTHONPATH PYTHONSAFEPATH PYTHONNOUSERSITE PYTHONSTARTUP' \
+            'unset PYTHONHOME PYTHONSAFEPATH PYTHONNOUSERSITE PYTHONSTARTUP VIRTUAL_ENV' \
+            "export PYTHONPATH=${site}" \
             "exec ${py} -m midi_symmetry \"\$@\"" \
             > "$RUNNER_TEMP/bin/midi-symmetry"
           chmod +x "$RUNNER_TEMP/bin/midi-symmetry"
