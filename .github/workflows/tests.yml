@@ -34,9 +34,9 @@ jobs:
         run: |
           pip install .
           python -c "import midi_symmetry; print(midi_symmetry.__file__)"
-          # R's system2 inherits an environment in which the console script
-          # cannot import the package. This wrapper forces the interpreter
-          # that just installed it and drops Python path overrides.
+          # R's system2 does not see the installed package through the console
+          # script. This wrapper calls that same interpreter with PYTHONPATH
+          # set to the directory that contains midi_symmetry.
           py="$(readlink -f "$(command -v python)")"
           site="$(${py} -c 'import midi_symmetry, os; print(os.path.dirname(os.path.dirname(midi_symmetry.__file__)))')"
           mkdir -p "$RUNNER_TEMP/bin"
