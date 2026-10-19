@@ -101,9 +101,14 @@ removed when the session ends. They are not a second committed corpus.
 11. **Studies A–I** — saved descriptive/correlation/genre/PCA tables
 
 Course notes that map these explorers onto the class questions live in
-[`../docs/MIDTERM_SHINY_READINESS.md`](../docs/MIDTERM_SHINY_READINESS.md)
-and the other `docs/MIDTERM_*.md` files. This guide is the researcher-facing
-description of the app.
+[`../docs/MIDTERM_SHINY_READINESS.md`](../docs/MIDTERM_SHINY_READINESS.md),
+the presentation outline
+[`../docs/MIDTERM_PRESENTATION_OUTLINE.md`](../docs/MIDTERM_PRESENTATION_OUTLINE.md),
+the code walkthrough
+[`../docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`](../docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md),
+and the one-page
+[`../docs/MIDTERM_COURSE_REPORT.md`](../docs/MIDTERM_COURSE_REPORT.md).
+This guide is the researcher-facing description of the app.
 
 Module tests: `Rscript shiny/tests/run_tests.R` (plus `Rscript shiny/smoke.R`).
 

@@ -28,6 +28,8 @@ Built-in examples **or** Uploaded MIDI → Module 1 Local Symmetry Explorer → 
 
 The app tab names are **Symmetry state**, **Transitions**, and **Across songs**. Module 1 asks what mathematical structure is present. Module 2 asks how that structure evolves through the song. Module 3 places the song-level summary against the reference corpus. An uploaded song is an overlay on Module 3. It is not added to the corpus counts or correlations. Details: [`shiny/README.md`](shiny/README.md).
 
+Course materials for the five presentation requirements: [`docs/MIDTERM_PRESENTATION_OUTLINE.md`](docs/MIDTERM_PRESENTATION_OUTLINE.md), [`docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`](docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md), and the one-page [`docs/MIDTERM_COURSE_REPORT.md`](docs/MIDTERM_COURSE_REPORT.md). The longer EDA draft remains [`docs/MIDTERM_REPORT_DRAFT.md`](docs/MIDTERM_REPORT_DRAFT.md).
+
 ## Repository structure
 
 ```

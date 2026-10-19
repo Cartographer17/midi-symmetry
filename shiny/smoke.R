@@ -98,6 +98,9 @@ local({
       out <- tempfile("smoke-state-export-")
       dir.create(out)
       exported <- run_state_export(sample, out, "symmetric", "symmetric.mid")
+      if (!isTRUE(exported$ok)) {
+        message("smoke upload failed: ", exported$message)
+      }
       stopifnot(isTRUE(exported$ok))
       stopifnot(nrow(exported$bundle$states) == 8)
       stopifnot(nrow(exported$bundle$song) == 1)
