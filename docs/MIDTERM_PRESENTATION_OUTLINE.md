@@ -160,18 +160,26 @@ Figures cited below are produced by `Rscript analysis/midterm/midterm_eda.R`.
 
 ## 9. Live demonstration
 
-**Requirement 5.** Follow the procedure in `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`. The numbers below were checked against `analysis/validation/symmetry_states.csv` and `analysis/validation/symmetry_transitions.csv` for `rotation_to_reflection`, window 3. The `shiny/data/validation/` copies of those two rows match.
+**Requirement 5.** Follow the procedure in `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`. The spoken numbers below are rounded from the stored row. The verification table keeps the exact CSV values. Those values were checked in `analysis/validation/symmetry_states.csv` and `analysis/validation/symmetry_transitions.csv` for `rotation_to_reflection`, window 3. The `shiny/data/validation/` copies of those two rows match.
 
-1. **Symmetry state.** Timeline `rotation_to_reflection`, window `3`. Stored times `17.700000000000003`–`23.600000000000005`. Seven notes, all pitched.
-   - Rotation `0.4285714285714287`, reflection `0.5714285714285715`, repetition `0.3713906763541037`, transposition and inversion both `0.9284766908852594`.
-   - Occupy actives empty. Continuation actives `transposition,inversion`. Occupy support is still eligible; the occupy scores are below 0.70.
-   - Raw route chroma (`transposition_k = 3`, `inversion_axis = 11`). Activation route melody, fit `0.8571428571428572`. Chroma support is false: `ineligible:prior_occupied_pitch_classes,current_occupied_pitch_classes` (prior occupied pitch classes `1`, current `2`).
-2. **Transitions.** Same window.
-   - Occupy: `lost` / `contracted` (lost `rotation,reflection`).
-   - Continuation: `remains_established` / `partial_reconfiguration` (kept inversion, lost repetition, gained transposition).
-   - Legacy strip: `transform`, from repetition to transposition, labeled compatibility.
+**Slide.** Timeline `rotation_to_reflection`, window 3, about 17.7 to 23.6 seconds. Seven notes, all pitched. Rotation about 0.43, reflection about 0.57, repetition about 0.37. Transposition and inversion both about 0.93. Occupy actives empty. Continuation actives transposition and inversion. The raw route is chroma, with \(k = 3\) and axis 11. The activation route is melody, fit about 0.86.
+
+**Speaking notes.**
+
+1. **Symmetry state.** Say the rounded scores above. Occupy support is still eligible. The occupy scores are below 0.70, so the occupy active set is empty. Chroma support is false because the prior window has 1 occupied pitch class and the current window has 2. Melody is the route Policy B activates, so the displayed \(k\) is not the active supported parameter.
+2. **Transitions.** Same window. Occupy is lost and contracted: it loses rotation and reflection. Continuation remains established and is only partly reconfigured: it keeps inversion, loses repetition, and gains transposition. The legacy strip says `transform`, from repetition to transposition, and that strip is labeled compatibility.
 3. **Across songs.** Leave the default pair and read \(r\), rho, and \(N\). Then set X to `R_b` and Y to `R_s` and read the identity warning.
 4. If there is time: **Uploaded MIDI**, file `samples/symmetric.mid`. Walk windows 0–7 in Module 1, confirm Module 2 stays on the same index, and show the Module 3 overlay sitting outside the corpus statistics. Download `uploaded_symmetry_states.csv` and `uploaded_symmetry_transitions.csv`.
+
+**Verification table.** Exact stored values for this window. Do not read these digits aloud.
+
+| Field | Stored value |
+| --- | --- |
+| `start_time`, `end_time` | `17.700000000000003`, `23.600000000000005` |
+| `S_rotation`, `S_reflection` | `0.4285714285714287`, `0.5714285714285715` |
+| `S_repetition` | `0.3713906763541037` |
+| `S_transposition`, `S_inversion` | `0.9284766908852594`, `0.9284766908852594` |
+| `transposition_activation_fit`, `inversion_activation_fit` | `0.8571428571428572`, `0.8571428571428572` |
 
 **Fallback.** If the upload fails, stop at step 3. The built-in timeline does not need a live Python call. The same rows are in the validation CSVs.
 

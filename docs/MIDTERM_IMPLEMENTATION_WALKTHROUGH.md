@@ -88,13 +88,14 @@ The legacy compatibility fields on the same row are `transition_type = transform
 
 The 2,481 rows are track assignments, not 2,481 unique MIDI hashes. The 29,748 production windows are not Step 10/11 state observations. Local `S_t` is the 104 example-timeline rows, or the eight session rows of an upload.
 
-Python path, in call order:
-
-`parse_midi` → `beat_class_histogram` / `pitch_class_histogram` / `melody_contour` / `chroma_windows` → `_window_occupy` / `_continuation` → `_soft_actives` → `_factorized_transition` → `export_one_midi`.
-
-`analyze_state_series` is the function that calls the window, activation, and transition steps and returns the state rows and the transition rows. `export_one_midi` calls `parse_midi`, then `analyze_notes` for the song-level row, then `analyze_state_series`.
+`export_one_midi` in `src/midi_symmetry/state_export.py` is the entry point for one MIDI file. It is not the last step of a chain that begins at `parse_midi`. The function orchestrates the work. It calls `parse_midi`, then `analyze_notes` for the song-level scores, then `analyze_state_series` for the local windows and the transitions, then `flatten_song`, and then writes the four files.
 
 ```python
+        scores = analyze_notes(
+            notes,
+            beats_per_bar=performance.beats_per_bar,
+            extra=_analysis_extra(performance),
+        )
         states, transitions = analyze_state_series(
             notes,
             beats_per_bar=performance.beats_per_bar,
@@ -103,7 +104,20 @@ Python path, in call order:
         )
 ```
 
-`STATE_N_WINDOWS = 8` in `src/midi_symmetry/state_export.py`. Song-level corpus rows were written by the extract path: `extract_tree` calls `flatten_song` and writes `analysis/features/songs.csv`. That file is what Module 3 reads. It does not contain `S_transposition`.
+```python
+    song_row = flatten_song(scores, _identity(performance, path, sid, shown))
+```
+
+```python
+    _write_song_csv(dest / "song.csv", song_row)
+    write_csv(dest / "states.csv", states)
+    write_csv(dest / "transitions.csv", transitions)
+    write_json(dest / "manifest.json", manifest)
+```
+
+`STATE_N_WINDOWS = 8` in that same file. `analyze_state_series` is where the window math runs. It calls `chroma_windows` once for the file and `beat_class_histogram` once for each window. `_window_occupy` scores rotation and reflection from a beat-class histogram and calls `pitch_score`, which uses `pitch_class_histogram`. `_continuation` scores repetition, transposition, and inversion. Its melody route calls `pitch_class_sequence`, which reduces `melody_contour` to pitch class. `_soft_actives` then keeps the active groups. `_build_transitions` calls `_factorized_transition`. `analyze_state_series` returns those transition rows together with the state rows.
+
+Song-level corpus rows were written by the extract path: `extract_tree` calls `flatten_song` and writes `analysis/features/songs.csv`. That file is what Module 3 reads. It does not contain `S_transposition`.
 
 R does not repeat those measurements. For an upload, `run_state_export` in `shiny/R/upload.R` starts the Python CLI and then loads `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json`.
 
@@ -218,8 +232,40 @@ What the tab does when the user changes the window. `states_sel` keeps one timel
   })
 ```
 
+`module1_window_detail` turns that one-row frame into the columns of the selected-window table. Each stored field becomes a `value`, and `detail_reading` writes the sentence in `reading`.
+
 ```r
-module1_window_detail <- function(df) {
+      tibble::tibble(
+        group = rep(group, length(fields)),
+        field = unname(fields),
+        value = unname(vapply(fields, function(f) format_detail_value(f, row[[f]]), character(1))),
+        reading = unname(vapply(fields, function(f) detail_reading(f, row), character(1)))
+      )
+```
+
+`output$state_param_table` renders that frame. The table is the selected row, not a second measurement.
+
+```r
+  output$state_param_table <- DT::renderDT({
+    detail <- module1_window_detail(window_state())
+    DT::datatable(
+      detail,
+      rownames = FALSE,
+      options = list(pageLength = 40, scrollX = TRUE, ordering = FALSE, dom = "t")
+    )
+  })
+```
+
+The score plot uses the whole timeline in `states_sel()`, not only the selected row. It pivots the five `S_` columns to long form and draws one line per component. A later marker rings the selected window.
+
+```r
+    long <- st %>%
+      select(window_index, all_of(keep)) %>%
+      tidyr::pivot_longer(all_of(keep), names_to = "component", values_to = "score") %>%
+      mutate(
+        split = ifelse(component %in% OCCUPY_KEYS, "Occupy (within-window)", "Continuation vs W_(t-1)"),
+        score = as.numeric(score)
+      )
 ```
 
 The reading for a mismatched source is written by `raw_best_reading`:
@@ -299,18 +345,78 @@ The legacy word is a separate projection. The comment in `_build_transitions` ca
         ttype, g_from, g_to = _transition_type(prior_cont, cur_cont, prior_cs, cur_cs)
 ```
 
-R only displays those stored columns. `transitions_tab_ui` is the Module 2 page (`Module 2 · Symmetry Dynamics Explorer`).
+R only displays those stored columns. `transitions_tab_ui` is the Module 2 page (`Module 2 · Symmetry Dynamics Explorer`). `step11_table_frame` copies the same stored fields into `output$trans_step11_table`. The strip is built first.
+
+`step11_strip_data` makes one visualization row per block. The arguments name the transition columns. `blank_group` turns a blank active set into the label `(empty)`, so an empty occupy cell stays visible.
 
 ```r
-step11_strip_data <- function(transitions, states = NULL, selected_window = NA_integer_) {
+    tibble::tibble(
+      window_index = suppressWarnings(as.integer(transitions$window_index)),
+      block = block,
+      current_membership_field = membership_field,
+      current_membership = blank_group(current),
+      establishment = ifelse(is.na(establishment) | !nzchar(establishment), "—", establishment),
+      membership_change = ifelse(is.na(change) | !nzchar(change), "—", change),
+      kept_groups = blank_group(col_or_na(transitions, kept)),
+      lost_groups = blank_group(col_or_na(transitions, lost)),
+      gained_groups = blank_group(col_or_na(transitions, gained)),
+      score_deltas = deltas
+    )
 ```
 
-```r
-step11_strip_plot <- function(strip) {
-```
+Occupy and continuation are two calls of that builder. The strings are the CSV fields.
 
 ```r
-step11_table_frame <- function(transitions, states = NULL) {
+  occupy <- one_block(
+    "Occupy", "occupy_actives", occ_act,
+    "occupy_establishment_change", "occupy_membership_change",
+    "occupy_kept_groups", "occupy_lost_groups", "occupy_gained_groups",
+    delta_text(c("occupy_rotation_score_delta", "occupy_reflection_score_delta"))
+  )
+  continuation <- one_block(
+    "Continuation", "transform_actives", tr_act,
+    "continuation_establishment_change", "continuation_membership_change",
+    "continuation_kept_groups", "continuation_lost_groups", "continuation_gained_groups",
+    delta_text(c(
+      "continuation_repetition_score_delta",
+      "continuation_transposition_score_delta",
+      "continuation_inversion_score_delta"
+    ))
+  )
+```
+
+Each cell’s text is the short establishment label and the short membership-change label.
+
+```r
+  out$cell_label <- paste(
+    short_label(out$establishment, ESTABLISHMENT_SHORT),
+    short_label(out$membership_change, MEMBERSHIP_CHANGE_SHORT),
+    sep = "\n"
+  )
+```
+
+`step11_strip_plot` maps that frame onto tiles. Window index is the x position, the block name is the y position, and membership change is the fill. The cell text is `cell_label`.
+
+```r
+  p <- ggplot2::ggplot(strip, ggplot2::aes(
+    x = window_index, y = block, fill = membership_change
+  )) +
+    ggplot2::geom_tile(color = "white", linewidth = 0.4, width = 0.94, height = 0.82) +
+    ggplot2::geom_text(
+      ggplot2::aes(label = cell_label, color = label_color),
+      size = 2.6, lineheight = 0.95, show.legend = FALSE
+    ) +
+```
+
+The selected window is a vertical line on that same x scale.
+
+```r
+    p <- p + ggplot2::geom_vline(
+      xintercept = sel[[1]],
+      color = "#922b21",
+      linetype = "dotted",
+      linewidth = 0.7
+    )
 ```
 
 ## Module 3 — Across-Song Relationship Explorer
@@ -345,7 +451,7 @@ Why a row is dropped from the plotted pairs:
   dplyr::filter(out, is.finite(.data$x), is.finite(.data$y))
 ```
 
-Why the upload does not change the estimate:
+Why the upload does not change the estimate. `corpus_association_ignoring_overlay` drops the upload argument and calls `structural_association` on the corpus only.
 
 ```r
 corpus_association_ignoring_overlay <- function(corpus, upload_song, x, y) {
@@ -353,13 +459,41 @@ corpus_association_ignoring_overlay <- function(corpus, upload_song, x, y) {
 }
 ```
 
+`structural_association` is the Pearson and Spearman calculation. It uses the finite pairs from `structural_points`. With fewer than three pairs both correlations are missing. Otherwise both are `stats::cor`.
+
 ```r
+structural_association <- function(df, x, y) {
+  pts <- structural_points(df, x, y)
+  n <- nrow(pts)
+  if (n < 3) {
+    return(list(n = n, pearson = NA_real_, spearman = NA_real_))
+  }
+  list(
+    n = n,
+    pearson = suppressWarnings(stats::cor(pts$x, pts$y, method = "pearson")),
+    spearman = suppressWarnings(stats::cor(pts$x, pts$y, method = "spearman"))
+  )
+}
+```
+
+`structural_stats` is the reactive that runs that calculation for the two selected columns. The three `renderText` outputs print `n`, `pearson`, and `spearman` from the returned list.
+
+```r
+  structural_stats <- reactive({
+    req(input$struct_x, input$struct_y)
     corpus_association_ignoring_overlay(
       structural_frame(),
       if (isTRUE(using_upload())) upload_state$song else NULL,
       input$struct_x,
       input$struct_y
     )
+  })
+```
+
+```r
+  output$struct_n <- renderText(as.character(structural_stats()$n))
+  output$struct_r <- renderText(fmt_num(structural_stats()$pearson))
+  output$struct_rho <- renderText(fmt_num(structural_stats()$spearman))
 ```
 
 The identity the warning is for:
