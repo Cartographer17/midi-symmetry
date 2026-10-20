@@ -162,7 +162,7 @@ Figures cited below are produced by `Rscript analysis/midterm/midterm_eda.R`.
 
 **Requirement 5.** Follow the procedure in `docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`. The spoken numbers below are rounded from the stored row. The verification table keeps the exact CSV values. Those values were checked in `analysis/validation/symmetry_states.csv` and `analysis/validation/symmetry_transitions.csv` for `rotation_to_reflection`, window 3. The `shiny/data/validation/` copies of those two rows match.
 
-**Slide.** Timeline `rotation_to_reflection`, window 3, about 17.7 to 23.6 seconds. Seven notes, all pitched. Rotation about 0.43, reflection about 0.57, repetition about 0.37. Transposition and inversion both about 0.93. Occupy actives empty. Continuation actives transposition and inversion. The raw route is chroma, with \(k = 3\) and axis 11. The activation route is melody, fit about 0.86.
+**Slide.** Timeline `rotation_to_reflection`, window 3, about 17.7 to 23.6 quarter-note beats. Seven notes, all pitched. Rotation about 0.43, reflection about 0.57, repetition about 0.37. Transposition and inversion both about 0.93. Occupy actives empty. Continuation actives transposition and inversion. The raw route is chroma, with \(k = 3\) and axis 11. The activation route is melody, fit about 0.86.
 
 **Speaking notes.**
 
