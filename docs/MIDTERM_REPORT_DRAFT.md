@@ -343,7 +343,7 @@ On `preservation_aaaa` and `transform_sequence`, windows 1 through 7 have the sa
 
 On `preservation_aaaa`, `transposition_k = 2`, `source_transposition = chroma`, and `transposition_activation_source = chroma`. The raw source matches the activation source, and the activation fit is the same 0.6666666666666669, which is below 0.70, so transposition is not an active group. On `transform_sequence`, `transposition_k = 2`, both sources are `melody`, the activation fit is 1.0, and transposition is active. The same occupy pair sits above two different continuations.
 
-`rotation_to_reflection` window 3 (time 17.700000000000003 to 23.600000000000005; 7 notes, all pitched, 7 distinct onsets) is the sharper case. Occupation is not saturated:
+`rotation_to_reflection` window 3 (time 17.700000000000003 to 23.600000000000005 quarter-note beats; 7 notes, all pitched, 7 distinct onsets) is the sharper case. Occupation is not saturated:
 
 | Field | Stored value |
 | --- | --- |
