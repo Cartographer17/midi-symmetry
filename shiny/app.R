@@ -505,45 +505,11 @@ server <- function(input, output, session) {
 
   output$state_s_plot <- renderPlotly({
     st <- states_sel()
-    keep <- intersect(c(OCCUPY_KEYS, CONTINUATION_KEYS), names(st))
-    if (length(keep) == 0) return(empty_plot("No S_t columns"))
-    long <- st %>%
-      select(window_index, all_of(keep)) %>%
-      tidyr::pivot_longer(all_of(keep), names_to = "component", values_to = "score") %>%
-      mutate(
-        split = ifelse(component %in% OCCUPY_KEYS, "Occupy (within-window)", "Continuation vs W_(t-1)"),
-        score = as.numeric(score)
-      )
-    p <- ggplot(long, aes(x = window_index, y = score, color = component, linetype = split, text = paste0(component, ": ", fmt_num(score)))) +
-      geom_line(linewidth = 0.9) +
-      geom_point(size = 2) +
-      scale_color_manual(values = c(
-        S_rotation = "#1b4f72", S_reflection = "#5dade2",
-        S_repetition = "#0e7c66", S_transposition = "#c0392b", S_inversion = "#6c3483"
-      )) +
-      scale_linetype_manual(values = c("Occupy (within-window)" = "solid", "Continuation vs W_(t-1)" = "dashed")) +
-      scale_y_continuous(limits = c(0, 1.05), breaks = seq(0, 1, 0.25)) +
-      labs(x = "window", y = "S_t", color = "component", linetype = "split") +
-      theme_minimal(base_size = 13) +
-      theme(panel.grid.minor = element_blank())
-    # Marker only. Scores and thresholds are the stored CSV values.
-    w <- selected_window_index()
-    if (length(w) == 1 && !is.na(w)) {
-      ring <- long[as.integer(long$window_index) == as.integer(w), , drop = FALSE]
-      if (nrow(ring) > 0) {
-        p <- p + geom_point(
-          data = ring,
-          aes(x = window_index, y = score),
-          inherit.aes = FALSE,
-          shape = 21,
-          size = 4.2,
-          stroke = 1.05,
-          fill = NA,
-          color = "#922b21"
-        )
-      }
-    }
-    mark_selected_window(ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 36)), w)
+    # Scores and the 0.70 activation rule stay the stored CSV values.
+    # state_score_plotly only draws those columns and the selected window.
+    plotted <- state_score_plotly(st, selected_window_index())
+    if (is.null(plotted)) return(empty_plot("No S_t columns"))
+    plotted
   })
 
   output$state_active_plot <- renderPlotly({
@@ -608,13 +574,19 @@ server <- function(input, output, session) {
     keep <- intersect(B_G_KEYS, names(st))
     if (length(keep) == 0) return(empty_plot("No B_g columns"))
     long <- st %>%
+      arrange(suppressWarnings(as.integer(window_index))) %>%
       select(window_index, all_of(keep)) %>%
       tidyr::pivot_longer(all_of(keep), names_to = "group", values_to = "B") %>%
       mutate(
         group = sub("^B_", "", group),
         B = as.numeric(B)
       )
-    p <- ggplot(long, aes(x = window_index, y = B, color = group, text = paste0("B_", group, " = ", fmt_num(B)))) +
+    # group = group: the tooltip text is discrete, and without an explicit
+    # group ggplot2 connects equal formatted B values instead of consecutive windows.
+    p <- ggplot(long, aes(
+      x = window_index, y = B, color = group, group = group,
+      text = paste0("B_", group, " = ", fmt_num(B))
+    )) +
       geom_line(linewidth = 0.9) +
       geom_point(size = 2) +
       labs(x = "window", y = "B_g,t = C·D", color = "g") +

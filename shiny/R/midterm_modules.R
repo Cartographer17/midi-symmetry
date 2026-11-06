@@ -542,27 +542,156 @@ highlight_window_dt <- function(dt, window) {
 mark_selected_window <- function(gp, window) {
   w <- suppressWarnings(as.numeric(window))
   if (length(w) != 1 || is.na(w)) return(gp)
-  gp %>% plotly::layout(
-    shapes = list(list(
-      type = "line",
-      xref = "x",
-      yref = "paper",
-      x0 = w,
-      x1 = w,
-      y0 = 0,
-      y1 = 1,
-      line = list(color = "#922b21", width = 2, dash = "dot")
-    )),
+  # plotly::layout() does not write shapes onto the built figure. It queues
+  # them for modifyList during plotly_build. ggplotly already stored an
+  # unnamed full-paper rectangle in layout$shapes, and modifyList updates
+  # only named elements, so an unnamed line is discarded. Annotations are
+  # concatenated on their own and do survive that build. Append the dotted
+  # line after the build, as another unnamed shape. A later plotly_build
+  # keeps that shape and does not duplicate traces that are already evaluated.
+  gp <- gp %>% plotly::layout(
     annotations = list(list(
       x = w,
-      y = 1.02,
+      y = 1,
+      xref = "x",
       yref = "paper",
+      yanchor = "bottom",
       text = paste0("window ", as.integer(w)),
       showarrow = FALSE,
       xanchor = "center",
       font = list(size = 11, color = "#922b21")
     ))
   )
+  gp <- plotly::plotly_build(gp)
+  shape <- list(
+    type = "line",
+    xref = "x",
+    yref = "paper",
+    x0 = w,
+    x1 = w,
+    y0 = 0,
+    y1 = 1,
+    line = list(color = "#922b21", width = 2, dash = "dot")
+  )
+  existing <- gp$x$layout$shapes
+  if (is.null(existing)) existing <- list()
+  gp$x$layout$shapes <- c(existing, list(shape))
+  gp
+}
+
+# Long form of the five plotted S_t series. Rows are ordered by window so a
+# line group connects consecutive windows rather than data-frame order.
+state_score_long <- function(st) {
+  keep <- intersect(c(OCCUPY_KEYS, CONTINUATION_KEYS), names(st))
+  if (is.null(st) || length(keep) == 0) {
+    return(tibble::tibble(
+      window_index = integer(),
+      component = character(),
+      score = numeric(),
+      split = character()
+    ))
+  }
+  st %>%
+    dplyr::arrange(suppressWarnings(as.integer(.data$window_index))) %>%
+    dplyr::select("window_index", dplyr::all_of(keep)) %>%
+    tidyr::pivot_longer(dplyr::all_of(keep), names_to = "component", values_to = "score") %>%
+    dplyr::mutate(
+      split = ifelse(
+        .data$component %in% OCCUPY_KEYS,
+        "Occupy (within-window)",
+        "Continuation vs W_(t-1)"
+      ),
+      score = as.numeric(.data$score)
+    )
+}
+
+# Module 1 S_t chart. `group = component` is required: the tooltip string is a
+# discrete aesthetic, and ggplot2 otherwise groups a line by every discrete
+# aesthetic. Windows that share a formatted score are then joined to each
+# other, including across a window whose score is different.
+state_score_plotly <- function(st, selected_window = NA_integer_) {
+  long <- state_score_long(st)
+  if (nrow(long) == 0) return(NULL)
+  p <- ggplot2::ggplot(
+    long,
+    ggplot2::aes(
+      x = .data$window_index,
+      y = .data$score,
+      color = .data$component,
+      linetype = .data$split,
+      group = .data$component,
+      text = paste0(.data$component, ": ", fmt_num(.data$score))
+    )
+  ) +
+    ggplot2::geom_line(linewidth = 0.9) +
+    ggplot2::geom_point(size = 2) +
+    ggplot2::scale_color_manual(values = c(
+      S_rotation = "#1b4f72", S_reflection = "#5dade2",
+      S_repetition = "#0e7c66", S_transposition = "#c0392b", S_inversion = "#6c3483"
+    )) +
+    ggplot2::scale_linetype_manual(values = c(
+      "Occupy (within-window)" = "solid",
+      "Continuation vs W_(t-1)" = "dashed"
+    )) +
+    ggplot2::scale_y_continuous(limits = c(0, 1.05), breaks = seq(0, 1, 0.25)) +
+    ggplot2::labs(x = "window", y = "S_t", color = "component", linetype = "split") +
+    ggplot2::theme_minimal(base_size = 13) +
+    ggplot2::theme(panel.grid.minor = ggplot2::element_blank())
+  w <- suppressWarnings(as.integer(selected_window))
+  if (length(w) == 1 && !is.na(w)) {
+    ring <- long[as.integer(long$window_index) == w, , drop = FALSE]
+    if (nrow(ring) > 0) {
+      p <- p + ggplot2::geom_point(
+        data = ring,
+        ggplot2::aes(x = .data$window_index, y = .data$score),
+        inherit.aes = FALSE,
+        shape = 21,
+        size = 4.2,
+        stroke = 1.05,
+        fill = NA,
+        color = "#922b21"
+      )
+    }
+  }
+  mark_selected_window(
+    plotly::ggplotly(p, tooltip = "text") %>% plotly::layout(margin = list(t = 36)),
+    if (length(w) == 1) w else NA_integer_
+  )
+}
+
+corpus_unit_note <- function(df) {
+  if (is.null(df) || !is.data.frame(df) || nrow(df) == 0) return("")
+  n <- nrow(df)
+  parts <- c(sprintf(
+    "Each point is one matched-track row (%s rows loaded), not one local window and not a supported-state history.",
+    n
+  ))
+  if ("midi_md5" %in% names(df)) {
+    hashes <- trimws(as.character(df$midi_md5))
+    hashes <- hashes[!is.na(hashes) & nzchar(hashes)]
+    n_hash <- length(unique(hashes))
+    if (n_hash > 0) {
+      parts <- c(parts, sprintf(
+        "Those rows contain %s distinct MIDI hashes, so repeated files are separate points.",
+        n_hash
+      ))
+    }
+  }
+  if ("year" %in% names(df)) {
+    year <- suppressWarnings(as.numeric(df$year))
+    n_nonpos <- sum(is.finite(year) & year <= 0)
+    if (n_nonpos > 0) {
+      parts <- c(parts, sprintf(
+        "%s rows have year <= 0. That stored 0 marks an unknown release year, not calendar year 0.",
+        n_nonpos
+      ))
+    }
+  }
+  parts <- c(
+    parts,
+    "Listening counts and popularity proxies are not plotted here, and they are not individual preference."
+  )
+  paste(parts, collapse = " ")
 }
 
 structural_song_frame <- function(analysis) {
