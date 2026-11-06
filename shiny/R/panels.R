@@ -476,11 +476,11 @@ structural_tab_ui <- function(analysis) {
           class = "mb-3",
           bslib::card_body(
             class = "ms-prose",
+            p(corpus_unit_note(frame)),
             p(
-              "Each point is one song in ", tags$code(src),
-              sprintf(" (N rows loaded = %s).", if (is.null(frame)) 0 else nrow(frame)),
-              " Pearson r, Spearman rho, and N below use the finite corpus pairs for the selected columns. ",
-              "An uploaded MIDI, when both axes exist on its summary, is drawn as a distinguished overlay and is not included in those statistics. ",
+              "Pearson r, Spearman rho, and N below use the finite pairs for the selected columns from ",
+              tags$code(src),
+              ". An uploaded MIDI, when both axes exist on its summary, is drawn as a distinguished overlay and is not included in those statistics. ",
               "The corpus is not a normative population."
             ),
             p(

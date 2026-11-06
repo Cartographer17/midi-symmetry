@@ -206,7 +206,7 @@ state_tab_ui <- function(analysis) {
         uiOutput("timeline_blurb"),
         hr(),
         p(class = "text-muted", style = "font-size: 0.9rem;",
-          "Thresholds are documented defaults (ACTIVE_MIN=0.70, WEAK_DROP=0.12, BROKEN_MAX=0.45, AMBIGUITY_GAP=0.10), not fitted to labels.")
+          "The classifier uses documented defaults, not cuts fitted to labels: ACTIVE_MIN=0.70, WEAK_DROP=0.12, AMBIGUITY_GAP=0.10, and a runner-up floor of 0.65. BROKEN_MAX=0.45 is recorded and is not read by that classifier.")
       ),
       tagList(
         bslib::layout_column_wrap(

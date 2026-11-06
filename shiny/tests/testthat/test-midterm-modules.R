@@ -69,6 +69,8 @@ test_that("Module 1 detail includes stored fields and omits missing ones", {
   expect_match(state_html, RAW_SCORE_GLOSSARY, fixed = TRUE)
   expect_match(state_html, "Module 1")
   expect_match(state_html, "What mathematical structure is present here?", fixed = TRUE)
+  expect_match(state_html, "BROKEN_MAX=0.45 is recorded and is not read", fixed = TRUE)
+  expect_match(state_html, "dotted line marks the selected window", fixed = TRUE)
 })
 
 test_that("raw-best k and axis are not labeled as the active supported parameter when sources differ", {
@@ -205,6 +207,16 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
   pop <- paste(as.character(analysis_tab_ui()), collapse = "\n")
   expect_false(grepl("struct_scatter", pop, fixed = TRUE))
   expect_false(grepl("struct_x", pop, fixed = TRUE))
+
+  note <- corpus_unit_note(songs)
+  expect_match(note, "2481", fixed = TRUE)
+  expect_match(note, "2307", fixed = TRUE)
+  expect_match(note, "1133", fixed = TRUE)
+  expect_match(note, "not a supported-state history", fixed = TRUE)
+  expect_match(note, "not individual preference", fixed = TRUE)
+  expect_match(html, "2307 distinct MIDI hashes", fixed = TRUE)
+  expect_match(html, "not individual preference", fixed = TRUE)
+  expect_match(html, "struct_identity_warning", fixed = TRUE)
 })
 
 test_that("algebraic-identity warning appears for known identity pairs", {
@@ -270,6 +282,54 @@ test_that("algebraic-identity warning appears for known identity pairs", {
     quiet <- paste(as.character(output$struct_identity_warning), collapse = "\n")
     expect_false(grepl("Algebraic identity", quiet, fixed = TRUE))
   })
+})
+
+test_that("S_t lines follow window order and the selected window is a dotted line", {
+  st <- analysis$validation$states
+  st <- st[st$song_id == "break_aaab", ]
+  expect_gte(nrow(st), 3)
+
+  # The pre-fix grouping joins equal formatted scores. break_aaab repetition
+  # is 1, then 0.680, then 1 again, so that grouping is not window order.
+  raw <- st[order(st$window_index), c("window_index", "S_repetition")]
+  expect_equal(round(raw$S_repetition[raw$window_index == 5], 3), 1)
+  expect_equal(round(raw$S_repetition[raw$window_index == 6], 3), 0.680)
+  expect_equal(round(raw$S_repetition[raw$window_index == 7], 3), 1)
+
+  gp <- plotly::plotly_build(state_score_plotly(st, selected_window = 6L))
+  line <- NULL
+  for (tr in gp$x$data) {
+    if (is.null(tr$name) || is.null(tr$mode)) next
+    if (grepl("S_repetition", tr$name, fixed = TRUE) && grepl("lines", tr$mode, fixed = TRUE)) {
+      line <- tr
+    }
+  }
+  expect_false(is.null(line))
+  xs <- as.numeric(unlist(line$x))
+  ys <- as.numeric(unlist(line$y))
+  expect_false(anyNA(xs))
+  expect_equal(xs, as.numeric(raw$window_index))
+  expect_equal(ys, as.numeric(raw$S_repetition), tolerance = 1e-8)
+
+  dotted <- Filter(function(s) {
+    identical(s$type, "line") && identical(s$line$dash, "dot")
+  }, gp$x$layout$shapes)
+  expect_length(dotted, 1)
+  expect_equal(dotted[[1]]$x0, 6)
+  expect_equal(dotted[[1]]$x1, 6)
+
+  # Shiny renders the widget with another plotly_build. The line must remain,
+  # and already-evaluated traces must not be duplicated.
+  again <- plotly::plotly_build(gp)
+  dotted2 <- Filter(function(s) {
+    identical(s$type, "line") && identical(s$line$dash, "dot")
+  }, again$x$layout$shapes)
+  expect_length(dotted2, 1)
+  expect_equal(length(again$x$data), length(gp$x$data))
+  labels <- vapply(again$x$layout$annotations, function(a) {
+    if (is.null(a$text)) "" else as.character(a$text)
+  }, character(1))
+  expect_true(any(grepl("window 6", labels, fixed = TRUE)))
 })
 
 test_that("S_transposition and S_inversion copy is Policy B, not a confidence-only gate", {
