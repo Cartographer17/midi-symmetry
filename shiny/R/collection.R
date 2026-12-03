@@ -697,6 +697,96 @@ collection_song_table <- function(report) {
   dplyr::bind_rows(rows)
 }
 
+PER_GROUP_B_COLUMNS <- c(
+  B_rotation = "B rotation mean (per-group B_g,t)",
+  B_reflection = "B reflection mean (per-group B_g,t)",
+  B_repetition = "B repetition mean (per-group B_g,t)",
+  B_transposition = "B transposition mean (per-group B_g,t)",
+  B_inversion = "B inversion mean (per-group B_g,t)",
+  B_max = "B max mean (summary of per-group B_g,t)"
+)
+
+mean_stored_number <- function(x) {
+  vals <- suppressWarnings(as.numeric(x))
+  if (!any(is.finite(vals))) NA_real_ else mean(vals[is.finite(vals)])
+}
+
+transform_means_for_bundle <- function(dir) {
+  keys <- paste0(names(PER_GROUP_B_COLUMNS), "_mean")
+  out <- stats::setNames(rep(NA_real_, length(keys)), keys)
+  if (length(dir) != 1 || is.na(dir) || !nzchar(dir) || !dir.exists(dir)) return(out)
+  path <- file.path(dir, "transitions.csv")
+  if (!file.exists(path)) return(out)
+  tr <- tryCatch(
+    readr::read_csv(path, show_col_types = FALSE, progress = FALSE),
+    error = function(e) NULL
+  )
+  if (is.null(tr)) return(out)
+  for (col in names(PER_GROUP_B_COLUMNS)) {
+    if (col %in% names(tr)) out[[paste0(col, "_mean")]] <- mean_stored_number(tr[[col]])
+  }
+  out
+}
+
+finite_measurement_keys <- function(df) {
+  keys <- offered_measurement_keys(df)
+  if (!length(keys)) return(character())
+  keys[vapply(keys, function(key) any(is.finite(suppressWarnings(as.numeric(df[[key]])))), logical(1))]
+}
+
+relationship_availability_message <- function(df) {
+  if (length(finite_measurement_keys(df)) < 2) {
+    "This saved analysis stores only one measurement, so no pair can be compared."
+  } else {
+    NULL
+  }
+}
+
+listening_availability_message <- function(df) {
+  if (is.null(df) || !nrow(df)) return("No rows are loaded for this dataset.")
+  hot <- if ("song_hotttnesss" %in% names(df)) suppressWarnings(as.numeric(df$song_hotttnesss)) else numeric()
+  plays <- if ("play_count" %in% names(df)) suppressWarnings(as.numeric(df$play_count)) else numeric()
+  if (!any(is.finite(hot)) && !any(is.finite(plays))) {
+    "No listening metadata stored for this saved analysis."
+  } else {
+    NULL
+  }
+}
+
+viewer_column_groups <- function(frame) {
+  if (is.null(frame) || !ncol(frame)) {
+    return(list(Metadata = character(), "Structural measurements" = character(), "Transform results" = character(), Provenance = character()))
+  }
+  present <- function(cols) intersect(cols, names(frame))
+  metadata <- present(c("display_name", "artist", "title", "group_label", "source_id", "item_id", "song_id", "transcription_method"))
+  structural <- present(unique(c(offered_measurement_keys(frame), "duration_seconds", "duration_beats", "n_notes", "note_density_per_beat")))
+  transform <- present(paste0(names(PER_GROUP_B_COLUMNS), "_mean"))
+  provenance <- present(c("result_origin", "timing_source", "timing_note", "input_kind", "input_sha256"))
+  label_one <- function(col) {
+    if (col %in% paste0(names(PER_GROUP_B_COLUMNS), "_mean")) {
+      return(unname(PER_GROUP_B_COLUMNS[[sub("_mean$", "", col)]]))
+    }
+    gsub("_", " ", col)
+  }
+  label_vec <- function(cols) if (length(cols)) stats::setNames(cols, vapply(cols, label_one, character(1))) else character()
+  list(
+    Metadata = label_vec(metadata),
+    "Structural measurements" = label_vec(structural),
+    "Transform results" = label_vec(transform),
+    Provenance = label_vec(provenance)
+  )
+}
+
+attach_transform_means <- function(frame) {
+  if (is.null(frame) || !nrow(frame)) return(frame)
+  means <- lapply(seq_len(nrow(frame)), function(i) {
+    dir <- if ("bundle_dir" %in% names(frame)) frame$bundle_dir[[i]] else NA_character_
+    transform_means_for_bundle(dir)
+  })
+  extra <- dplyr::bind_rows(means)
+  dplyr::bind_cols(frame, extra)
+}
+
 comparison_group_selection <- function(labels, dataset = "reference", current_a = NULL, current_b = NULL) {
   labels <- unique(as.character(labels))
   labels <- labels[!is.na(labels) & nzchar(labels)]
@@ -961,7 +1051,7 @@ collection_comparison_ui <- function(analysis) {
         selectInput(
           "saved_analysis",
           "Saved analyses",
-          choices = c("None selected" = "", saved_analysis_choices())
+          choices = c("None (reference corpus)" = "", saved_analysis_choices())
         ),
         tags$div(
           style = "display:none;",
@@ -979,14 +1069,16 @@ collection_comparison_ui <- function(analysis) {
           choices = NULL,
           multiple = TRUE
         ),
+        selectInput("cmp_open_which", "Open this song", choices = c("No song selected" = "")),
         actionButton("cmp_open_history", "Open occupation"),
         actionButton("cmp_clear_selection", "Clear selection"),
         uiOutput("history_availability"),
         uiOutput("cmp_open_message"),
-        p(class = "upload-note", "Open occupation opens the one selected song. Compare several selected songs with the dataset in Analyzer kit. Export is on Combined data viewer.")
+        p(class = "upload-note", "Click a row to add or remove that song. Open occupation opens the song named above. Continuation follows that song. Analyzer kit and Combined data viewer use every selected song.")
       ),
       tagList(
-        p("Each row is one song in the active dataset. History says whether occupation and continuation files are stored, or only an older window trajectory."),
+        p("Each row is one song in the active dataset. Click a row to add or remove it. History says whether occupation and continuation files are stored, or only an older window trajectory."),
+        uiOutput("catalogue_import_note"),
         DT::DTOutput("question_table")
       )
     )
@@ -1168,13 +1260,26 @@ register_collection <- function(input, output, session, analysis) {
     apply_report(validate_collection_dir(fixture))
   }, priority = 90)
 
+  dataset_choice <- reactiveVal("reference")
+  saved_menu <- reactiveVal("")
+
   observeEvent(input$data_source, {
-    updateRadioButtons(
-      session,
-      "cmp_dataset",
-      selected = if (identical(input$data_source, "collection")) "collection" else "reference"
-    )
-  }, ignoreInit = TRUE)
+    if (identical(input$data_source, "collection")) {
+      dataset_choice("collection")
+      updateRadioButtons(session, "cmp_dataset", selected = "collection")
+      return()
+    }
+    dataset_choice("reference")
+    updateRadioButtons(session, "cmp_dataset", selected = "reference")
+    if (!identical(saved_menu(), "")) {
+      saved_menu("")
+      updateSelectInput(session, "saved_analysis", selected = "")
+    }
+  }, ignoreInit = FALSE)
+
+  observeEvent(input$cmp_dataset, {
+    dataset_choice(if (identical(input$cmp_dataset, "collection")) "collection" else "reference")
+  }, ignoreInit = FALSE)
 
   observeEvent(input$collection_zip, {
     info <- input$collection_zip
@@ -1185,25 +1290,33 @@ register_collection <- function(input, output, session, analysis) {
       error = function(e) list(ok = FALSE, message = "The ZIP could not be read.", items = list(), root = NULL)
     )
     apply_report(report)
+    dataset_choice("collection")
     updateRadioButtons(session, "cmp_dataset", selected = "collection")
   }, ignoreInit = TRUE)
 
   observeEvent(input$saved_analysis, {
     path <- input$saved_analysis %||% ""
-    if (!is.character(path) || length(path) != 1 || !nzchar(path) || !file.exists(path)) return()
+    if (!is.character(path) || length(path) != 1 || !nzchar(path) || !file.exists(path)) {
+      saved_menu("")
+      dataset_choice("reference")
+      updateRadioButtons(session, "data_source", selected = "builtin")
+      updateRadioButtons(session, "cmp_dataset", selected = "reference")
+      return()
+    }
+    saved_menu(path)
     dest <- file.path(session_dir, paste0("saved-", collection_state$loaded_token + 1L))
     report <- tryCatch(
       read_collection_zip(path, dest),
       error = function(e) list(ok = FALSE, message = "The saved analysis could not be opened.", items = list(), root = NULL)
     )
     apply_report(report)
+    dataset_choice("collection")
     updateRadioButtons(session, "data_source", selected = "collection")
     updateRadioButtons(session, "cmp_dataset", selected = "collection")
   }, ignoreInit = TRUE)
 
   active_frame <- reactive({
-    dataset <- input$cmp_dataset %||% "reference"
-    if (identical(dataset, "collection")) return(collection_state$table)
+    if (identical(dataset_choice(), "collection")) return(collection_state$table)
     reference_comparison_frame(analysis$songs)
   })
 
@@ -1231,10 +1344,26 @@ register_collection <- function(input, output, session, analysis) {
     if (!length(picked$choices)) return()
     updateSelectInput(session, "cmp_group_a", choices = picked$choices, selected = picked$group_a)
     updateSelectInput(session, "cmp_group_b", choices = picked$choices, selected = picked$group_b)
+    pair_cols <- structural_numeric_columns(frame)
+    nonbeat <- setdiff(pair_cols, BEAT_GRID_MEASUREMENTS)
+    pool <- if (length(nonbeat) >= 2) nonbeat else pair_cols
+    if (length(pool) >= 1) {
+      x <- input$struct_x
+      y <- input$struct_y
+      if (is.null(x) || length(x) != 1 || !x %in% pool) {
+        x <- if ("pitch_transpositional_symmetry" %in% pool) "pitch_transpositional_symmetry" else pool[[1]]
+      }
+      if (is.null(y) || length(y) != 1 || !y %in% pool || identical(y, x)) {
+        other <- pool[pool != x]
+        y <- if ("pitch_inversion_symmetry" %in% other) "pitch_inversion_symmetry" else if (length(other)) other[[1]] else x
+      }
+      updateSelectInput(session, "struct_x", choices = structural_choice_labels(pool), selected = x)
+      updateSelectInput(session, "struct_y", choices = structural_choice_labels(pool), selected = y)
+    }
   }, ignoreInit = FALSE)
 
   current_view <- reactive({
-    dataset <- input$cmp_dataset %||% "reference"
+    dataset <- dataset_choice()
     frame <- active_frame()
     if (identical(dataset, "collection") && (is.null(frame) || !nrow(frame))) {
       message <- "Import a prepared collection ZIP. The reference corpus is a separate dataset."
@@ -1347,7 +1476,7 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   output$cmp_summary <- renderUI({
-    dataset <- input$cmp_dataset %||% "reference"
+    dataset <- dataset_choice()
     dataset_label <- if (identical(dataset, "collection")) "imported collection" else "reference corpus"
     view <- current_view()
     if (!isTRUE(view$ok)) {
@@ -1424,31 +1553,14 @@ register_collection <- function(input, output, session, analysis) {
     plotly::ggplotly(distribution_ecdf_plot(view$records))
   })
 
-  observe({
-    rows <- filtered_rows()
-    if (is.null(rows) || !ncol(rows)) return()
-    atomic <- names(rows)[vapply(rows, is.atomic, logical(1))]
-    atomic <- setdiff(atomic, "bundle_dir")
-    if (!length(atomic)) return()
-    labels <- gsub("_", " ", atomic)
-    preferred <- intersect(
-      c("display_name", "artist", "title", "group_label", "pitch_transpositional_symmetry", "timing_source", "result_origin"),
-      atomic
-    )
-    if (!length(preferred)) preferred <- head(atomic, 6)
-    current <- intersect(as.character(isolate(input$viewer_cols) %||% character()), atomic)
-    updateSelectInput(
-      session, "viewer_cols",
-      choices = stats::setNames(atomic, labels),
-      selected = if (length(current)) current else preferred
-    )
-  })
-
-  output$viewer_table <- DT::renderDT({
-    picked <- selected_pieces()
-    shiny::validate(shiny::need(!is.null(picked) && nrow(picked) > 0, "Select songs in Song list & import."))
-    atomic <- names(picked)[vapply(picked, is.atomic, logical(1))]
-    show <- picked[, setdiff(atomic, "bundle_dir"), drop = FALSE]
+  viewer_display <- reactive({
+    picked <- attach_transform_means(selected_pieces())
+    if (is.null(picked) || !nrow(picked)) return(tibble::tibble())
+    groups <- viewer_column_groups(picked)
+    cols <- unlist(groups, use.names = FALSE)
+    cols <- cols[cols %in% names(picked)]
+    if (!length(cols)) return(tibble::tibble())
+    show <- picked[, cols, drop = FALSE]
     for (col in names(show)) {
       if (is.numeric(show[[col]])) {
         vals <- suppressWarnings(as.numeric(show[[col]]))
@@ -1459,11 +1571,72 @@ register_collection <- function(input, output, session, analysis) {
         show[[col]] <- vals
       }
     }
+    labels <- stats::setNames(names(show), names(show))
+    for (group in groups) {
+      if (!length(group)) next
+      hit <- intersect(unname(group), names(show))
+      labels[hit] <- names(group)[match(hit, unname(group))]
+    }
+    attr(show, "viewer_labels") <- labels
+    attr(show, "viewer_groups") <- groups
+    show
+  })
+
+  observe({
+    rows <- filtered_rows()
+    if (is.null(rows) || !ncol(rows)) return()
+    for (key in paste0(names(PER_GROUP_B_COLUMNS), "_mean")) rows[[key]] <- NA_real_
+    groups <- viewer_column_groups(rows)
+    choices <- groups[vapply(groups, length, integer(1)) > 0]
+    if (!length(choices)) return()
+    atomic <- unlist(choices, use.names = FALSE)
+    preferred <- unlist(choices, use.names = FALSE)
+    current <- intersect(as.character(isolate(input$viewer_cols) %||% character()), atomic)
+    updateSelectInput(
+      session, "viewer_cols",
+      choices = choices,
+      selected = if (length(current)) current else preferred
+    )
+  })
+
+  output$viewer_table <- DT::renderDT({
+    show <- viewer_display()
+    shiny::validate(shiny::need(nrow(show) > 0, "Select songs in Song list & import."))
+    labels <- attr(show, "viewer_labels")
     chosen <- intersect(as.character(input$viewer_cols %||% character()), names(show))
     if (length(chosen)) show <- show[, chosen, drop = FALSE]
-    names(show) <- gsub("_", " ", names(show))
+    if (!is.null(labels)) {
+      names(show) <- ifelse(names(show) %in% names(labels), unname(labels[names(show)]), names(show))
+    }
     DT::datatable(show, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
   })
+
+  output$viewer_export <- renderUI({
+    if (length(pinned_selection()) < 1) {
+      return(p(class = "upload-note", "Select one or more songs before exporting."))
+    }
+    tagList(
+      downloadButton("viewer_csv", "Export table (CSV)"),
+      downloadButton("cmp_export", "Export collection (ZIP)"),
+      p(class = "upload-note", "Export table (CSV) writes the columns on screen. Export collection (ZIP) writes the selected songs. When those songs have stored files, reopen that ZIP with Prepared collection import.")
+    )
+  })
+
+  output$viewer_csv <- downloadHandler(
+    filename = function() "selected-songs.csv",
+    content = function(file) {
+      show <- viewer_display()
+      shiny::validate(shiny::need(nrow(show) > 0, "Select one or more songs before exporting."))
+      labels <- attr(show, "viewer_labels")
+      chosen <- intersect(as.character(input$viewer_cols %||% character()), names(show))
+      if (length(chosen)) show <- show[, chosen, drop = FALSE]
+      if (!is.null(labels)) {
+        names(show) <- ifelse(names(show) %in% names(labels), unname(labels[names(show)]), names(show))
+      }
+      readr::write_csv(show, file)
+      refuse_empty_download(file)
+    }
+  )
 
   output$transform_song <- renderUI({
     if (identical(collection_state$history_focus, "trajectory")) {
@@ -1503,55 +1676,88 @@ register_collection <- function(input, output, session, analysis) {
     DT::datatable(
       show,
       rownames = FALSE,
-      selection = list(mode = "single", selected = selected, target = "row"),
+      selection = list(mode = "multiple", selected = selected, target = "row"),
       filter = "none",
       options = list(pageLength = 8, scrollX = TRUE, searching = FALSE)
     )
   })
 
-  observeEvent(input$question_table_rows_selected, {
-    index <- input$question_table_rows_selected
-    if (length(index) != 1 || is.na(index)) return()
-    rows <- isolate(filtered_rows())
-    if (is.null(rows) || index < 1 || index > nrow(rows) || !"item_id" %in% names(rows)) return()
-    id <- as.character(rows$item_id[[index]])
-    if ("item_id_a" %in% names(rows)) {
-      parts <- trimws(unlist(strsplit(c(rows$item_id_a[[index]], rows$item_id_b[[index]]), ";", fixed = TRUE)))
-      parts <- parts[!is.na(parts) & nzchar(parts)]
-      if (length(parts)) id <- parts
-    }
-    if (identical(sort(as.character(id)), sort(pinned_selection()))) return()
-    pinned_selection(as.character(id))
-    choices <- unique(c(isolate(inspect_choices()), as.character(id)))
-    labels <- choices
-    if ("display_name" %in% names(rows)) {
+  catalogue_choice_labels <- function(ids, rows) {
+    labels <- ids
+    if (!is.null(rows) && nrow(rows) && "display_name" %in% names(rows) && "item_id" %in% names(rows)) {
       named <- stats::setNames(as.character(rows$display_name), as.character(rows$item_id))
-      hit <- as.character(named[choices])
+      hit <- as.character(named[ids])
       missing <- is.na(hit) | !nzchar(hit)
-      hit[missing] <- choices[missing]
+      hit[missing] <- ids[missing]
       labels <- hit
     }
-    updateSelectizeInput(
-      session, "cmp_inspect",
-      choices = stats::setNames(choices, labels),
-      selected = id,
-      server = TRUE
+    stats::setNames(ids, labels)
+  }
+
+  sync_open_chooser <- function(ids) {
+    rows <- isolate(filtered_rows())
+    last_index <- suppressWarnings(as.integer(isolate(input$question_table_row_last_clicked)))
+    last_id <- NA_character_
+    if (length(last_index) == 1 && !is.na(last_index) && !is.null(rows) && last_index >= 1 && last_index <= nrow(rows) && "item_id" %in% names(rows)) {
+      last_id <- as.character(rows$item_id[[last_index]])
+    }
+    current <- as.character(isolate(input$cmp_open_which) %||% "")
+    selected <- if (length(current) == 1 && nzchar(current) && current %in% ids) {
+      current
+    } else if (!is.na(last_id) && last_id %in% ids) {
+      last_id
+    } else if (length(ids)) {
+      ids[[length(ids)]]
+    } else {
+      ""
+    }
+    updateSelectInput(
+      session, "cmp_open_which",
+      choices = if (length(ids)) catalogue_choice_labels(ids, rows) else c("No song selected" = ""),
+      selected = selected
     )
-  }, ignoreInit = TRUE, ignoreNULL = TRUE)
+    selected
+  }
+
+  observeEvent(input$question_table_rows_selected, {
+    index <- input$question_table_rows_selected
+    rows <- isolate(filtered_rows())
+    if (is.null(index) || !length(index) || all(is.na(index))) {
+      if (length(pinned_selection())) pinned_selection(character())
+      sync_open_chooser(character())
+      return()
+    }
+    if (is.null(rows) || !nrow(rows) || !"item_id" %in% names(rows)) return()
+    index <- index[!is.na(index) & index >= 1 & index <= nrow(rows)]
+    if (!length(index)) return()
+    ids <- unique(as.character(rows$item_id[index]))
+    ids <- ids[!is.na(ids) & nzchar(ids)]
+    if (!identical(sort(ids), sort(pinned_selection()))) {
+      pinned_selection(ids)
+      choices <- unique(c(isolate(inspect_choices()), ids))
+      updateSelectizeInput(
+        session, "cmp_inspect",
+        choices = catalogue_choice_labels(choices, rows),
+        selected = ids,
+        server = TRUE
+      )
+    }
+    sync_open_chooser(ids)
+  }, ignoreInit = TRUE, ignoreNULL = FALSE)
 
   observeEvent(input$cmp_inspect, {
     ids <- as.character(input$cmp_inspect %||% character())
     ids <- unique(ids[!is.na(ids) & nzchar(ids)])
     ids <- intersect(ids, catalogue_ids())
-    if (identical(sort(ids), sort(pinned_selection()))) return()
-    pinned_selection(ids)
-    if (length(ids) > 1) return()
+    if (!identical(sort(ids), sort(pinned_selection()))) pinned_selection(ids)
     rows <- isolate(filtered_rows())
     index <- integer()
-    if (!is.null(rows) && nrow(rows) && "item_id" %in% names(rows) && length(ids) == 1) {
-      index <- which(as.character(rows$item_id) == ids)
+    if (!is.null(rows) && nrow(rows) && "item_id" %in% names(rows) && length(ids)) {
+      index <- unlist(lapply(ids, function(id) which(as.character(rows$item_id) == id)[1]), use.names = FALSE)
+      index <- index[!is.na(index)]
     }
-    DT::selectRows(DT::dataTableProxy("question_table"), if (length(index)) index[[1]] else NULL)
+    DT::selectRows(DT::dataTableProxy("question_table"), if (length(index)) index else NULL)
+    sync_open_chooser(ids)
   }, ignoreInit = FALSE, ignoreNULL = FALSE)
 
   observeEvent(input$cmp_clear_selection, {
@@ -1670,17 +1876,54 @@ register_collection <- function(input, output, session, analysis) {
     )
   })
 
+  output$catalogue_import_note <- renderUI({
+    if (!identical(dataset_choice(), "collection")) return(NULL)
+    report <- collection_state$report
+    if (is.null(report) || !length(report$items)) return(NULL)
+    failed <- Filter(function(item) !isTRUE(item$ready), report$items)
+    n <- length(failed)
+    if (!n) return(NULL)
+    names <- vapply(failed, function(item) {
+      nm <- item$display_name
+      if (is.null(nm) || length(nm) != 1 || is.na(nm) || !nzchar(nm)) as.character(item$item_id) else as.character(nm)
+    }, character(1))
+    p(
+      class = "caveat",
+      sprintf(
+        "%d %s failed to import and %s not in this table: %s.",
+        n,
+        if (n == 1) "item" else "items",
+        if (n == 1) "is" else "are",
+        paste(names, collapse = ", ")
+      )
+    )
+  })
+
   output$history_availability <- renderUI({
-    ids <- as.character(input$cmp_inspect %||% character())
-    if (!length(ids) || !any(nzchar(ids))) ids <- pinned_selection()
+    ids <- pinned_selection()
+    if (!length(ids)) ids <- as.character(input$cmp_inspect %||% character())
+    ids <- ids[!is.na(ids) & nzchar(ids)]
     ids <- intersect(ids, catalogue_ids())
-    if (length(ids) != 1) {
-      return(p(class = "upload-note", "Select one piece to open its song history."))
+    if (!length(ids)) {
+      return(p(class = "upload-note", "Select one or more songs. Open occupation opens the song named in Open this song."))
     }
+    chosen <- as.character(input$cmp_open_which %||% "")
+    if (length(chosen) != 1 || !nzchar(chosen) || !chosen %in% ids) chosen <- ids[[length(ids)]]
     frame <- piece_frame()
-    row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
+    row <- frame[as.character(frame$item_id) == chosen, , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
-    p(class = "upload-note", label[[1]])
+    name <- if (nrow(row) && "display_name" %in% names(row) && nzchar(as.character(row$display_name[[1]]) %||% "")) {
+      as.character(row$display_name[[1]])
+    } else {
+      chosen
+    }
+    p(
+      class = "upload-note",
+      sprintf(
+        "Opening %s. %s %d selected song%s stay available in Analyzer kit and Combined data viewer.",
+        name, label[[1]], length(ids), if (length(ids) == 1) "" else "s"
+      )
+    )
   })
 
   output$cmp_table <- DT::renderDT({
@@ -2026,25 +2269,57 @@ register_collection <- function(input, output, session, analysis) {
   output$preset_relationship_table <- DT::renderDT(preset_dt(relationship_state()))
   output$preset_listening_table <- DT::renderDT(preset_dt(listening_state()))
 
+  safe_question <- function(expr) {
+    tryCatch(expr, error = function(e) list(ok = FALSE, message = "This question could not be drawn."))
+  }
   render_preset_plot <- function(result, plot_fun, qualify = FALSE) {
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
     if (isTRUE(qualify)) {
       gate <- measurement_view_gate(result)
       if (!identical(gate, "show")) return(empty_plot(gate))
     }
-    plotly::ggplotly(plot_fun(result$rows))
+    plotted <- tryCatch(plotly::ggplotly(plot_fun(result$rows)), error = function(e) NULL)
+    if (is.null(plotted)) return(empty_plot("This question could not be drawn."))
+    plotted
   }
-  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(contrast_state(), contrast_plot, qualify = TRUE))
-  output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(history_state(), history_plot))
-  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(transcription_state(), transcription_plot, qualify = TRUE))
-  output$preset_relationship_plot <- plotly::renderPlotly(render_preset_plot(relationship_state(), relationship_plot, qualify = TRUE))
-  output$preset_listening_plot <- plotly::renderPlotly(render_preset_plot(listening_state(), listening_plot))
+  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(safe_question(contrast_state()), contrast_plot, qualify = TRUE))
+  output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(safe_question(history_state()), history_plot))
+  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(safe_question(transcription_state()), transcription_plot, qualify = TRUE))
+  output$preset_relationship_plot <- plotly::renderPlotly({
+    blocked <- relationship_availability_message(active_frame())
+    if (!is.null(blocked)) return(empty_plot(blocked))
+    result <- safe_question(relationship_state())
+    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question could not be drawn."))
+    if (identical(result$x, result$y)) {
+      return(empty_plot("This saved analysis stores only one measurement, so no pair can be compared."))
+    }
+    both <- if (!is.null(result$rows) && all(c("rel_x", "rel_y") %in% names(result$rows))) {
+      sum(is.finite(result$rows$rel_x) & is.finite(result$rows$rel_y))
+    } else {
+      0L
+    }
+    if (both < 2L) return(empty_plot("This saved analysis stores only one measurement, so no pair can be compared."))
+    render_preset_plot(result, relationship_plot, qualify = TRUE)
+  })
+  output$preset_listening_plot <- plotly::renderPlotly({
+    blocked <- listening_availability_message(active_frame())
+    if (!is.null(blocked)) return(empty_plot(blocked))
+    render_preset_plot(safe_question(listening_state()), listening_plot)
+  })
 
   output$preset_contrasts <- renderUI(preset_table_ui(contrast_state()))
   output$preset_histories <- renderUI(preset_table_ui(history_state()))
   output$preset_transcriptions <- renderUI(preset_table_ui(transcription_state()))
-  output$preset_relationships <- renderUI(preset_table_ui(relationship_state()))
-  output$preset_listening <- renderUI(preset_table_ui(listening_state()))
+  output$preset_relationships <- renderUI({
+    blocked <- relationship_availability_message(active_frame())
+    if (!is.null(blocked)) return(div(class = "caveat", p(blocked)))
+    preset_table_ui(safe_question(relationship_state()))
+  })
+  output$preset_listening <- renderUI({
+    blocked <- listening_availability_message(active_frame())
+    if (!is.null(blocked)) return(div(class = "caveat", p(blocked)))
+    preset_table_ui(safe_question(listening_state()))
+  })
   output$cmp_open_buttons <- renderUI({
     view <- current_view()
     if (!isTRUE(view$ok) || !nrow(view$side)) {
@@ -2115,13 +2390,17 @@ register_collection <- function(input, output, session, analysis) {
   }
 
   observeEvent(input$cmp_open_history, {
-    ids <- as.character(input$cmp_inspect %||% character())
-    if (!length(ids) || !any(nzchar(ids))) ids <- pinned_selection()
+    ids <- pinned_selection()
+    if (!length(ids)) ids <- as.character(input$cmp_inspect %||% character())
+    ids <- ids[!is.na(ids) & nzchar(ids)]
     ids <- intersect(ids, catalogue_ids())
-    if (length(ids) != 1) {
-      collection_state$open_message <- "Select one piece to open its song history."
+    if (!length(ids)) {
+      collection_state$open_message <- "Select one or more songs to open."
       return()
     }
+    chosen <- as.character(input$cmp_open_which %||% "")
+    if (length(chosen) != 1 || !nzchar(chosen) || !chosen %in% ids) chosen <- ids[[length(ids)]]
+    ids <- chosen
     frame <- piece_frame()
     row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
@@ -2178,6 +2457,8 @@ register_collection <- function(input, output, session, analysis) {
     filtered_rows = filtered_rows,
     inspect_choices = inspect_choices,
     question_table_data = question_table_data,
-    pinned_selection = pinned_selection
+    pinned_selection = pinned_selection,
+    saved_menu = saved_menu,
+    dataset_choice = dataset_choice
   )
 }

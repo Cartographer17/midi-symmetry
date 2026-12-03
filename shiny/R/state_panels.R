@@ -306,18 +306,10 @@ analyzer_section_ui <- function(analysis) {
 combined_viewer_ui <- function() {
   tagList(
     h2("Combined data viewer"),
-    p("This table is the songs selected in Song list & import. A missing value is marked not stored for this piece. Export follows that selection."),
+    p("This table is every song selected in Song list & import. Columns are grouped into metadata, structural measurements, transform results, and provenance. A missing value is marked not stored for this piece."),
     selectInput("viewer_cols", "Columns", choices = NULL, multiple = TRUE),
     DT::DTOutput("viewer_table"),
-    conditionalPanel(
-      condition = "output.export_ready == 'TRUE'",
-      downloadButton("cmp_export", "Export")
-    ),
-    conditionalPanel(
-      condition = "output.export_ready != 'TRUE'",
-      p(class = "upload-note", "Select one or more songs before exporting.")
-    ),
-    p(class = "upload-note", "Export writes the selected songs. When those songs have stored files, the ZIP is a collection you can reopen with Prepared collection import.")
+    uiOutput("viewer_export")
   )
 }
 
@@ -328,13 +320,14 @@ user_guide_ui <- function() {
     tags$ol(
       tags$li("Open the app. Song list & import is showing, and the reference corpus is already loaded."),
       tags$li("Under Saved analyses, choose Grouped demo."),
-      tags$li("Select one song in Selected pieces. The line under Open occupation says whether that song has a state history, a stored window trajectory, or no history."),
+      tags$li("Click a song in the table to select it. Click another song to add it. Click a selected song again to remove it. No modifier key is required."),
+      tags$li("Open this song names the one song Open occupation will open. The line under the button says whether that song has a state history, a stored window trajectory, or no history. Other selected songs stay selected."),
       tags$li("Click Open occupation. Pick a window in the Window menu."),
-      tags$li("Click Continuation analysis. The same window stays selected. If the song has only a stored trajectory, continuation says it is unavailable."),
+      tags$li("Click Continuation analysis. The same window stays selected for the opened song. If that song has only a stored trajectory, continuation says it is unavailable."),
       tags$li("Open Transform results to see that song's per-group B_g,t. If the song has no state files, the screen says not available."),
-      tags$li("Return to Song list & import and select several songs."),
-      tags$li("Open Analyzer kit. Change Question. The songs selected on Song list stay selected."),
-      tags$li("Open Combined data viewer. Choose columns, then click Export.")
+      tags$li("Open Analyzer kit. The comparison uses every selected song. Change Question. The song list and the selection stay as they are. If a saved analysis cannot support a pair or has no listening metadata, the chart says so."),
+      tags$li("Open Combined data viewer. Choose columns from Metadata, Structural measurements, Transform results, or Provenance. Export table (CSV) writes this table. Export collection (ZIP) writes the selected songs for Prepared collection import."),
+      tags$li("Choose None (reference corpus) under Saved analyses, or Built-in examples, to return to the reference list. The menu and the data-source choice stay together. A failed import is counted beside the table and is not one of the rows.")
     ),
     p("Saved analyses are bundled collections. A prepared ZIP is an import. One-file MIDI or audio processing runs only in a local engine and is unavailable on the hosted app. Live audio transcription is off."),
     p("An assumed tempo is not a recovered tempo. Beat and bar scores are withheld when a song in the question uses an assumed default grid."),

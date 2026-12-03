@@ -880,6 +880,7 @@ server <- function(input, output, session) {
 
   output$struct_scatter <- renderPlotly({
     req(input$struct_x, input$struct_y)
+    plotted <- tryCatch({
     pts <- structural_points(structural_frame(), input$struct_x, input$struct_y)
     if (nrow(pts) < 3) return(empty_plot("Not enough finite pairs for this structural pair"))
     bits <- rep("", nrow(pts))
@@ -920,6 +921,7 @@ server <- function(input, output, session) {
       }
     }
     ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+    }, error = function(e) empty_plot("This comparison could not be drawn."))
   })
 
   output$overview_verdicts <- renderUI({

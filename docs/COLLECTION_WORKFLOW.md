@@ -134,8 +134,8 @@ The directory is about 8 MB, most of it the song table and the existing validati
 
 ## Presenter path
 
-1. Open Song list & import. Stay on the reference corpus, or choose Grouped demo under Saved analyses.
-2. Select one song and click Open occupation. Occupation analysis and Continuation analysis show that song. A reference song opens its stored window trajectory. A Grouped demo song opens its state and transition files.
-3. Open Transform results for that song's per-group `B_g,t`, or the not-available notice when the song has no state files.
-4. Return to the song list, select several songs, and open Analyzer kit. Read the comparison with the dataset, then change the question. The selection stays. For the corpus, start the spread question with Rock and Pop.
-5. Open Combined data viewer, choose columns, and export. The file follows the selected songs.
+1. Open Song list & import. Stay on the reference corpus, or choose Grouped demo under Saved analyses. None (reference corpus) and Built-in examples return to the reference list together.
+2. Click a song to select it. Click another to add it. Open this song names the one song Open occupation opens. Continuation follows that song. A reference song opens its stored window trajectory. A Grouped demo song opens its state and transition files. A failed import is counted beside the table and is not a row.
+3. Open Transform results for the opened song's per-group `B_g,t`, or the not-available notice when the song has no state files.
+4. Open Analyzer kit. The comparison uses every selected song. Change the question. The selection stays. For the corpus, start the spread question with Rock and Pop. A saved analysis that cannot support a measurement pair, or that has no listening metadata, says so on the chart.
+5. Open Combined data viewer. Columns are grouped into metadata, structural measurements, transform results, and provenance. Export table (CSV) writes the table. Export collection (ZIP) writes the selected songs.

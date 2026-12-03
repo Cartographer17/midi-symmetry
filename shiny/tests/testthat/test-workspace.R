@@ -71,7 +71,7 @@ test_that("one Open song history action reports a stored trajectory or no histor
     session$flushReact()
     session$flushReact()
     note <- paste(as.character(output$history_availability), collapse = "\n")
-    expect_match(note, "Select one piece", fixed = TRUE)
+    expect_match(note, "Select one or more songs", fixed = TRUE)
     id <- collection_api$inspect_choices()[[1]]
     session$setInputs(cmp_inspect = id, cmp_open_history = 1L)
     session$flushReact()
@@ -182,6 +182,75 @@ test_that("grouped demo walks from the song list through export without losing t
     expect_true(file.exists(exported))
     names <- utils::unzip(exported, list = TRUE)$Name
     expect_true("collection_manifest.json" %in% names || "question.csv" %in% names)
+  })
+})
+
+test_that("two selected demo songs stay selected while one song opens", {
+  zip <- file.path(shiny_dir, "data", "collections", "grouped-demo.zip")
+  skip_if(!file.exists(zip), "grouped demo is not bundled")
+  one <- tibble::tibble(
+    item_id = "only",
+    pitch_transpositional_symmetry = 0.5,
+    song_hotttnesss = NA_real_,
+    play_count = NA_real_
+  )
+  expect_equal(
+    relationship_availability_message(one),
+    "This saved analysis stores only one measurement, so no pair can be compared."
+  )
+  expect_equal(
+    listening_availability_message(one),
+    "No listening metadata stored for this saved analysis."
+  )
+  testServer(server, {
+    session$setInputs(
+      saved_analysis = normalizePath(zip, mustWork = TRUE),
+      data_source = "collection",
+      cmp_dataset = "collection",
+      cmp_preset = "distribution",
+      cmp_query = ""
+    )
+    session$flushReact()
+    session$setInputs(saved_analysis = normalizePath(zip, mustWork = TRUE))
+    session$flushReact()
+    session$flushReact()
+    note <- paste(as.character(output$catalogue_import_note), collapse = "\n")
+    expect_match(note, "failed to import", fixed = TRUE)
+    expect_match(note, "not-midi.mid", fixed = TRUE)
+    session$setInputs(question_table_rows_selected = c(1L, 2L))
+    session$flushReact()
+    session$flushReact()
+    picked <- collection_api$pinned_selection()
+    expect_equal(length(picked), 2L)
+    session$setInputs(cmp_open_which = picked[[1]])
+    session$flushReact()
+    session$setInputs(cmp_open_history = 1L)
+    session$flushReact()
+    session$flushReact()
+    expect_equal(sort(collection_api$pinned_selection()), sort(picked))
+    expect_true(isTRUE(collection_api$using_item()))
+    expect_equal(as.character(collection_api$collection_state$song_id), picked[[1]])
+    session$setInputs(cmp_preset = "relationships")
+    session$flushReact()
+    rel <- paste(as.character(output$preset_relationship_plot), collapse = "\n")
+    expect_false(grepl("An error has occurred", rel, fixed = TRUE))
+    expect_true(nzchar(rel))
+    session$setInputs(cmp_preset = "listening")
+    session$flushReact()
+    listen <- paste(as.character(output$preset_listening_plot), collapse = "\n")
+    expect_match(listen, "No listening metadata stored for this saved analysis", fixed = TRUE)
+    viewer <- paste(as.character(output$viewer_table), collapse = "\n")
+    expect_match(viewer, "B rotation mean", fixed = TRUE)
+    expect_match(viewer, "pitch transpositional symmetry", fixed = TRUE)
+    session$setInputs(data_source = "builtin")
+    session$flushReact()
+    session$flushReact()
+    expect_identical(collection_api$saved_menu(), "")
+    expect_identical(collection_api$dataset_choice(), "reference")
+    expect_gt(length(collection_api$inspect_choices()), 4L)
+    session$setInputs(saved_analysis = "")
+    session$flushReact()
+    expect_identical(collection_api$dataset_choice(), "reference")
   })
 })
 
