@@ -7,6 +7,13 @@
 # is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
 # verified locally. Cloud deployment is not claimed.
 
+running_on_shinyapps <- function() {
+  if (isTRUE(getOption("midi_symmetry.on_shinyapps", FALSE))) return(TRUE)
+  if (nzchar(Sys.getenv("SHINY_SERVER_VERSION", ""))) return(TRUE)
+  flag <- Sys.getenv("SHINYAPPS", "")
+  nzchar(flag) && !identical(tolower(flag), "false")
+}
+
 RESEARCHER_EXPORT_FILES <- c(
   "song.csv", "states.csv", "transitions.csv", "manifest.json"
 )
@@ -22,14 +29,15 @@ researcher_privacy_note <- function() {
 researcher_limitations <- function() {
   c(
     "This MVP supports one uploaded MIDI at a time.",
-    "Local analysis uses 8 equal-time windows.",
+    "Local analysis uses 8 equal-time windows of that item's own note span. Eight is the analyzer setting, not an optimality claim.",
     "The current parser exposes one beats_per_bar value for the performance. Changing time signatures are not modeled as a time-varying meter in this MVP.",
     "No listener or perceptual validation is implied. The 23/23 synthetic oracle is not a perceptual-validation claim.",
     "Thresholds and support cuts are fixed documented defaults (ACTIVE_MIN = 0.70). They are not fitted to the uploaded file.",
     "Upload analysis does not join MSD popularity, Taste Profile, or tagtraum metadata.",
     "The Module 3 overlay compares the uploaded structural summary with the existing corpus. It does not turn the uploaded file into a corpus member, and the corpus is not a normative population.",
-    "Summary-table upload is not implemented. Batch MIDI upload is future work.",
-    "The app calls a local Python command. It was verified locally. Cloud deployment is not claimed."
+    "A prepared collection ZIP imports per-item analysis. It is not a single combined song.csv.",
+    "Live audio transcription is off in this app. An installed transcription package does not enable it.",
+    "The one-file MIDI upload calls a local Python command and was verified locally. A standard shinyapps.io process does not provide that command."
   )
 }
 
@@ -41,7 +49,11 @@ researcher_source_ui <- function() {
       radioButtons(
         "data_source",
         NULL,
-        choices = c("Built-in examples" = "builtin", "Uploaded MIDI" = "upload"),
+        choices = c(
+          "Built-in examples" = "builtin",
+          "Uploaded MIDI" = "upload",
+          "Prepared collection" = "collection"
+        ),
         selected = "builtin",
         inline = TRUE
       ),
@@ -51,7 +63,7 @@ researcher_source_ui <- function() {
         "Uploaded MIDI applies to Symmetry state, Transitions, and Across songs."
       ),
       conditionalPanel(
-        condition = "input.data_source == 'upload'",
+        condition = "input.data_source == 'upload' && !output.on_shinyapps",
         fileInput(
           "midi_file",
           "One MIDI file (.mid or .midi)",
@@ -66,6 +78,30 @@ researcher_source_ui <- function() {
           tags$summary("Upload assumptions and limitations"),
           tags$ul(lapply(researcher_limitations(), tags$li))
         )
+      ),
+      conditionalPanel(
+        condition = "input.data_source == 'upload' && output.on_shinyapps",
+        p(
+          class = "upload-note",
+          "This hosted app does not analyze one MIDI file on the server. ",
+          "Import a prepared collection ZIP instead. Live audio transcription stays off."
+        )
+      ),
+      conditionalPanel(
+        condition = "input.data_source == 'collection'",
+        fileInput(
+          "collection_zip",
+          "Prepared collection ZIP",
+          accept = c(".zip", "application/zip"),
+          multiple = FALSE
+        ),
+        p(
+          class = "upload-note",
+          "The ZIP contains collection_manifest.json and one directory per item. ",
+          "Live audio transcription is not available in this app."
+        ),
+        p(id = "hosted-audio-state", class = "upload-note", "Live audio transcription: off."),
+        uiOutput("collection_import_status")
       )
     )
   )
@@ -334,7 +370,8 @@ corpus_association_ignoring_overlay <- function(corpus, upload_song, x, y) {
   structural_association(corpus, x, y)
 }
 
-module1_file_context <- function(display_name, song, manifest, window_row) {
+module1_file_context <- function(display_name, song, manifest, window_row,
+                                 origin = NULL, timing_source = NULL) {
   value_of <- function(frame, key) {
     if (is.null(frame) || !is.data.frame(frame) || !(key %in% names(frame))) return(NA)
     frame[[key]][[1]]
@@ -353,11 +390,29 @@ module1_file_context <- function(display_name, song, manifest, window_row) {
     if (length(num) != 1 || !is.finite(num)) return("—")
     formatC(num, format = "f", digits = digits)
   }
+  heading <- if (identical(origin, "imported")) {
+    "Imported analysis"
+  } else if (identical(origin, "cached")) {
+    "Cached analysis"
+  } else if (identical(origin, "reference")) {
+    "Reference analysis"
+  } else if (identical(origin, "newly_processed")) {
+    "Newly processed analysis"
+  } else {
+    "Uploaded file"
+  }
   tags$div(
     id = "uploaded-file-context",
-    p(tags$strong("Uploaded file"), br(), display_upload_name(display_name)),
+    p(tags$strong(heading), br(), display_upload_name(display_name)),
     tags$ul(
       class = "upload-note",
+      if (!is.null(origin) && nzchar(origin)) tags$li(paste("Result:", origin)),
+      if (!is.null(timing_source) && nzchar(timing_source) && !is.na(timing_source)) {
+        tags$li(paste("Timing source:", timing_source))
+      },
+      if (identical(timing_source, "assumed-default")) {
+        tags$li("Tempo and meter are an assumed default, not a recovered tempo or meter. Beat and bar readings are restricted.")
+      },
       tags$li(sprintf("beats_per_bar: %s", fmt(beats, 3))),
       tags$li(sprintf("notes: %s", fmt(n_notes, 0))),
       tags$li(sprintf("pitched notes: %s", fmt(n_pitched, 0))),
@@ -400,6 +455,8 @@ uploaded_summary_card <- function(song, display_name, x = NULL, y = NULL) {
 }
 
 register_researcher_upload <- function(input, output, session) {
+  output$on_shinyapps <- reactive(running_on_shinyapps())
+  outputOptions(output, "on_shinyapps", suspendWhenHidden = FALSE)
   upload_state <- reactiveValues(
     status = "idle",
     message = NULL,
@@ -410,6 +467,7 @@ register_researcher_upload <- function(input, output, session) {
     display_name = NULL,
     song_id = NULL,
     dir = NULL,
+    origin = NULL,
     generation = 0L,
     fixture_loaded = FALSE
   )
@@ -439,6 +497,7 @@ register_researcher_upload <- function(input, output, session) {
     upload_state$display_name <- bundle$display_name
     upload_state$song_id <- bundle$song_id
     upload_state$dir <- dir
+    upload_state$origin <- "newly_processed"
     upload_state$generation <- upload_state$generation + 1L
   }
 

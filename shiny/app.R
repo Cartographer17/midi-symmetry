@@ -110,6 +110,7 @@ server <- function(input, output, session) {
   upload_api <- register_researcher_upload(input, output, session)
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state
+  collection_api <- register_collection(input, output, session, analysis)
 
   cors_active <- reactive({
     if (identical(input$unit, "midi") && nrow(analysis$correlations_midi) > 0) {
@@ -349,11 +350,13 @@ server <- function(input, output, session) {
 
   active_states <- reactive({
     if (isTRUE(using_upload())) return(upload_state$states)
+    if (isTRUE(collection_api$using_item())) return(collection_api$collection_state$states)
     analysis$validation$states
   })
 
   active_transitions <- reactive({
     if (isTRUE(using_upload())) return(upload_state$transitions)
+    if (isTRUE(collection_api$using_item())) return(collection_api$collection_state$transitions)
     analysis$validation$transitions
   })
 
@@ -361,6 +364,12 @@ server <- function(input, output, session) {
     if (identical(input$data_source, "upload")) {
       if (!isTRUE(using_upload())) return(NA_character_)
       id <- upload_state$song_id
+      if (is.null(id) || !nzchar(id)) return(NA_character_)
+      return(as.character(id))
+    }
+    if (identical(input$data_source, "collection")) {
+      if (!isTRUE(collection_api$using_item())) return(NA_character_)
+      id <- collection_api$collection_state$song_id
       if (is.null(id) || !nzchar(id)) return(NA_character_)
       return(as.character(id))
     }
@@ -377,9 +386,19 @@ server <- function(input, output, session) {
     "Choose one .mid or .midi file."
   })
 
+  prepared_waiting_message <- reactive({
+    if (!is.null(collection_api$collection_state$open_message) && nzchar(collection_api$collection_state$open_message)) {
+      return(collection_api$collection_state$open_message)
+    }
+    "Open one ready item from Across songs."
+  })
+
   states_sel <- reactive({
     if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
-      validate(need(FALSE, upload_waiting_message()))
+      shiny::validate(shiny::need(FALSE, upload_waiting_message()))
+    }
+    if (identical(input$data_source, "collection") && !isTRUE(collection_api$using_item())) {
+      shiny::validate(shiny::need(FALSE, prepared_waiting_message()))
     }
     st <- active_states()
     req(!is.null(st), nrow(st) > 0)
@@ -388,7 +407,10 @@ server <- function(input, output, session) {
 
   trans_sel <- reactive({
     if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
-      validate(need(FALSE, upload_waiting_message()))
+      shiny::validate(shiny::need(FALSE, upload_waiting_message()))
+    }
+    if (identical(input$data_source, "collection") && !isTRUE(collection_api$using_item())) {
+      shiny::validate(shiny::need(FALSE, prepared_waiting_message()))
     }
     tr <- active_transitions()
     req(!is.null(tr), nrow(tr) > 0)
@@ -403,7 +425,7 @@ server <- function(input, output, session) {
   # Module 1 window selector follows the selected timeline and defaults to
   # the first window_index stored for that timeline. Module 2 uses the same
   # window (window_index_t is kept in sync).
-  observeEvent(list(selected_timeline(), upload_state$generation), {
+  observeEvent(list(selected_timeline(), upload_state$generation, collection_api$collection_state$generation), {
     st <- active_states()
     if (is.null(st) || nrow(st) == 0) return()
     id <- selected_timeline()
@@ -451,27 +473,61 @@ server <- function(input, output, session) {
   })
 
   output$module1_upload_context <- renderUI({
-    if (!isTRUE(using_upload())) return(NULL)
-    module1_file_context(
-      upload_state$display_name,
-      upload_state$song,
-      upload_state$manifest,
-      window_state()
-    )
+    if (isTRUE(using_upload())) {
+      return(module1_file_context(
+        upload_state$display_name,
+        upload_state$song,
+        upload_state$manifest,
+        window_state(),
+        origin = upload_state$origin
+      ))
+    }
+    if (isTRUE(collection_api$using_item())) {
+      st <- collection_api$collection_state
+      return(module1_file_context(
+        st$display_name,
+        st$song,
+        st$manifest,
+        window_state(),
+        origin = st$origin,
+        timing_source = st$timing_source
+      ))
+    }
+    if (identical(input$data_source, "collection")) {
+      return(p("Open one ready item from Across songs."))
+    }
+    NULL
   })
 
   output$module2_upload_context <- renderUI({
-    if (!isTRUE(using_upload())) return(NULL)
-    module1_file_context(
-      upload_state$display_name,
-      upload_state$song,
-      upload_state$manifest,
-      window_state()
-    )
+    if (isTRUE(using_upload())) {
+      return(module1_file_context(
+        upload_state$display_name,
+        upload_state$song,
+        upload_state$manifest,
+        window_state(),
+        origin = upload_state$origin
+      ))
+    }
+    if (isTRUE(collection_api$using_item())) {
+      st <- collection_api$collection_state
+      return(module1_file_context(
+        st$display_name,
+        st$song,
+        st$manifest,
+        window_state(),
+        origin = st$origin,
+        timing_source = st$timing_source
+      ))
+    }
+    if (identical(input$data_source, "collection")) {
+      return(p("Open one ready item from Across songs."))
+    }
+    NULL
   })
 
   output$timeline_blurb <- renderUI({
-    if (identical(input$data_source, "upload")) return(NULL)
+    if (identical(input$data_source, "upload") || identical(input$data_source, "collection")) return(NULL)
     tid <- selected_timeline()
     meta <- TIMELINE_CATALOG[match(tid, TIMELINE_CATALOG$id), ]
     if (nrow(meta) == 0 || is.na(meta$id[1])) {
@@ -596,10 +652,10 @@ server <- function(input, output, session) {
   })
 
   output$timeline_png <- renderUI({
-    if (identical(input$data_source, "upload")) {
+    if (identical(input$data_source, "upload") || identical(input$data_source, "collection")) {
       return(p(
         "Committed example plots stay with the built-in timelines. ",
-        "The strips and tables above are the uploaded MIDI."
+        "The strips and tables above are the selected analysis."
       ))
     }
     tid <- selected_timeline()
@@ -608,8 +664,8 @@ server <- function(input, output, session) {
   })
 
   output$timeline_md <- renderText({
-    if (identical(input$data_source, "upload")) {
-      return("No committed markdown note for an uploaded file.")
+    if (identical(input$data_source, "upload") || identical(input$data_source, "collection")) {
+      return("No committed markdown note for this analysis.")
     }
     tid <- selected_timeline()
     md <- read_timeline_md(analysis, tid)

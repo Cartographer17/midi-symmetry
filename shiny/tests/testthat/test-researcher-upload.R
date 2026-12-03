@@ -302,9 +302,18 @@ expect_one_argv_each <- function(argv, midi_path, out_dir, song_id, display_name
   expect_equal(length(argv), 8)
 }
 
-test_that("ordinary filename is one state-export argument and stays in the manifest", {
+sample_midi_path <- function() {
   skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
-  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  path <- file.path(shiny_dir, "..", "samples", "symmetric.mid")
+  skip_if(
+    !file.exists(path),
+    "samples/symmetric.mid is outside this app directory"
+  )
+  normalizePath(path)
+}
+
+test_that("ordinary filename is one state-export argument and stays in the manifest", {
+  sample <- sample_midi_path()
   out <- tempfile("ordinary-export-")
   shown <- "symmetric.mid"
   launched <- quoted_export_case(sample, out, "symmetric", shown)
@@ -315,8 +324,7 @@ test_that("ordinary filename is one state-export argument and stays in the manif
 })
 
 test_that("display name with spaces and parentheses is one argument", {
-  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
-  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  sample <- sample_midi_path()
   spaced <- file.path(tempdir(), "upload dir")
   dir.create(spaced, recursive = TRUE, showWarnings = FALSE)
   midi_path <- file.path(spaced, "My Song (final).mid")
@@ -332,8 +340,7 @@ test_that("display name with spaces and parentheses is one argument", {
 })
 
 test_that("apostrophe parentheses and brackets arrive as one display name", {
-  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
-  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  sample <- sample_midi_path()
   shown <- "My Song's (final) [take 2].mid"
   quoted <- shQuote(shown)
   skip_if(
@@ -351,8 +358,7 @@ test_that("apostrophe parentheses and brackets arrive as one display name", {
 })
 
 test_that("output directory path with spaces is one argument", {
-  skip_if(!nzchar(Sys.which("midi-symmetry")), "midi-symmetry is not on PATH")
-  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  sample <- sample_midi_path()
   out <- file.path(tempdir(), "export dir with spaces")
   shown <- "symmetric.mid"
   launched <- quoted_export_case(sample, out, "symmetric", shown)
@@ -486,7 +492,9 @@ test_that("privacy note and limitations are visible in the upload UI", {
   expect_match(html, "ACTIVE_MIN", fixed = TRUE)
   expect_match(html, "Taste Profile", fixed = TRUE)
   expect_match(html, "not a normative population", fixed = TRUE)
-  expect_match(html, "Batch MIDI upload is future work", fixed = TRUE)
+  expect_match(html, "prepared collection ZIP", ignore.case = TRUE)
+  expect_match(html, "Live audio transcription: off.", fixed = TRUE)
+  expect_false(hosted_audio_enabled())
   expect_match(html, "verified locally", fixed = TRUE)
   state_html <- paste(as.character(state_tab_ui(analysis)), collapse = "\n")
   expect_match(state_html, "module1_upload_context", fixed = TRUE)
@@ -503,7 +511,7 @@ test_that("privacy note and limitations are visible in the upload UI", {
   expect_match(trans_html, "Synthetic STATE_CASES oracle", fixed = TRUE)
   expect_match(trans_html, "periodicity_lag vs previous-window", fixed = TRUE)
   expect_match(trans_html, "State vs generic MIDI change", fixed = TRUE)
-  expect_match(trans_html, "input.data_source != &#39;upload&#39;", fixed = TRUE)
+  expect_match(trans_html, "input.data_source == &#39;builtin&#39;", fixed = TRUE)
   plot_at <- regexpr("trans_step11_plot", trans_html, fixed = TRUE)
   ref_at <- regexpr("Committed example plot", trans_html, fixed = TRUE)
   legacy_at <- regexpr("trans_table", trans_html, fixed = TRUE)
@@ -513,9 +521,7 @@ test_that("privacy note and limitations are visible in the upload UI", {
 })
 
 test_that("the local CLI export loads when midi-symmetry is installed", {
-  bin <- Sys.which("midi-symmetry")
-  skip_if(!nzchar(bin), "midi-symmetry is not on PATH")
-  sample <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  sample <- sample_midi_path()
   out <- tempfile("cli-export-")
   dir.create(out)
   result <- run_state_export(sample, out, "symmetric", "symmetric.mid")

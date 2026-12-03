@@ -1,0 +1,24 @@
+{
+  "app_directory": "shiny",
+  "runtime": [
+    "shiny",
+    "bslib",
+    "ggplot2",
+    "dplyr",
+    "tibble",
+    "tidyr",
+    "readr",
+    "jsonlite",
+    "DT",
+    "plotly",
+    "scales"
+  ],
+  "tests_only": ["testthat"],
+  "publish_machine_only": ["rsconnect"],
+  "not_part_of_this_app": [
+    "basic-pitch",
+    "onnxruntime",
+    "Python transcription checkpoints"
+  ],
+  "notes": "Runtime packages are what the published app loads. rsconnect is used only on the machine that publishes. Transcription libraries stay on the local batch machine."
+}

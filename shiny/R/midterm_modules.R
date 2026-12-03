@@ -703,6 +703,8 @@ structural_song_frame <- function(analysis) {
 structural_source_label <- function(analysis) {
   songs <- analysis$songs
   if (!is.null(songs) && nrow(songs) > 0) {
+    path <- attr(songs, "source_path")
+    if (!is.null(path) && nzchar(path)) return(path)
     return("analysis/features/songs.csv")
   }
   "analysis/popularity/joined.csv"

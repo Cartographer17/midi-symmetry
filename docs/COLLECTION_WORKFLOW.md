@@ -1,0 +1,115 @@
+# Collection workflow
+
+This note describes how a set of pieces moves from files on disk into the Shiny app, what the timing labels mean, and how to publish the app. It does not change score definitions, thresholds, or the reference-corpus values.
+
+## What a collection is
+
+A collection is a set of individually analyzed pieces. Each piece has its own directory with one `song.csv` row, `states.csv`, `transitions.csv`, and `manifest.json`. The collection root holds `collection_manifest.json` and an `items/` directory. It does not hold a combined `song.csv`. The bundle loader expects one song row per directory.
+
+Two identifiers are kept apart:
+
+- `source_id` is the recording. Several transcriptions of one recording share it.
+- `item_id` is one analysis version. It is stable for the same source, method, and input bytes, and it is different when the method differs.
+
+A failed item is recorded with an error and does not remove items that succeeded. A ZIP that cannot be read, or that contains no ready item, does not replace a collection already on screen. The message is shown next to the import control. A successful import replaces the collection and closes the piece that was open. An Open action that cannot load a piece shows its message next to that button.
+
+## Prepare it locally
+
+Jobs are a CSV with at least `path` and `source_id`. Optional columns include `kind` (`midi`, `audio`, or `saved_midi`), `transcription_method`, `transcription_version`, `model_id`, `decoding_json`, `result_origin`, `group`, `attribution`, `timing_source`, and `velocity_policy`.
+
+`result_origin` is one of `newly_processed`, `imported`, `cached`, or `reference`. Group labels are optional. An imported piece with no group is shown as Ungrouped, so it stays in the comparison instead of disappearing behind a previous Rock or Pop selection. A collection with only one group, including a collection that is entirely Ungrouped, can still be inspected and downloaded. That view is a summary of the group, not a comparison of a group with itself.
+
+```bash
+midi-symmetry collection-batch \
+  --jobs jobs.csv \
+  --out-dir /tmp/my-collection \
+  --zip /tmp/my-collection.zip
+```
+
+MIDI, including saved Onsets and Frames or MT3 files, goes straight to the existing per-piece exporter. Audio goes through one Basic Pitch session for the whole batch when `--basic-pitch-model` points at an ONNX checkpoint and `basic-pitch` is installed in that Python environment. The session is created once and reused. The Shiny deployment does not include the checkpoint, the Basic Pitch package, or benchmarking dependencies.
+
+Basic Pitch is Spotify software under the Apache License 2.0. The adapter is `src/midi_symmetry/transcription/basic_pitch.py`. Decode settings are the basic-pitch 0.4.0 library defaults. They are not symmetry thresholds.
+
+The app imports the ZIP. It checks that each ready item's `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` refer to the same item. Ready items can be compared and opened. Failed items stay visible.
+
+Live audio transcription inside the app is off. Installing a transcription package does not turn it on. A hosted worker would have to complete transcription and the symmetry analysis on a real input before that control could be enabled. That has not been done.
+
+On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
+
+## What the app compares
+
+Across songs has two layers.
+
+The structural scatter is the full reference table. An uploaded MIDI is drawn as an overlay and is not included in the pair count, Pearson r, or Spearman rho.
+
+The comparison below it is the active dataset. Choose the reference corpus or an imported collection, a measurement, two groups, and an optional text filter. The distribution, the usable observation counts, the two medians, their difference (group B minus group A), the piece table, and the measurement download all use that filtered set. Sorting the table does not change the set. The table's own search box is off so it cannot drift from the filter.
+
+Selecting pieces for a side-by-side comparison, or opening one piece in Symmetry state and Transitions, does not change the two groups. Reference-corpus rows are summaries. They do not have per-piece state files. A ready collection item loads through the same bundle reader as a one-file analysis, and the screen labels it newly processed, imported, cached, or reference.
+
+On the reference corpus the useful group contrast is genre. Rock and Pop are the default. Blank genre is not a group. Counts below are usable finite observations for the selected measurement, not a claim about every row in the extract.
+
+## Measurements
+
+Each offered measurement has a definition, a range, and a kind.
+
+Pitch-class distribution scores describe a histogram of pitch classes. Shuffling a melody can leave them high. Sequential melodic transposition and inversion describe an ordered melody. They are different measurements and are not renamed into each other.
+
+Equal-time form scores slice each piece's own note span. They do not use the bar grid.
+
+## Timing
+
+The analyzer reads note times as quarter-note beats from MIDI ticks (`ticks / ticks_per_beat`). A tempo event changes how those beats map to seconds. Changing only the tempo event does not move the ticks, so it does not repair beat positions. A conversion onto a new beat grid has to keep each note's time in seconds and write new tick positions from the new tempo.
+
+Timing source is one of:
+
+| Label | Meaning |
+| --- | --- |
+| `supplied` | The MIDI file contained both a tempo event and a time-signature event. |
+| `verified` | The caller explicitly marked the grid as checked. The analyzer still reads ticks. This label is never inferred. |
+| `assumed-default` | The file is a transcription, or an original MIDI file was missing tempo or meter. A common library default is 120 BPM and 4/4. That default is not a recovered tempo or meter. |
+
+Where the grid is assumed, beat-class scores and the aggregates that include them are not interpreted as verified beat or bar contrasts. The piece table can still show the stored numbers, with that restriction written on the row. Pitch-class distributions, sequential melodic scores, and equal-time form scores stay available. The reference extract is labeled `supplied` because those scores were computed from each file's stored MIDI timing. This view does not re-estimate that tempo.
+
+A file with more than one tempo event is not eligible for a cross-version alignment claim. The shared-seconds calculation uses one tempo, so it does not describe a tempo change, and it does not show that two versions are the same excerpt of a recording. Same source id means the versions were labeled as one recording. It is not evidence that the excerpts match.
+
+## Versions of one recording
+
+Window numbers are not a shared clock. The state analyzer divides each item's own span from its first note to its last note into eight equal parts. The same window number on two transcriptions is the same audio interval only when both files have a single tempo and the boundaries agree in seconds under those tempos. Seconds are `beats × (60 / tempo_bpm)` using that one tempo. If the tempo is an assumed default, the match is under that assumption. A tempo change, or two different excerpts of one recording, is not covered by that calculation.
+
+Method disagreement on a matched window is disagreement. It is not automatically an error, and it is not ground truth. Versions of one recording stay distinct from independent pieces.
+
+Eight windows is the current analyzer setting. This workflow does not claim that eight is optimal.
+
+Velocity weighting follows the analyzer's existing duration-by-velocity weight. The collection records whether that velocity came from the MIDI file, from a transcription amplitude written into MIDI velocity, or from a saved MIDI file as stored. The formula is unchanged.
+
+## Publish to shinyapps.io
+
+Publish from the repository root after `rsconnect::setAccountInfo(...)` on the machine that holds the account credentials. This repository does not contain those credentials, and the publish command is not run from here.
+
+```bash
+Rscript scripts/deploy_shinyapps.R ACCOUNT APP_NAME
+```
+
+`ACCOUNT` and `APP_NAME` are the shinyapps.io account and the application name you choose. After that command succeeds, the public address has this form:
+
+`https://ACCOUNT.shinyapps.io/APP_NAME/`
+
+That address is a placeholder until the publish succeeds. Do not treat it as a live site before then.
+
+Required R packages for the running app are listed in `shiny/r-package-manifest.json` and installed locally by `Rscript shiny/install.R`. The machine that publishes also needs the `rsconnect` package. Tests need `testthat`, which is not required inside the published app.
+
+The `shiny/` directory is the app. It includes the song table and `data/validation/feature_correlations.csv`, so a copy of that directory can boot without the rest of the repository. Check that with:
+
+```bash
+bash scripts/check_isolated_shiny.sh
+```
+
+The directory is about 8 MB, most of it the song table and the existing validation figures. Loading the 2,481-row song table and the plot widgets is modest. A default shinyapps.io instance (1 GB) is enough for this app. Do not upload ONNX checkpoints, audio, or the Python environment with the app. The published app serves the reference corpus and imported collections. It does not run Basic Pitch, and the one-file MIDI upload cannot call the Python engine there.
+
+## Presenter path
+
+1. Import a prepared collection ZIP from the data-source control, or stay on the reference corpus.
+2. On Across songs, read the measurement definition, then compare two groups. For the corpus, start with Rock and Pop.
+3. Read the observation counts, the two medians, and the median difference. Open the piece table under the plot and confirm it is the same set.
+4. Select one ready collection item and open it. Symmetry state and Transitions show that item's own windows. The group medians stay put.
+5. Select several items and download the measurement table. For collection items, also download their analysis files.
