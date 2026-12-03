@@ -42,6 +42,9 @@ test_that("each preset keeps the table, the plot, and the download on the same r
   expect_true(all(hist$rows$history_status != "stored"))
   expect_true(all(is.na(hist$rows$coverage)))
   expect_match(hist$guidance, "not the generic", fixed = TRUE)
+  expect_match(hist$guidance, "Longest unchanged dominant label, in windows.", fixed = TRUE)
+  expect_match(hist$guidance, "Occupy membership changes.", fixed = TRUE)
+  expect_match(hist$guidance, "the share of windows with a recorded count that contain any supported active group", fixed = TRUE)
   expect_equal(sort(history_plot(hist$rows)$data$item_id), sort(hist$plot_ids))
 
   pairs <- transcription_context(df, "pitch_transpositional_symmetry", "")
@@ -173,4 +176,116 @@ test_that("presets render for the reference corpus and a demo collection", {
     expect_true(any(hist$rows$history_status == "stored"))
     expect_true(same_context(hist))
   })
+})
+
+test_that("the selector and the measurement download follow the active question", {
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_preset = "distribution",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Rock",
+      cmp_group_b = "Pop",
+      cmp_query = "",
+      cmp_inspect = character(),
+      struct_x = "rhythmic_rotational_symmetry",
+      struct_y = "pitch_transpositional_symmetry"
+    )
+    session$flushReact()
+    session$flushReact()
+    dist <- collection_api$preset_state()
+    dist_ids <- sort(dist$table_ids)
+    expect_equal(sort(collection_api$inspect_choices()), dist_ids)
+    dist_file <- readr::read_csv(output$cmp_dl_measurements, show_col_types = FALSE, guess_max = Inf)
+    expect_equal(sort(dist_file$item_id), dist_ids)
+    expect_equal(nrow(dist_file), 491L)
+
+    session$setInputs(cmp_preset = "relationships")
+    session$flushReact()
+    session$flushReact()
+    rel <- collection_api$preset_state()
+    rel_ids <- sort(rel$table_ids)
+    expect_gt(length(rel_ids), length(dist_ids))
+    expect_equal(sort(collection_api$inspect_choices()), rel_ids)
+    rel_file <- readr::read_csv(output$cmp_dl_measurements, show_col_types = FALSE, guess_max = Inf)
+    expect_equal(sort(rel_file$item_id), rel_ids)
+    expect_equal(sort(preset_export_frame(rel)$item_id), rel_ids)
+  })
+})
+
+test_that("an assumed beat grid withholds the cumulative curve, the boxes, and the relationship summary together", {
+  df <- tibble::tibble(
+    item_id = c("a", "b", "c"),
+    source_id = c("a", "b", "c"),
+    display_name = c("A", "B", "C"),
+    group_label = c("Rock", "Rock", "Pop"),
+    timing_source = "assumed-default",
+    rhythmic_rotational_symmetry = c(0.2, 0.4, 0.6),
+    pitch_transpositional_symmetry = c(0.1, 0.2, 0.3)
+  )
+  view <- comparison_view(df, "rhythmic_rotational_symmetry", "Rock", "Pop", "", character())
+  rel <- relationship_context(df, "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry", "")
+  expect_false(view$interpret)
+  expect_false(rel$interpret)
+  expect_identical(distribution_plot_gate(view), RESTRICTED_GRID_MESSAGE)
+  expect_identical(measurement_view_gate(rel), RESTRICTED_GRID_MESSAGE)
+  expect_identical(distribution_plot_gate(view), measurement_view_gate(rel))
+  expect_true(is.na(rel$pearson))
+  expect_true(is.na(rel$spearman))
+  expect_equal(length(rel$table_ids), 3L)
+
+  allowed <- relationship_context(df, "pitch_transpositional_symmetry", "pitch_transpositional_symmetry", "")
+  expect_true(allowed$interpret)
+  expect_identical(measurement_view_gate(allowed), "show")
+  pitch <- comparison_view(df, "pitch_transpositional_symmetry", "Rock", "Pop", "", character())
+  expect_true(pitch$interpret)
+  expect_identical(distribution_plot_gate(pitch), "show")
+})
+
+test_that("two items under one transcription method stay ambiguous and both ids are exported", {
+  df <- tibble::tibble(
+    item_id = c("mt3_early", "mt3_late", "frames_only"),
+    source_id = c("rec", "rec", "rec"),
+    display_name = c("MT3 early", "MT3 late", "Frames"),
+    transcription_method = c("mt3", "mt3", "onsets_and_frames"),
+    pitch_transpositional_symmetry = c(0.2, 0.8, 0.5),
+    timing_source = "supplied",
+    group_label = "Piano"
+  )
+  pairs <- transcription_context(df, "pitch_transpositional_symmetry", "")
+  expect_equal(nrow(pairs$rows), 1L)
+  expect_match(pairs$rows$pair_status, "Ambiguous", fixed = TRUE)
+  expect_match(pairs$rows$pair_status, "Choose the exact items", fixed = TRUE)
+  expect_true(is.na(pairs$rows$difference))
+  exported <- preset_export_frame(pairs)
+  expect_true(all(c("mt3_early", "mt3_late") %in% strsplit(exported$item_id_a, ";", fixed = TRUE)[[1]] |
+    c("mt3_early", "mt3_late") %in% trimws(strsplit(exported$item_id_a, ";", fixed = TRUE)[[1]])))
+  ids <- trimws(unlist(strsplit(c(exported$item_id_a, exported$item_id_b), ";", fixed = TRUE)))
+  expect_equal(sort(ids), sort(c("mt3_early", "mt3_late", "frames_only")))
+  expect_false(identical(exported$item_id_a, "mt3_early"))
+  expect_true(is.na(exported$open_a) || !nzchar(exported$open_a))
+
+  exact <- df[c(1, 3), , drop = FALSE]
+  chosen <- transcription_context(exact, "pitch_transpositional_symmetry", "")
+  expect_false(grepl("Ambiguous", chosen$rows$pair_status))
+  expect_equal(chosen$rows$difference, 0.3)
+  expect_equal(sort(c(chosen$rows$item_id_a, chosen$rows$item_id_b)), sort(c("mt3_early", "frames_only")))
+})
+
+test_that("active proportion counts only a supported group, and the run label is the unchanged dominant", {
+  states <- tibble::tibble(
+    window_index = 0:3,
+    n_notes = c(2, 2, 0, NA),
+    n_active = c(1, 1, 0, NA),
+    dominant_g = c("repetition", "repetition", "none", NA)
+  )
+  transitions <- tibble::tibble(
+    occupy_membership_change = c("initial", "none", "contracted", NA)
+  )
+  metrics <- history_metrics(states, transitions)
+  expect_equal(metrics$active_proportion, 2 / 3)
+  expect_equal(metrics$longest_confirmed_run, 2L)
+  expect_equal(metrics$membership_changes, 1L)
+  expect_match(metrics$membership_note, "Occupy membership changes.", fixed = TRUE)
 })

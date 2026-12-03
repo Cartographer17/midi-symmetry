@@ -32,6 +32,37 @@ BEAT_GRID_MEASUREMENTS <- c(
 
 WINDOW_ALIGNMENT_TOLERANCE_S <- 0.05
 
+# Shown instead of a beat or bar plot when any piece in the question uses an assumed grid.
+RESTRICTED_GRID_MESSAGE <- "Beat and bar comparison restricted for an assumed default grid."
+
+timing_qualification <- function(df, keys) {
+  keys <- unique(as.character(keys %||% character()))
+  keys <- keys[!is.na(keys) & nzchar(keys)]
+  beat <- length(keys) > 0 && any(vapply(keys, function(key) {
+    isTRUE(measurement_info(key)$beat_dependent)
+  }, logical(1)))
+  assumed <- is.data.frame(df) && nrow(df) > 0 && "timing_source" %in% names(df) &&
+    any(df$timing_source == "assumed-default", na.rm = TRUE)
+  restricted <- isTRUE(beat) && isTRUE(assumed)
+  list(
+    interpret = !restricted,
+    restriction = if (restricted) RESTRICTED_GRID_MESSAGE else NULL
+  )
+}
+
+distribution_plot_gate <- function(view) {
+  if (!isTRUE(view$ok)) return("No active comparison.")
+  if (!isTRUE(view$interpret)) return(RESTRICTED_GRID_MESSAGE)
+  if (is.null(view$records) || !nrow(view$records)) return("No finite values in the selected groups.")
+  "show"
+}
+
+measurement_view_gate <- function(result) {
+  if (!isTRUE(result$ok)) return(result$message %||% "No active comparison.")
+  if (isFALSE(result$interpret)) return(RESTRICTED_GRID_MESSAGE)
+  "show"
+}
+
 measurement_kind <- function(key) {
   if (key %in% c(
     "pitch_transpositional_symmetry", "pitch_inversion_symmetry",
@@ -845,10 +876,10 @@ collection_comparison_ui <- function(analysis) {
       h2("Compare a dataset"),
       p(
         class = "ms-prose",
-        "Choose the reference corpus or an imported collection. Plots, the median summary,",
-        " the piece table, and the measurement download all use that dataset after the text filter",
-        " and the two selected groups. Choosing pieces for a side-by-side comparison, or opening",
-        " one piece in Symmetry state and Transitions, does not change those groups."
+        "Choose the reference corpus or an imported collection, then one question.",
+        " The piece selector, the measurement download, the side-by-side rows, the analysis files,",
+        " and Open in Modules 1 and 2 use that question's own pieces.",
+        " Group A and group B apply only to the spread question."
       ),
       p(
         class = "ms-prose",
@@ -1111,21 +1142,59 @@ register_collection <- function(input, output, session, analysis) {
     )
   })
 
-  record_signature <- reactive({
-    view <- current_view()
-    if (!isTRUE(view$ok) || !nrow(view$records)) return("")
-    paste(view$records$item_id, collapse = "\n")
+  inspect_choices <- reactiveVal(character())
+  action_signature <- reactive({
+    paste(c(preset_name(), preset_selector_ids(preset_state())), collapse = "\n")
+  })
+  piece_frame <- reactive({
+    result <- preset_state()
+    ids <- preset_selector_ids(result)
+    exported <- preset_export_frame(result)
+    if (!is.null(exported) && nrow(exported) && "bundle_dir" %in% names(exported) &&
+        !"item_id_a" %in% names(exported) && "item_id" %in% names(exported)) {
+      return(exported[as.character(exported$item_id) %in% ids, , drop = FALSE])
+    }
+    base <- filtered_rows()
+    if (is.null(base) || !nrow(base) || !"item_id" %in% names(base)) return(tibble::tibble())
+    base[as.character(base$item_id) %in% ids, , drop = FALSE]
+  })
+  selected_pieces <- reactive({
+    frame <- piece_frame()
+    if (is.null(frame) || !nrow(frame) || !"item_id" %in% names(frame)) return(tibble::tibble())
+    ids <- intersect(
+      as.character(input$cmp_inspect %||% character()),
+      preset_selector_ids(preset_state())
+    )
+    frame[as.character(frame$item_id) %in% ids, , drop = FALSE]
   })
 
-  observeEvent(record_signature(), {
-    view <- current_view()
-    if (!isTRUE(view$ok)) return()
-    ids <- as.character(view$records$item_id)
-    labels <- as.character(view$records$display_name)
-    labels[is.na(labels) | !nzchar(labels)] <- ids[is.na(labels) | !nzchar(labels)]
+  observeEvent(action_signature(), {
+    result <- preset_state()
+    ids <- preset_selector_ids(result)
+    labels <- ids
+    named_from <- function(frame) {
+      if (is.null(frame) || !nrow(frame) || !"display_name" %in% names(frame) || !"item_id" %in% names(frame)) {
+        return(NULL)
+      }
+      stats::setNames(as.character(frame$display_name), as.character(frame$item_id))
+    }
+    lookup <- if ("item_id_a" %in% names(preset_export_frame(result))) named_from(filtered_rows()) else named_from(preset_export_frame(result))
+    if (!is.null(lookup)) {
+      hit <- lookup[ids]
+      hit <- as.character(hit)
+      missing <- is.na(hit) | !nzchar(hit)
+      hit[missing] <- ids[missing]
+      labels <- hit
+    }
+    inspect_choices(ids)
     selected <- intersect(as.character(input$cmp_inspect %||% character()), ids)
-    updateSelectizeInput(session, "cmp_inspect", choices = stats::setNames(ids, labels), selected = selected)
-  }, ignoreInit = TRUE)
+    updateSelectizeInput(
+      session, "cmp_inspect",
+      choices = stats::setNames(ids, labels),
+      selected = selected,
+      server = TRUE
+    )
+  }, ignoreInit = FALSE)
 
   output$collection_import_status <- renderUI({
     if (!identical(input$data_source, "collection")) return(NULL)
@@ -1234,12 +1303,9 @@ register_collection <- function(input, output, session, analysis) {
 
   output$cmp_plot <- plotly::renderPlotly({
     view <- current_view()
-    if (!isTRUE(view$ok)) return(empty_plot("No active comparison."))
-    if (!isTRUE(view$interpret)) {
-      return(empty_plot("Beat and bar comparison restricted for an assumed default grid."))
-    }
+    gate <- distribution_plot_gate(view)
+    if (!identical(gate, "show")) return(empty_plot(gate))
     records <- view$records
-    if (!nrow(records)) return(empty_plot("No finite values in the selected groups."))
     records$hover <- paste0(
       records$display_name, "<br>",
       "group ", records$group_label, "<br>",
@@ -1251,7 +1317,8 @@ register_collection <- function(input, output, session, analysis) {
 
   output$cmp_ecdf <- plotly::renderPlotly({
     view <- current_view()
-    if (!isTRUE(view$ok) || !nrow(view$records)) return(empty_plot("No pieces in this comparison."))
+    gate <- distribution_plot_gate(view)
+    if (!identical(gate, "show")) return(empty_plot(gate))
     plotly::ggplotly(distribution_ecdf_plot(view$records))
   })
 
@@ -1276,19 +1343,22 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   output$cmp_side <- renderUI({
-    view <- current_view()
-    if (!isTRUE(view$ok)) return(NULL)
-    if (!nrow(view$side)) {
-      return(p("Select pieces from the filtered comparison to put their measurement side by side. The group medians stay as they are."))
+    picked <- selected_pieces()
+    if (is.null(picked) || !nrow(picked)) {
+      return(p("Select pieces from the active question to put them side by side. The question's other rows stay as they are."))
     }
-    rows <- lapply(seq_len(nrow(view$side)), function(i) {
-      row <- view$side[i, ]
+    rows <- lapply(seq_len(nrow(picked)), function(i) {
+      row <- picked[i, ]
+      value <- if ("value" %in% names(row)) row$value else NA_real_
+      group <- if ("group_label" %in% names(row)) row$group_label else ""
+      origin <- if ("result_origin" %in% names(row)) row$result_origin else ""
+      timing <- if ("timing_source" %in% names(row)) row$timing_source else ""
       tags$tr(
         tags$td(row$display_name),
-        tags$td(row$group_label),
-        tags$td(row$result_origin),
-        tags$td(row$timing_source),
-        tags$td(fmt_num(row$value))
+        tags$td(group),
+        tags$td(origin),
+        tags$td(timing),
+        tags$td(fmt_num(value))
       )
     })
     tagList(
@@ -1360,16 +1430,22 @@ register_collection <- function(input, output, session, analysis) {
   output$cmp_dl_measurements <- downloadHandler(
     filename = function() "comparison_measurements.csv",
     content = function(file) {
-      view <- current_view()
-      shiny::validate(shiny::need(isTRUE(view$ok), "No active comparison."))
-      write_view_csv(view$download, file)
+      result <- preset_state()
+      show <- preset_export_frame(result)
+      shiny::validate(shiny::need(
+        isTRUE(result$ok) && !is.null(show) && nrow(show) > 0,
+        result$message %||% "This question has no rows to download."
+      ))
+      atomic <- vapply(show, is.atomic, logical(1))
+      write_view_csv(show[, atomic, drop = FALSE], file)
+      refuse_empty_download(file)
     }
   )
   output$cmp_side_ready <- renderText({
-    if (isTRUE(side_export_ready(current_view())$ok)) "TRUE" else "FALSE"
+    if (isTRUE(side_export_ready(list(ok = isTRUE(preset_state()$ok), side = selected_pieces()))$ok)) "TRUE" else "FALSE"
   })
   output$cmp_bundle_ready <- renderText({
-    if (isTRUE(bundle_export_ready(current_view())$ok)) "TRUE" else "FALSE"
+    if (isTRUE(bundle_export_ready(list(ok = isTRUE(preset_state()$ok), side = selected_pieces()))$ok)) "TRUE" else "FALSE"
   })
   outputOptions(output, "cmp_side_ready", suspendWhenHidden = FALSE)
   outputOptions(output, "cmp_bundle_ready", suspendWhenHidden = FALSE)
@@ -1377,7 +1453,7 @@ register_collection <- function(input, output, session, analysis) {
   output$cmp_dl_side <- downloadHandler(
     filename = function() "side_by_side_measurements.csv",
     content = function(file) {
-      ready <- side_export_ready(current_view())
+      ready <- side_export_ready(list(ok = isTRUE(preset_state()$ok), side = selected_pieces()))
       shiny::validate(shiny::need(isTRUE(ready$ok), ready$message))
       write_view_csv(ready$rows, file)
       refuse_empty_download(file)
@@ -1386,15 +1462,15 @@ register_collection <- function(input, output, session, analysis) {
   output$cmp_dl_bundles <- downloadHandler(
     filename = function() "selected_analysis.zip",
     content = function(file) {
-      view <- current_view()
-      ready <- bundle_export_ready(view)
+      picked <- selected_pieces()
+      ready <- bundle_export_ready(list(ok = isTRUE(preset_state()$ok), side = picked))
       shiny::validate(shiny::need(isTRUE(ready$ok), ready$message))
       dirs <- ready$dirs
       stage <- tempfile("analysis-zip-")
       dir.create(stage)
       on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
       for (dir in dirs) {
-        item_id <- view$side$item_id[match(dir, view$side$bundle_dir)][[1]]
+        item_id <- picked$item_id[match(dir, picked$bundle_dir)][[1]]
         target <- stage_export_dir(stage, item_id)
         if (is.null(target)) stop("An item id is not safe to export.")
         dir.create(target, recursive = TRUE, showWarnings = FALSE)
@@ -1496,11 +1572,17 @@ register_collection <- function(input, output, session, analysis) {
           tags$li(sprintf("Median recorded play count: %s.", fmt_num(result$median_play_count)))
         )
       },
+      if (!is.null(result$restriction)) div(class = "caveat", p(result$restriction)),
       if (!is.null(result$rows) && "history_status" %in% names(result$rows)) {
-        p(sprintf(
-          "%d pieces have no stored state history. Their coverage, active proportion, and run length stay unknown.",
-          sum(result$rows$history_status != "stored")
-        ))
+        tagList(
+          p("Active proportion is the share of windows with a recorded count that contain any supported active group."),
+          p("Longest unchanged dominant label, in windows."),
+          p("Occupy membership changes."),
+          p(sprintf(
+            "%d pieces have no stored state history. Their coverage, active proportion, and longest unchanged dominant label stay unknown.",
+            sum(result$rows$history_status != "stored")
+          ))
+        )
       },
       if (!is.null(result$rows) && "method_a" %in% names(result$rows)) {
         tagList(
@@ -1531,10 +1613,17 @@ register_collection <- function(input, output, session, analysis) {
       "length_value", "density_value", "score", "history_status", "n_windows",
       "coverage", "active_proportion", "longest_confirmed_run", "membership_changes",
       "piece_a", "piece_b", "method_a", "method_b", "difference", "pair_status",
+      "item_id_a", "item_id_b",
       "hotttnesss_status", "play_count_status", "hotttnesss_value", "play_count_value",
       "year_status", "rel_x", "rel_y"
     ))
-    DT::datatable(show[, keep, drop = FALSE], rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
+    shown <- show[, keep, drop = FALSE]
+    names(shown)[names(shown) == "active_proportion"] <- "Active proportion"
+    names(shown)[names(shown) == "longest_confirmed_run"] <- "Longest unchanged dominant label, in windows."
+    names(shown)[names(shown) == "membership_changes"] <- "Occupy membership changes."
+    names(shown)[names(shown) == "item_id_a"] <- "Compared item A"
+    names(shown)[names(shown) == "item_id_b"] <- "Compared item B"
+    DT::datatable(shown, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
   }
   output$preset_contrast_table <- DT::renderDT(preset_dt(contrast_state()))
   output$preset_history_table <- DT::renderDT(preset_dt(history_state()))
@@ -1542,14 +1631,18 @@ register_collection <- function(input, output, session, analysis) {
   output$preset_relationship_table <- DT::renderDT(preset_dt(relationship_state()))
   output$preset_listening_table <- DT::renderDT(preset_dt(listening_state()))
 
-  render_preset_plot <- function(result, plot_fun) {
+  render_preset_plot <- function(result, plot_fun, qualify = FALSE) {
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
+    if (isTRUE(qualify)) {
+      gate <- measurement_view_gate(result)
+      if (!identical(gate, "show")) return(empty_plot(gate))
+    }
     plotly::ggplotly(plot_fun(result$rows))
   }
-  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(contrast_state(), contrast_plot))
+  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(contrast_state(), contrast_plot, qualify = TRUE))
   output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(history_state(), history_plot))
-  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(transcription_state(), transcription_plot))
-  output$preset_relationship_plot <- plotly::renderPlotly(render_preset_plot(relationship_state(), relationship_plot))
+  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(transcription_state(), transcription_plot, qualify = TRUE))
+  output$preset_relationship_plot <- plotly::renderPlotly(render_preset_plot(relationship_state(), relationship_plot, qualify = TRUE))
   output$preset_listening_plot <- plotly::renderPlotly(render_preset_plot(listening_state(), listening_plot))
 
   output$preset_contrasts <- renderUI(preset_table_ui(contrast_state()))
@@ -1627,22 +1720,23 @@ register_collection <- function(input, output, session, analysis) {
   }
 
   observeEvent(input$cmp_open, {
-    view <- current_view()
     ids <- as.character(input$cmp_inspect %||% character())
     ids <- ids[nzchar(ids)]
+    ids <- intersect(ids, preset_selector_ids(preset_state()))
     if (length(ids) != 1) {
-      collection_state$open_message <- "Select exactly one piece to open in Symmetry state and Transitions."
+      collection_state$open_message <- "Select exactly one piece from the active question to open in Symmetry state and Transitions."
       return()
     }
-    if (!isTRUE(view$ok)) {
-      collection_state$open_message <- view$message
-      return()
-    }
-    open_piece_id(ids, view$records)
+    open_piece_id(ids, piece_frame())
   }, ignoreInit = TRUE)
 
   observeEvent(input$preset_open_piece, {
-    open_piece_id(as.character(input$preset_open_piece), filtered_rows())
+    id <- as.character(input$preset_open_piece)
+    if (!id %in% preset_selector_ids(preset_state())) {
+      collection_state$open_message <- "That piece is not in the active question."
+      return()
+    }
+    open_piece_id(id, piece_frame())
   }, ignoreInit = TRUE)
 
   using_item <- reactive({
@@ -1654,6 +1748,7 @@ register_collection <- function(input, output, session, analysis) {
     using_item = using_item,
     current_view = current_view,
     preset_state = preset_state,
-    filtered_rows = filtered_rows
+    filtered_rows = filtered_rows,
+    inspect_choices = inspect_choices
   )
 }

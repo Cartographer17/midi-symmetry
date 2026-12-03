@@ -21,6 +21,29 @@ same_context <- function(result) {
     identical(result$table_ids, result$download_ids)
 }
 
+preset_export_frame <- function(result) {
+  if (!isTRUE(result$ok)) return(tibble::tibble())
+  if (!is.null(result$records)) return(result$records)
+  if (is.null(result$rows)) return(tibble::tibble())
+  result$rows
+}
+
+# Piece ids the selector, side-by-side, analysis files, and Open action may use.
+# Pair tables name those pieces in item_id_a and item_id_b, including every
+# version when a method is ambiguous.
+preset_selector_ids <- function(result) {
+  rows <- preset_export_frame(result)
+  if (is.null(rows) || !nrow(rows)) return(character())
+  if ("item_id_a" %in% names(rows)) {
+    raw <- c(as.character(rows$item_id_a), as.character(rows$item_id_b))
+    parts <- unlist(strsplit(raw, ";", fixed = TRUE), use.names = FALSE)
+    parts <- trimws(parts)
+    parts <- parts[!is.na(parts) & nzchar(parts)]
+    return(unique(parts))
+  }
+  as.character(rows$item_id)
+}
+
 finite_num <- function(x) {
   vals <- suppressWarnings(as.numeric(x))
   vals[is.finite(vals)]
@@ -125,6 +148,7 @@ contrast_context <- function(df, measurement, length_col = "duration_seconds",
   rows$length_control <- length_col
   rows$density_control <- density_col
   ids <- preset_ids(rows)
+  qual <- timing_qualification(filtered, measurement)
   list(
     ok = TRUE,
     message = NULL,
@@ -138,7 +162,9 @@ contrast_context <- function(df, measurement, length_col = "duration_seconds",
       sprintf("%d pieces are shorter and less dense, %d are longer and denser, and %d lack a length or density.",
               sum(short), sum(long), sum(!known)),
       sprintf("The shortlist keeps up to %d extremes on each side, ordered by length.", k),
-      "The table, the plot, and the download are this shortlist."
+      "The table, the plot, and the download are this shortlist.",
+      "Length and density are not beat or bar scores.",
+      if (!is.null(qual$restriction)) paste(qual$restriction, "The score comparison is withheld.") else "A beat or bar score on this shortlist is withheld when any piece uses an assumed default grid."
     ),
     rows = rows,
     plot_ids = ids,
@@ -150,7 +176,9 @@ contrast_context <- function(df, measurement, length_col = "duration_seconds",
     n_long = sum(long),
     n_missing = sum(!known),
     median_short = if (any(short & is.finite(score))) stats::median(score[short & is.finite(score)]) else NA_real_,
-    median_long = if (any(long & is.finite(score))) stats::median(score[long & is.finite(score)]) else NA_real_
+    median_long = if (any(long & is.finite(score))) stats::median(score[long & is.finite(score)]) else NA_real_,
+    interpret = qual$interpret,
+    restriction = qual$restriction
   )
 }
 
@@ -181,7 +209,12 @@ history_metrics <- function(states, transitions) {
     known <- is.finite(active)
     out$active_known <- sum(known)
     out$active_unknown <- sum(!known)
-    if (any(known)) out$active_proportion <- mean(active[known] > 0)
+    if ("dominant_g" %in% names(states) && any(known)) {
+      group <- as.character(states$dominant_g)
+      supported <- !is.na(group) & nzchar(group) & !group %in% c("none", "unobserved", "unknown")
+      contains <- known & active > 0 & supported
+      out$active_proportion <- mean(contains[known])
+    }
   }
   if (all(c("window_index", "n_active", "dominant_g") %in% names(states))) {
     ord <- order(suppressWarnings(as.integer(states$window_index)))
@@ -223,7 +256,7 @@ history_metrics <- function(states, transitions) {
       "expanded", "contracted", "partial_reconfiguration", "total_reconfiguration"
     ))
     out$membership_note <- sprintf(
-      "Counted only for expanded, contracted, partial, and total membership changes. %d transition rows have no membership label and stay unknown. Window numbers are not compared across pieces.",
+      "Occupy membership changes. Counted only for expanded, contracted, partial, and total membership changes. %d transition rows have no membership label and stay unknown. Window numbers are not compared across pieces.",
       sum(!known)
     )
   }
@@ -295,14 +328,16 @@ history_context <- function(df, text = "") {
     question = "What local symmetry histories are actually stored for these pieces?",
     guidance = paste(
       "Coverage is the share of windows with a recorded note count that contain at least one note.",
-      "Active proportion is the share of windows with a recorded active-group count above zero.",
-      "A missing count stays unknown. It is not treated as zero.",
-      "The longest confirmed run is consecutive window numbers, within this piece only, where an active label is actually recorded.",
+      "Active proportion is the share of windows with a recorded count that contain any supported active group.",
+      "A missing count stays unknown. It is not treated as zero. A count without a supported group label stays out of the share.",
+      "Longest unchanged dominant label, in windows. That is consecutive window numbers, within this piece only, where the recorded dominant label does not change.",
       "Eight windows divide each piece's own first-to-last-note span. The same window number on two pieces is not the same moment.",
-      "Membership changes use the factorized occupy membership field. They are not the legacy transition label and not the generic B_t baseline.",
+      "Occupy membership changes. They use the factorized occupy membership field. They are not the legacy transition label and not the generic B_t baseline.",
+      "These history counts are not beat or bar scores. An assumed tempo does not rewrite them.",
       sprintf("%d pieces in this filter have a stored history. %d do not, and the table says so.",
               sum(rows$history_status == "stored"), sum(rows$history_status != "stored"))
     ),
+    interpret = TRUE,
     rows = rows,
     plot_ids = ids,
     table_ids = ids,
@@ -334,6 +369,7 @@ transcription_context <- function(df, measurement, text = "") {
   }
   filtered$pair_method <- method_label(if ("transcription_method" %in% names(filtered)) filtered$transcription_method else NA)
   filtered$pair_score <- suppressWarnings(as.numeric(filtered[[measurement]]))
+  qual <- timing_qualification(filtered, measurement)
   sources <- unique(as.character(filtered$source_id))
   pair_rows <- lapply(sources, function(source_id) {
     block <- filtered[!is.na(filtered$source_id) & as.character(filtered$source_id) == source_id, , drop = FALSE]
@@ -347,7 +383,11 @@ transcription_context <- function(df, measurement, text = "") {
         method_a = paste(unique(block$pair_method), collapse = "; "),
         method_b = NA_character_,
         difference = NA_real_,
-        pair_status = "No second transcription method is available for this recording."
+        pair_status = "No second transcription method is available for this recording.",
+        item_id_a = paste(as.character(block$item_id), collapse = "; "),
+        item_id_b = NA_character_,
+        open_a = NA_character_,
+        open_b = NA_character_
       ))
     }
     methods <- sort(methods)
@@ -355,25 +395,36 @@ transcription_context <- function(df, measurement, text = "") {
     for (i in seq_along(methods)) {
       for (j in seq_along(methods)) {
         if (j <= i) next
-        a <- block[block$pair_method == methods[[i]], , drop = FALSE][1, ]
-        b <- block[block$pair_method == methods[[j]], , drop = FALSE][1, ]
-        diff <- b$pair_score[[1]] - a$pair_score[[1]]
-        status <- if (is.finite(diff)) {
+        a_rows <- block[block$pair_method == methods[[i]], , drop = FALSE]
+        b_rows <- block[block$pair_method == methods[[j]], , drop = FALSE]
+        ambiguous <- nrow(a_rows) != 1L || nrow(b_rows) != 1L
+        diff <- NA_real_
+        if (!ambiguous && isTRUE(qual$interpret)) {
+          diff <- b_rows$pair_score[[1]] - a_rows$pair_score[[1]]
+          if (!is.finite(diff)) diff <- NA_real_
+        }
+        status <- if (ambiguous) {
+          "Ambiguous: more than one item uses this method. Choose the exact items before a difference is reported."
+        } else if (!isTRUE(qual$interpret)) {
+          paste(RESTRICTED_GRID_MESSAGE, "The difference is withheld. Window numbers are not compared.")
+        } else if (is.finite(diff)) {
           "Difference is method B minus method A. Window numbers are not compared."
         } else {
           "The difference is unavailable because one or both scores are missing."
         }
-        pairs[[length(pairs) + 1]] <- tibble::tibble(
+        pairs[[length(pairs) + 1L]] <- tibble::tibble(
           item_id = paste(source_id, methods[[i]], methods[[j]], sep = "__"),
           source_id = source_id,
-          piece_a = as.character(a$display_name[[1]]),
-          piece_b = as.character(b$display_name[[1]]),
+          piece_a = paste(as.character(a_rows$display_name), collapse = "; "),
+          piece_b = paste(as.character(b_rows$display_name), collapse = "; "),
           method_a = methods[[i]],
           method_b = methods[[j]],
-          difference = if (is.finite(diff)) diff else NA_real_,
+          difference = diff,
           pair_status = status,
-          open_a = as.character(a$item_id[[1]]),
-          open_b = as.character(b$item_id[[1]])
+          item_id_a = paste(as.character(a_rows$item_id), collapse = "; "),
+          item_id_b = paste(as.character(b_rows$item_id), collapse = "; "),
+          open_a = if (ambiguous) NA_character_ else as.character(a_rows$item_id[[1]]),
+          open_b = if (ambiguous) NA_character_ else as.character(b_rows$item_id[[1]])
         )
       }
     }
@@ -386,12 +437,16 @@ transcription_context <- function(df, measurement, text = "") {
     message = NULL,
     question = "Where do different transcriptions of the same recording disagree?",
     guidance = paste(
-      "A pair needs one source recording id and two different method labels.",
+      "A pair needs one source recording id and two different method labels, and exactly one item for each method.",
       "A recording with only one method is listed as unavailable. It is not given a zero difference.",
+      "If a method has more than one item, the pair is ambiguous and requires a choice. The export keeps every compared item id. It does not pick the first row.",
       "The difference uses the selected song-level measurement. It does not line up window numbers.",
       "Eight windows are each version's own span. Disagreement is disagreement, not a ground-truth error.",
-      "An assumed tempo is not a recovered tempo, and a file that changes tempo is not placed on one shared clock."
+      "An assumed tempo is not a recovered tempo, and a file that changes tempo is not placed on one shared clock.",
+      if (!is.null(qual$restriction)) qual$restriction else "A beat or bar score is withheld when any piece in this question uses an assumed default grid."
     ),
+    interpret = qual$interpret,
+    restriction = qual$restriction,
     rows = rows,
     plot_ids = ids,
     table_ids = ids,
@@ -417,7 +472,12 @@ relationship_context <- function(df, x, y, text = "") {
   rows$pair_status <- ifelse(is.finite(rows$rel_x) & is.finite(rows$rel_y), "both recorded", "unavailable")
   ids <- preset_ids(rows)
   finite <- rows[rows$pair_status == "both recorded", , drop = FALSE]
-  assoc <- structural_association(tibble::tibble(x = finite$rel_x, y = finite$rel_y), "x", "y")
+  qual <- timing_qualification(filtered, c(x, y))
+  assoc <- if (isTRUE(qual$interpret)) {
+    structural_association(tibble::tibble(x = finite$rel_x, y = finite$rel_y), "x", "y")
+  } else {
+    list(n = nrow(finite), pearson = NA_real_, spearman = NA_real_)
+  }
   list(
     ok = TRUE,
     message = NULL,
@@ -428,8 +488,15 @@ relationship_context <- function(df, x, y, text = "") {
       sprintf("%d pieces have both values. %d are missing at least one and stay in the table as unavailable.",
               nrow(finite), sum(rows$pair_status != "both recorded")),
       "Missing values are not imputed. The full reference scatter, when you are on that extract, remains the 2481-row association and is separate from this filtered summary.",
-      "An uploaded overlay is not added to the reference association."
+      "An uploaded overlay is not added to the reference association.",
+      if (!is.null(qual$restriction)) {
+        paste(qual$restriction, "Pearson r and Spearman rho are withheld, as are the boxes and the cumulative curve for a beat or bar score.")
+      } else {
+        "A beat or bar score is withheld when any piece in this question uses an assumed default grid. Pitch-class, sequential melodic, and equal-time scores stay available."
+      }
     ),
+    interpret = qual$interpret,
+    restriction = qual$restriction,
     rows = rows,
     plot_ids = ids,
     table_ids = ids,
@@ -469,8 +536,10 @@ listening_context <- function(df, text = "") {
       sprintf("%d pieces have a recorded hotttnesss. %d do not.", sum(is.finite(hot)), sum(!is.finite(hot))),
       sprintf("%d pieces have a recorded play count. %d do not.", sum(is.finite(plays)), sum(!is.finite(plays))),
       "Imported pieces are not joined to Million Song Dataset listening fields, so those values stay unknown.",
-      "The reference extract has 2481 track rows and 2307 distinct MIDI hashes. Year values at or below zero are an unknown-year sentinel, not a year of release."
+      "The reference extract has 2481 track rows and 2307 distinct MIDI hashes. Year values at or below zero are an unknown-year sentinel, not a year of release.",
+      "Listening proxies are not beat or bar scores. An assumed tempo does not change them, and it does not turn them into preference."
     ),
+    interpret = TRUE,
     rows = rows,
     plot_ids = ids,
     table_ids = ids,
