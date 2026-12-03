@@ -4,10 +4,11 @@ Local researcher app for the symmetry-state measurements and the legacy 15-score
 
 The app has two data modes:
 
-1. **Built-in reference.** Committed example timelines, validation tables, and the scored corpus (`analysis/features/songs.csv` and the popularity/studies copies).
-2. **Researcher upload.** One MIDI file, analyzed for the current session. Session tables are not written back into the committed corpus.
+1. **Built-in reference.** Committed example timelines, validation tables, and the scored corpus. The deployment copy is `data/songs.csv` and `data/validation/feature_correlations.csv` inside this directory. When the repository is checked out, the app prefers the research extract under `analysis/` and that extract matches the deployment copy.
+2. **One MIDI file,** analyzed for the current session with the local Python engine. Session tables are not written back into the committed corpus. This path needs Python on the machine that runs the app. A standard shinyapps.io process does not provide it.
+3. **Prepared collection.** A ZIP of per-item analysis directories plus `collection_manifest.json`. The app checks that each ready item's song, state, transition, and manifest files refer to the same item. Live audio transcription is off.
 
-The app **does not download LMD**. It does not claim a cloud deployment.
+The app **does not download LMD**. It can be published to shinyapps.io. No live URL is recorded in this repository. After a successful publish the address has the form `https://ACCOUNT.shinyapps.io/APP_NAME/`. Until then that address is a placeholder.
 
 ## Packages
 
@@ -69,7 +70,7 @@ Legacy 15-score corpus tables, in order of preference:
 
 Used by the corpus tabs: `correlations.csv`, `joined.csv`. Optional:
 `correlations_midi.csv`, `summary.json`, `sample_context.json`, `studies/`.
-The across-song scatter also reads the committed `analysis/features/songs.csv`.
+The across-song views also read the song table. In a full checkout that is `analysis/features/songs.csv`. In a deployment copy of this directory it is `data/songs.csv`. The values are the same table.
 
 No MIDI archives, `track_metadata.db`, Taste Profile zip, or HDF5 files are
 needed to open the built-in views.
@@ -93,21 +94,15 @@ removed when the session ends. They are not a second committed corpus.
 6. **Algorithms** — necklace occupy, sequential T/I, renamed distributional PC metrics, `B_g,t = C·D`
 7. **Scores** — sequential 16–17 plus the 15 song-level scores with verdicts (`R_s`/`P_s` demoted)
 
-**Legacy 15-score corpus studies** (menu, with banners)
+**Earlier corpus studies** (menu, with banners)
 
 8. **Data / popularity** — LMD × MSD join, sample N, popularity fields
 9. **Popularity analysis** — Pearson/Spearman, FDR, OLS; score × popularity only, separate from the Across songs scatter
 10. **Windows (generic B_t)** — production mean-of-priors baseline, not a section detector
 11. **Studies A–I** — saved descriptive/correlation/genre/PCA tables
 
-Course notes that map these explorers onto the class questions live in
-[`../docs/MIDTERM_SHINY_READINESS.md`](../docs/MIDTERM_SHINY_READINESS.md),
-the presentation outline
-[`../docs/MIDTERM_PRESENTATION_OUTLINE.md`](../docs/MIDTERM_PRESENTATION_OUTLINE.md),
-the code walkthrough
-[`../docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`](../docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md),
-and the one-page
-[`../docs/MIDTERM_COURSE_REPORT.md`](../docs/MIDTERM_COURSE_REPORT.md).
+How to prepare a collection, what the timing labels mean, and how to publish are in
+[`../docs/COLLECTION_WORKFLOW.md`](../docs/COLLECTION_WORKFLOW.md).
 This guide is the researcher-facing description of the app.
 
 Module tests: `Rscript shiny/tests/run_tests.R` (plus `Rscript shiny/smoke.R`).
@@ -147,8 +142,9 @@ Assumptions for this path:
 - Thresholds stay the documented defaults (`ACTIVE_MIN = 0.70`). They are not fitted to the uploaded file.
 - No automatic join to MSD popularity, Taste Profile, or tagtraum metadata.
 - The parser exposes one `beats_per_bar` for the performance. Changing time signatures are not modeled as a time-varying meter.
-- Summary-table upload and batch MIDI upload are not available.
-- This path was verified locally. Cloud deployment is not claimed.
+- A prepared collection ZIP is the batch path. It is not one combined `song.csv`.
+- Live audio transcription is off. Installing a transcription package does not turn it on.
+- The one-file MIDI path was verified locally. Publishing instructions are in [`../docs/COLLECTION_WORKFLOW.md`](../docs/COLLECTION_WORKFLOW.md). No live URL is claimed here.
 
 ## What this app is not
 

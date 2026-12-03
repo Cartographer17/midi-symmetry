@@ -8,7 +8,7 @@ The current project supports five uses:
 2. **Local symmetry state.** Equal-time windows carry occupy scores, continuation scores, and support-aware activation. An empty or unsupported window is not activated as a symmetry state.
 3. **Factorized temporal transitions.** Occupy and continuation each keep their own transition factors. The single label `transition_type` remains as a legacy compatibility projection.
 4. **Corpus-scale exploratory analysis.** A stratified sample of LMD-matched MIDI is scored and joined to Million Song Dataset metadata. Those joins are descriptive.
-5. **An R Shiny researcher workflow.** A user can upload one MIDI, inspect its local state and dynamics, compare its song-level summary with the reference corpus, and export the derived tables. The app runs locally. Cloud deployment is not claimed.
+5. **An R Shiny researcher workflow.** A user can inspect built-in examples, import a prepared collection, compare measurements, open one piece's state and transitions, and export the tables. The app can be published to shinyapps.io. This repository does not record a live URL. The placeholder shape is `https://ACCOUNT.shinyapps.io/APP_NAME/`.
 
 ## Researcher workflow
 
@@ -20,15 +20,23 @@ From the command line, one file:
 midi-symmetry state-export INPUT.mid --out-dir DIR
 ```
 
-That writes `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` in `DIR`. Local states use 8 equal-time windows and the documented thresholds. The command does not write under `analysis/` or `shiny/data/`.
+That writes `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` in `DIR`. Local states use 8 equal-time windows of that file's own note span and the documented thresholds. Eight windows is the analyzer setting, not an optimality claim. The command does not write under `analysis/` or `shiny/data/`.
+
+A collection of MIDI and, when a local transcription runtime is available, audio:
+
+```bash
+midi-symmetry collection-batch --jobs jobs.csv --out-dir DIR --zip collection.zip
+```
+
+Each item is its own directory. The collection root is `collection_manifest.json`, not one combined `song.csv`. Audio uses one Basic Pitch session for the whole batch. Saved Onsets and Frames or MT3 MIDI can be labeled and imported without running those models. See [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md).
 
 In the Shiny app:
 
-Built-in examples **or** Uploaded MIDI → Module 1 Local Symmetry Explorer → Module 2 Symmetry Dynamics Explorer → Module 3 Across-Song Relationship Explorer → downloads
+Built-in examples, one uploaded MIDI, or a prepared collection ZIP → Symmetry state → Transitions → Across songs → downloads
 
-The app tab names are **Symmetry state**, **Transitions**, and **Across songs**. Module 1 asks what mathematical structure is present. Module 2 asks how that structure evolves through the song. Module 3 places the song-level summary against the reference corpus. An uploaded song is an overlay on Module 3. It is not added to the corpus counts or correlations. Details: [`shiny/README.md`](shiny/README.md).
+Symmetry state asks what mathematical structure is present. Transitions asks how that structure evolves through the piece. Across songs compares the reference corpus or the imported collection. An uploaded song is an overlay on the reference scatter. It is not added to the corpus counts or correlations. Choosing pieces to inspect does not change the groups used for the median comparison. Details: [`shiny/README.md`](shiny/README.md).
 
-Course materials for the five presentation requirements: [`docs/MIDTERM_PRESENTATION_OUTLINE.md`](docs/MIDTERM_PRESENTATION_OUTLINE.md), [`docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md`](docs/MIDTERM_IMPLEMENTATION_WALKTHROUGH.md), and the one-page [`docs/MIDTERM_COURSE_REPORT.md`](docs/MIDTERM_COURSE_REPORT.md). The longer EDA draft remains [`docs/MIDTERM_REPORT_DRAFT.md`](docs/MIDTERM_REPORT_DRAFT.md).
+Collection limits, timing assumptions, and the publish command are in [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md). Supporting notes on the study design remain in `docs/`.
 
 ## Repository structure
 

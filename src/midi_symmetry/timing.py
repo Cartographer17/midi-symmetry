@@ -81,9 +81,13 @@ def classify_timing_source(path: str | Path) -> str:
 
     ``supplied`` requires both a tempo event and a time-signature event.
     Anything else is ``assumed-default``, because the parser would fill
-    120 BPM and 4/4. ``verified`` is never inferred.
+    120 BPM and 4/4. ``verified`` is never inferred. An unreadable file is
+    ``assumed-default`` here so the exporter can report the parse failure.
     """
-    found = inspect_timing_events(path)
+    try:
+        found = inspect_timing_events(path)
+    except Exception:
+        return "assumed-default"
     if found["has_set_tempo"] and found["has_time_signature"]:
         return "supplied"
     return "assumed-default"
