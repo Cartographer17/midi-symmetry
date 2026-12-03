@@ -26,16 +26,16 @@ backup_guide_ui <- function(analysis) {
       guide_workflow_panel(
         "Inspect one song",
         list(
-          "For a song with state history, use Occupation for rotation and reflection within windows. Use Continuation for repetition, transposition, and inversion between windows.",
-          "In Transform Results, choose a Transformation. Find a breaking peak and check the expectation and deviation at that window.",
-          "Choose View → Table for exact values. In Occupation or Continuation, click Download CSV to save them. In Combined Data, choose Structure, Transform, or Metadata under Data to show."
+          "For local symmetry, open Occupation or Continuation for a song with state history. Choose View → Table for exact scores, support, and the stored shifts and axes. Download CSV to keep the details.",
+          "For changes over time, open Transform Results and choose a transformation. Check the expectation and deviation at a breaking peak. Use View → Transitions to see retained, lost, or gained groups and stored recovery flags.",
+          "In Combined Data, choose Structure, Transform, or Metadata. Reference tracks with older windows offer Legacy window trajectory."
         ),
-        "Reflection stays at 1 for symmetric.mid. For asymmetric.mid, the Repetition breaking score rises to about 0.92 at window 7."
+        "Reflection stays at 1 for symmetric.mid. For asymmetric.mid, the Repetition breaking score rises to about 0.92 at window 7. In the built-in Real MIDI TRLLLJH12903CC3D7C example, transposition drops out at window 3 and returns at window 4."
       ),
       guide_workflow_panel(
         "Compare songs or transcriptions",
         list(
-          "In Analyzer Kit, choose the active dataset and a question. For Group distributions, choose a measurement and groups. On the Reference corpus, use Tagtraum genre A and B. Use Filter pieces to narrow the results.",
+          "For across-song comparisons, open Analyzer Kit and choose the active dataset and a question. For Group distributions, choose a measurement and groups. On the Reference corpus, use Tagtraum genre A and B. Use Filter pieces to narrow the results.",
           "Use View to switch among the available displays. Check usable counts before comparing groups. For individual inspection, add entries in Pieces to inspect. Select one entry and click Open selected piece to view its analysis.",
           "For the Reference corpus, use Measurement relationships to pair an LMD score with a metadata or listening measure. In Listening proxies, use Listening measure to choose between MSD song popularity and the two Taste Profile counts.",
           "For versions of the same recording, choose Transcription comparisons, a measurement, and Table. Use a pitch-class measure if the transcriptions have assumed timing."
@@ -45,7 +45,7 @@ backup_guide_ui <- function(analysis) {
       guide_workflow_panel(
         "Export results and reopen a collection",
         list(
-          "Use Download transform table in Transform Results, Download CSV in Combined Data, or Download measurement table for the active Analyzer Kit question.",
+          "Use Download transform table or Download transitions CSV in Transform Results, Download CSV in Combined Data, or Download measurement table for the active Analyzer Kit question.",
           "Select songs in Analyzer Kit to enable side-by-side rows or analysis files where available. Keep the original prepared collection ZIP for reopening.",
           "Use Song List → Prepared collection → Import a prepared collection ZIP to load that archive in another session."
         ),
@@ -92,7 +92,7 @@ backup_guide_ui <- function(analysis) {
         ),
         p("The sources are joined on the same track assignments, with different coverage for each field. Unavailable means the field has no recorded value. A recorded zero is a value."),
         p("Use Show in Song List to browse the four sources. Combined Data labels each field’s source and availability, and its reference CSVs include both MSD IDs and the selected MIDI hash. Analyzer relationship CSVs identify both plotted fields and their sources."),
-        p("The older window trajectories belong to this corpus. The synthetic examples and cached MAESTRO transcriptions of a Bach excerpt are demonstration material with their own newer state and transition histories."),
+        p("Reference tracks have song-level measures and older window trajectories. The built-in midterm validation set contains 104 newer state rows and 104 transition rows across 13 example timelines, including three real MIDI pieces. The prepared collection contains separate synthetic MIDI and cached MAESTRO transcription examples with newer histories."),
         tags$dl(
           tags$dt("Example"),
           tags$dd("Choose Bread · Make It With You and open Combined Data → Legacy window trajectory to see 12 stored windows. Its listening counts are unavailable."),

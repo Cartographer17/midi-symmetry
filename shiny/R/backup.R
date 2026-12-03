@@ -19,8 +19,8 @@ backup_help <- function(...) {
   )
 }
 
-backup_view <- function(id) {
-  selectInput(id, "View", c("Chart" = "chart", "Table" = "table"), width = "12rem")
+backup_view <- function(id, extra = NULL) {
+  selectInput(id, "View", c("Chart" = "chart", "Table" = "table", extra), width = "12rem")
 }
 
 backup_reference_counts <- function(analysis) {
@@ -135,12 +135,12 @@ backup_score_ui <- function(family) {
     ),
     if (occupation) {
       backup_help(
-        p("Choose Table for exact scores, support, and CSV export. Higher scores show a closer match. Check the beat grid before interpreting rotation and reflection."),
+        p("Choose Table for exact scores, support, best-fit parameters, and CSV export. Rotation shifts count the 16 positions in a bar. The reflection axis identifies which bar positions are paired. Check support and the beat grid before interpreting these values."),
         p(strong("Try it. "), "Find the consistently high reflection scores for symmetric.mid. See Methods & Validation in User Guide for score definitions.")
       )
     } else {
       backup_help(
-        p("Choose Table to see which transformations have support and to download scores. The first window has no predecessor. Check support before interpreting a high score."),
+        p("Choose Table for scores, support, best-fit parameters, and CSV export. The first window has no predecessor. A raw-best pitch shift or axis belongs to its listed comparison. Activation can use a different, supported comparison."),
         p(strong("Try it. "), "Find the first strong repetition fit for symmetric.mid. See Methods & Validation in User Guide for how continuation is scored.")
       )
     }
@@ -154,22 +154,33 @@ backup_transform_ui <- function() {
     conditionalPanel(
       "output.backup_has_states == 'TRUE'",
       backup_card(
-        "Breaking by window",
+        "Changes by window",
         div(class = "backup-controls",
-          selectInput(
-            "backup_transform", "Transformation",
-            stats::setNames(STATE_GROUPS, tools::toTitleCase(STATE_GROUPS)),
-            selected = "repetition", width = "14rem"
-          ),
-          backup_view("backup_view_transforms")
+          backup_view("backup_view_transforms", c(Transitions = "transitions")),
+          conditionalPanel(
+            "input.backup_view_transforms != 'transitions'",
+            selectInput(
+              "backup_transform", "Transformation",
+              stats::setNames(STATE_GROUPS, tools::toTitleCase(STATE_GROUPS)),
+              selected = "repetition", width = "14rem"
+            )
+          )
         ),
-        conditionalPanel("input.backup_view_transforms == 'chart'", uiOutput("backup_chart_transforms")),
-        conditionalPanel("input.backup_view_transforms == 'table'", DT::DTOutput("backup_transform_table", fill = FALSE)),
-        backup_actions(downloadButton("backup_transform_csv", "Download transform table"))
+        conditionalPanel(
+          "input.backup_view_transforms != 'transitions'",
+          conditionalPanel("input.backup_view_transforms == 'chart'", uiOutput("backup_chart_transforms")),
+          conditionalPanel("input.backup_view_transforms == 'table'", DT::DTOutput("backup_transform_table", fill = FALSE)),
+          backup_actions(downloadButton("backup_transform_csv", "Download transform table"))
+        ),
+        conditionalPanel(
+          "input.backup_view_transforms == 'transitions'",
+          uiOutput("backup_transitions_panel")
+        )
       )
     ),
     backup_help(
       p("Choose a transformation. The chart, table, and CSV show expectation, deviation, and breaking for its windows. A peak marks a window to inspect."),
+      p("Choose Transitions to see which active patterns were kept, lost, or gained. A negative fit change indicates a falling score. The recovery and regime-change fields are stored heuristic diagnostics."),
       p(strong("Try it. "), "Compare expectation and deviation for Repetition in symmetric.mid. See Methods & Validation in User Guide for how the scores work together.")
     )
   )
@@ -235,7 +246,27 @@ BACKUP_WINDOW_LABELS <- c(
   rotation_support_reason = "Rotation evidence", reflection_support_reason = "Reflection evidence",
   repetition_support_eligible = "Repetition supported",
   transposition_support_eligible = "Transposition supported", inversion_support_eligible = "Inversion supported",
-  transposition_activation_source = "Transposition evidence", inversion_activation_source = "Inversion evidence"
+  rotation_offset = "Rotation shift (bar bins)", reflection_axis = "Reflection axis index (bar grid)",
+  transposition_activation_source = "Supported transposition source", inversion_activation_source = "Supported inversion source",
+  transposition_activation_fit = "Supported transposition fit", inversion_activation_fit = "Supported inversion fit",
+  transposition_k = "Raw-best pitch-class shift (semitones mod 12)", inversion_axis = "Raw-best inversion axis index",
+  source_transposition = "Raw-best transposition source", source_inversion = "Raw-best inversion source"
+)
+
+BACKUP_TRANSITION_LABELS <- c(
+  window_index = "Window",
+  occupy_membership_change = "Occupation membership",
+  continuation_membership_change = "Continuation membership",
+  occupy_kept_groups = "Occupation kept", occupy_lost_groups = "Occupation lost", occupy_gained_groups = "Occupation gained",
+  continuation_kept_groups = "Continuation kept", continuation_lost_groups = "Continuation lost", continuation_gained_groups = "Continuation gained",
+  occupy_establishment_change = "Occupation establishment", continuation_establishment_change = "Continuation establishment",
+  occupy_rotation_score_delta = "Rotation fit change", occupy_reflection_score_delta = "Reflection fit change",
+  continuation_repetition_score_delta = "Repetition fit change", continuation_transposition_score_delta = "Transposition fit change",
+  continuation_inversion_score_delta = "Inversion fit change",
+  transition_type = "Legacy transition label", from_g = "Legacy previous group", to_g = "Legacy next group",
+  temporary_break = "Temporary break (heuristic)", recovered = "Group recovered (heuristic)",
+  material_recovered = "Material recovery (heuristic)", recovery_time = "Recovery time (windows)",
+  regime_change = "Regime change (heuristic)"
 )
 
 backup_table <- function(rows, page_length = 8, labels = NULL, searchable = nrow(rows) > page_length) {
@@ -451,23 +482,31 @@ register_backup <- function(input, output, session, analysis, collection, upload
     if (!id %in% rows[["item_id"]]) return(NULL)
     song <- rows[match(id, rows$item_id), , drop = FALSE]
     states <- tibble()
+    transitions <- tibble()
     legacy <- tibble()
     is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
     note <- NULL
     timing <- as.character(song[["timing_source"]] %||% NA_character_)
     if (source() == "collection") {
       bundle <- load_researcher_bundle(song$bundle_dir[[1]])
-      if (isTRUE(bundle$ok)) states <- bundle$states else note <- bundle$message
+      if (isTRUE(bundle$ok)) {
+        states <- bundle$states
+        transitions <- bundle$transitions
+      } else {
+        note <- bundle$message
+      }
     } else if (source() == "upload") {
       states <- upload$upload_state$states
+      transitions <- upload$upload_state$transitions
       timing <- as.character(upload$upload_state$manifest$timing_source %||% timing)
     } else if (is_reference) {
       legacy <- reference_window_rows(analysis$windows, song)
     } else {
       song$song_id <- id
       states <- backup_history(analysis$validation$states, id)
+      transitions <- backup_history(analysis$validation$transitions, id)
     }
-    list(song = song, states = states, legacy = legacy, reference = is_reference,
+    list(song = song, states = states, transitions = transitions, legacy = legacy, reference = is_reference,
          label = song$display_name[[1]], timing = timing, note = note)
   })
 
@@ -484,7 +523,8 @@ register_backup <- function(input, output, session, analysis, collection, upload
     tagList(
       div(class = "backup-context",
         strong(piece$label),
-        span(if (nrow(piece$states)) sprintf("%d state-history windows", nrow(piece$states)) else "State and transition history unavailable"),
+        span(if (NROW(piece$states)) sprintf("%d state-history windows", NROW(piece$states)) else "State and transition history unavailable"),
+        if (NROW(piece$states) && !NROW(piece$transitions)) span("Transition history unavailable"),
         if (piece$reference) span(if (NROW(piece$legacy)) {
           suffix <- if (legacy_hint) " · see Combined Data" else ""
           sprintf("%d legacy windows%s", NROW(piece$legacy), suffix)
@@ -562,14 +602,16 @@ register_backup <- function(input, output, session, analysis, collection, upload
   occupation <- reactive({
     rows <- history()
     fields <- c("window_index", "start_time", "end_time", OCCUPY_KEYS, "occupy_actives",
-      "rotation_support_eligible", "rotation_support_reason", "reflection_support_eligible", "reflection_support_reason")
+      "rotation_support_eligible", "rotation_support_reason", "reflection_support_eligible", "reflection_support_reason",
+      "rotation_offset", "reflection_axis")
     rows[, intersect(fields, names(rows)), drop = FALSE]
   })
   continuation <- reactive({
     rows <- history()
     fields <- c("window_index", "start_time", "end_time", CONTINUATION_KEYS, "transform_actives",
       "repetition_support_eligible", "transposition_support_eligible", "inversion_support_eligible",
-      "transposition_activation_source", "inversion_activation_source")
+      "transposition_activation_source", "inversion_activation_source", "transposition_activation_fit", "inversion_activation_fit",
+      "transposition_k", "source_transposition", "inversion_axis", "source_inversion")
     rows <- rows[, intersect(fields, names(rows)), drop = FALSE]
     rows[rows$window_index == min(rows$window_index), intersect(CONTINUATION_KEYS, names(rows))] <- NA_real_
     rows
@@ -634,6 +676,35 @@ register_backup <- function(input, output, session, analysis, collection, upload
     backup_table(transform(), labels = c(BACKUP_WINDOW_LABELS, transform_labels()))
   )
   output$backup_transform_csv <- score_download(transform, function() paste0("transform-", input$backup_transform, ".csv"))
+
+  transition_history <- reactive(selected()$transitions)
+  transition_fields <- reactive(intersect(names(BACKUP_TRANSITION_LABELS), names(transition_history())))
+  output$backup_transitions_panel <- renderUI({
+    rows <- transition_history()
+    if (!NROW(rows) || length(setdiff(transition_fields(), "window_index")) == 0) {
+      return(p(class = "backup-note", "Transition details are unavailable for this song."))
+    }
+    has_membership <- any(c("occupy_membership_change", "continuation_membership_change") %in% transition_fields())
+    tagList(
+      p(class = "backup-note", if (has_membership) {
+        "Kept, lost, and gained list active groups. Recovery flags, when available, come from stored transition heuristics."
+      } else {
+        "This history has legacy transition diagnostics. Detailed membership changes are unavailable."
+      }),
+      DT::DTOutput("backup_transitions_table", fill = FALSE),
+      backup_actions(downloadButton("backup_transitions_csv", "Download transitions CSV"))
+    )
+  })
+  output$backup_transitions_table <- DT::renderDT({
+    rows <- transition_history()
+    req(NROW(rows) > 0L, length(transition_fields()) > 0L)
+    rows <- rows[, transition_fields(), drop = FALSE]
+    event_fields <- intersect(c("occupy_membership_change", "continuation_membership_change",
+      "occupy_establishment_change", "continuation_establishment_change", "transition_type"), names(rows))
+    rows[event_fields] <- lapply(rows[event_fields], gsub, pattern = "_", replacement = " ", fixed = TRUE)
+    backup_table(rows, labels = BACKUP_TRANSITION_LABELS)
+  })
+  output$backup_transitions_csv <- score_download(transition_history, "window-transitions.csv")
 
   previous_views <- reactiveVal(c(reference = FALSE, legacy = FALSE))
   observeEvent(selected(), {

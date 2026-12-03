@@ -241,6 +241,19 @@ comparison_axis_titles <- function(keys, reference) {
   labels
 }
 
+comparison_identity_ui <- function(x, y, feature_correlations = NULL) {
+  keys <- c(x, y)
+  canonical <- dplyr::coalesce(METRIC_CATALOG$canonical[match(keys, METRIC_CATALOG$key)], keys)
+  if (identical(canonical[[1]], canonical[[2]])) {
+    return(div(class = "caveat", role = "status", p(strong("Both axes show the same measurement."))))
+  }
+  note <- algebraic_identity_note(x, y, feature_correlations)
+  if (is.null(note)) return(NULL)
+  div(class = "caveat", role = "status", p(
+    strong("These scores have a fixed relationship by definition."), tags$code(note$formula)
+  ))
+}
+
 reference_comparison_frame <- function(songs) {
   if (is.null(songs) || !nrow(songs)) return(songs)
   out <- songs
@@ -1731,6 +1744,12 @@ register_collection <- function(input, output, session, analysis) {
     }
     tagList(
       if (full) tagList(h3(result$question), p(result$guidance)),
+      if (!is.null(result$x) && !is.null(result$y)) {
+        comparison_identity_ui(
+          result$x, result$y,
+          if (identical(input$cmp_dataset %||% "reference", "reference")) analysis$feature_correlations
+        )
+      },
       if (show_stats && !is.null(result$pearson)) {
         tags$ul(
           tags$li(sprintf("Usable pairs: %s of %s matching rows. Supporting Pearson r: %s.",
