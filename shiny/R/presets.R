@@ -31,7 +31,7 @@ preset_export_frame <- function(result) {
 # Piece ids the selector, side-by-side, analysis files, and Open action may use.
 # Pair tables name those pieces in item_id_a and item_id_b, including every
 # version when a method is ambiguous.
-history_availability_label <- function(rows, trajectory_ids) {
+history_availability_label <- function(rows, trajectory_ids = NULL) {
   if (is.null(rows) || !nrow(rows)) return(character())
   has_bundle <- if ("bundle_dir" %in% names(rows)) {
     dirs <- as.character(rows$bundle_dir)
@@ -39,8 +39,13 @@ history_availability_label <- function(rows, trajectory_ids) {
   } else {
     rep(FALSE, nrow(rows))
   }
-  ids <- if ("item_id" %in% names(rows)) as.character(rows$item_id) else rep(NA_character_, nrow(rows))
-  has_traj <- ids %in% trajectory_ids
+  if (is.null(trajectory_ids)) {
+    origin <- if ("result_origin" %in% names(rows)) as.character(rows$result_origin) else rep("", nrow(rows))
+    has_traj <- !has_bundle & origin == "reference"
+  } else {
+    ids <- if ("item_id" %in% names(rows)) as.character(rows$item_id) else rep(NA_character_, nrow(rows))
+    has_traj <- ids %in% trajectory_ids
+  }
   ifelse(
     has_bundle,
     "State and transition history",
@@ -48,7 +53,7 @@ history_availability_label <- function(rows, trajectory_ids) {
   )
 }
 
-compact_question_table <- function(result, trajectory_ids = character()) {
+compact_question_table <- function(result, trajectory_ids = NULL) {
   rows <- preset_export_frame(result)
   if (is.null(rows) || !nrow(rows)) return(tibble::tibble())
   if ("method_a" %in% names(rows)) {
@@ -370,7 +375,35 @@ history_context <- function(df, text = "") {
   if (!"source_id" %in% names(filtered)) filtered$source_id <- NA_character_
   if (!"display_name" %in% names(filtered)) filtered$display_name <- filtered$item_id
   if (!"bundle_dir" %in% names(filtered)) filtered$bundle_dir <- NA_character_
-  rows <- dplyr::bind_rows(lapply(seq_len(nrow(filtered)), function(i) history_for_row(filtered[i, , drop = FALSE])))
+  dirs <- as.character(filtered$bundle_dir)
+  has_file <- !is.na(dirs) & nzchar(dirs)
+  if (!any(has_file) && nrow(filtered) > 40L) {
+    return(list(
+      ok = TRUE,
+      message = NULL,
+      no_stored_history = TRUE,
+      question = "What local symmetry histories are actually stored for these pieces?",
+      guidance = paste(
+        "There is no stored state history for this dataset.",
+        "Reference-corpus songs are not given state and transition files.",
+        "Choose a saved analysis to inspect stored histories.",
+        "An older window trajectory, when present, is a different record and is not computed here."
+      ),
+      rows = tibble::tibble(),
+      plot_ids = character(),
+      table_ids = character(),
+      download_ids = character(),
+      interpret = TRUE
+    ))
+  }
+  rows <- dplyr::bind_rows(lapply(seq_len(nrow(filtered)), function(i) {
+    if (!isTRUE(has_file[[i]])) {
+      skipped <- filtered[i, , drop = FALSE]
+      skipped$bundle_dir <- NA_character_
+      return(history_for_row(skipped))
+    }
+    history_for_row(filtered[i, , drop = FALSE])
+  }))
   ids <- preset_ids(rows)
   list(
     ok = TRUE,

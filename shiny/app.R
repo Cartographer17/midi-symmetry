@@ -329,9 +329,22 @@ server <- function(input, output, session) {
     tags$ul(c(extra, items))
   })
 
+  output$window_kpis <- renderUI({
+    windows <- reference_windows()
+    if (is.null(windows) || !nrow(windows)) {
+      return(p(class = "caveat", "No window table is bundled."))
+    }
+    bslib::layout_column_wrap(
+      width = 1 / 3,
+      kpi_card("Windows loaded", nrow(windows)),
+      kpi_card("Unique files", length(unique(windows$midi_md5))),
+      kpi_card("Mean B_t", sprintf("%.3f", mean(windows$contextual_breaking, na.rm = TRUE)))
+    )
+  })
+
   output$window_table <- DT::renderDT({
-    req(analysis$windows)
-    show <- analysis$windows
+    show <- reference_windows()
+    shiny::validate(shiny::need(!is.null(show) && nrow(show) > 0, "No window table is bundled."))
     keep <- intersect(
       c(
         "msd_track_id", "midi_md5", "window_index", "start_time", "end_time",

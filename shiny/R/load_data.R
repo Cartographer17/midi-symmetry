@@ -107,13 +107,8 @@ load_analysis <- function(data_dir = find_data_dir()) {
     context = context,
     n_midi = nrow(joined),
     n_tracks = nrow(tracks),
-    windows = load_optional_csv(c(
-      file.path("data", "windows.csv"),
-      file.path("shiny", "data", "windows.csv"),
-      file.path("..", "analysis", "features", "windows.csv"),
-      file.path("analysis", "features", "windows.csv"),
-      file.path("data", "windows_sample.csv")
-    ), guess_max = Inf),
+    # Loaded on first use by reference_windows(), not at startup.
+    windows = NULL,
     # Module 3 prefers the song-level feature table. joined.csv is the fallback.
     # guess_max = Inf: two spacing columns are blank until late rows, and the
     # default guess would type them as logical and drop the numeric values.
@@ -142,6 +137,31 @@ find_existing <- function(candidates) {
   NULL
 }
 
+
+reference_window_candidates <- function() {
+  roots <- getwd()
+  here <- roots
+  for (i in 1:4) {
+    here <- dirname(here)
+    roots <- c(roots, here)
+  }
+  unique(as.character(unlist(lapply(unique(roots), function(root) {
+    c(
+      file.path(root, "data", "windows.csv"),
+      file.path(root, "shiny", "data", "windows.csv"),
+      file.path(root, "analysis", "features", "windows.csv")
+    )
+  }))))
+}
+
+reference_windows <- local({
+  cached <- NULL
+  function() {
+    if (!is.null(cached)) return(cached)
+    cached <<- load_optional_csv(reference_window_candidates(), guess_max = Inf)
+    cached
+  }
+})
 
 load_optional_csv <- function(candidates, guess_max = 1000) {
   path <- find_existing(candidates)

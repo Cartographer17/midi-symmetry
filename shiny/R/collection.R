@@ -1482,15 +1482,24 @@ register_collection <- function(input, output, session, analysis) {
     DT::datatable(show, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
   })
 
-  output$question_table <- DT::renderDT({
+  pinned_selection <- reactiveVal(character())
+
+  question_table_data <- reactive({
     result <- preset_state()
-    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "No active comparison."))
-    show <- compact_question_table(result, trajectory_song_ids(analysis$windows))
+    if (!isTRUE(result$ok)) return(tibble::tibble())
+    compact_question_table(result)
+  })
+
+  output$question_table <- DT::renderDT({
+    show <- question_table_data()
     shiny::validate(shiny::need(nrow(show) > 0, "This question has no rows."))
+    rows <- preset_export_frame(preset_state())
+    chosen <- isolate(as.character(input$cmp_inspect %||% character()))
+    selected <- if (nrow(rows) && "item_id" %in% names(rows)) which(as.character(rows$item_id) %in% chosen) else integer()
     DT::datatable(
       show,
       rownames = FALSE,
-      selection = "single",
+      selection = list(mode = "single", selected = selected, target = "row"),
       filter = "none",
       options = list(pageLength = 8, scrollX = TRUE, searching = FALSE)
     )
@@ -1498,16 +1507,25 @@ register_collection <- function(input, output, session, analysis) {
 
   observeEvent(input$question_table_rows_selected, {
     index <- input$question_table_rows_selected
-    rows <- preset_export_frame(preset_state())
-    if (length(index) != 1 || index < 1 || index > nrow(rows) || !"item_id" %in% names(rows)) return()
+    if (length(index) != 1 || is.na(index)) return()
+    rows <- isolate(preset_export_frame(preset_state()))
+    if (index < 1 || index > nrow(rows) || !"item_id" %in% names(rows)) return()
     id <- as.character(rows$item_id[[index]])
     if ("item_id_a" %in% names(rows)) {
       parts <- trimws(unlist(strsplit(c(rows$item_id_a[[index]], rows$item_id_b[[index]]), ";", fixed = TRUE)))
       parts <- parts[!is.na(parts) & nzchar(parts)]
       if (length(parts)) id <- parts
     }
-    updateSelectizeInput(session, "cmp_inspect", selected = id)
-  }, ignoreInit = TRUE)
+    if (identical(sort(as.character(id)), sort(pinned_selection()))) return()
+    pinned_selection(as.character(id))
+    choices <- unique(c(isolate(inspect_choices()), as.character(id)))
+    updateSelectizeInput(
+      session, "cmp_inspect",
+      choices = stats::setNames(choices, choices),
+      selected = id,
+      server = TRUE
+    )
+  }, ignoreInit = TRUE, ignoreNULL = TRUE)
 
   output$history_focus <- renderText({
     focus <- collection_state$history_focus %||% "example"
@@ -1557,13 +1575,15 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   output$history_availability <- renderUI({
-    ids <- intersect(as.character(input$cmp_inspect %||% character()), preset_selector_ids(preset_state()))
+    ids <- as.character(input$cmp_inspect %||% character())
+    if (!length(ids) || !any(nzchar(ids))) ids <- pinned_selection()
+    ids <- intersect(ids, preset_selector_ids(preset_state()))
     if (length(ids) != 1) {
       return(p(class = "upload-note", "Select one piece to open its song history."))
     }
     frame <- piece_frame()
     row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
-    label <- if (nrow(row)) history_availability_label(row, trajectory_song_ids(analysis$windows)) else "No history stored"
+    label <- if (nrow(row)) history_availability_label(row) else "No history stored"
     p(class = "upload-note", label[[1]])
   })
 
@@ -1815,7 +1835,7 @@ register_collection <- function(input, output, session, analysis) {
         input$cmp_group_a,
         input$cmp_group_b,
         input$cmp_query %||% "",
-        input$cmp_inspect %||% character()
+        character()
       )
     )
   })
@@ -2001,14 +2021,16 @@ register_collection <- function(input, output, session, analysis) {
   }
 
   observeEvent(input$cmp_open_history, {
-    ids <- intersect(as.character(input$cmp_inspect %||% character()), preset_selector_ids(preset_state()))
+    ids <- as.character(input$cmp_inspect %||% character())
+    if (!length(ids) || !any(nzchar(ids))) ids <- pinned_selection()
+    ids <- intersect(ids, preset_selector_ids(preset_state()))
     if (length(ids) != 1) {
       collection_state$open_message <- "Select one piece to open its song history."
       return()
     }
     frame <- piece_frame()
     row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
-    label <- if (nrow(row)) history_availability_label(row, trajectory_song_ids(analysis$windows)) else "No history stored"
+    label <- if (nrow(row)) history_availability_label(row) else "No history stored"
     if (identical(label, "No history stored")) {
       collection_state$trajectory <- NULL
       collection_state$history_focus <- "example"
@@ -2017,7 +2039,7 @@ register_collection <- function(input, output, session, analysis) {
     }
     if (identical(label, "Stored window trajectory")) {
       clear_opened_piece()
-      collection_state$trajectory <- trajectory_flags(trajectory_for_song(analysis$windows, ids))
+      collection_state$trajectory <- trajectory_flags(trajectory_for_song(reference_windows(), ids))
       collection_state$trajectory_name <- if (nrow(row) && "display_name" %in% names(row)) as.character(row$display_name[[1]]) else ids
       collection_state$history_focus <- "trajectory"
       collection_state$open_message <- NULL
@@ -2060,6 +2082,8 @@ register_collection <- function(input, output, session, analysis) {
     current_view = current_view,
     preset_state = preset_state,
     filtered_rows = filtered_rows,
-    inspect_choices = inspect_choices
+    inspect_choices = inspect_choices,
+    question_table_data = question_table_data,
+    pinned_selection = pinned_selection
   )
 }

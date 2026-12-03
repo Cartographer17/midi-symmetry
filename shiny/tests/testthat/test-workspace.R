@@ -34,8 +34,10 @@ test_that("the app opens on Song list and keeps a window selected across section
 })
 
 test_that("one Open song history action reports a stored trajectory or no history", {
-  expect_equal(nrow(analysis$windows), 29748L)
-  expect_equal(length(trajectory_song_ids(analysis$windows)), 2481L)
+  windows <- reference_windows()
+  expect_equal(nrow(windows), 29748L)
+  expect_equal(length(trajectory_song_ids(windows)), 2481L)
+  expect_null(analysis$windows)
   toy <- tibble::tibble(
     song_id = "s",
     window_index = c(0, 1),
@@ -77,6 +79,61 @@ test_that("one Open song history action reports a stored trajectory or no histor
     expect_equal(as.character(collection_api$collection_state$trajectory$song_id[[1]]), id)
     expect_true(nrow(collection_api$collection_state$trajectory) >= 1L)
   })
+})
+
+test_that("selecting a song does not rebuild the piece table", {
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_preset = "distribution",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Rock",
+      cmp_group_b = "Pop",
+      cmp_query = "",
+      cmp_inspect = character()
+    )
+    session$flushReact()
+    session$flushReact()
+    reads <- 0L
+    observe({
+      collection_api$question_table_data()
+      reads <<- reads + 1L
+    })
+    session$flushReact()
+    expect_equal(reads, 1L)
+    before <- collection_api$question_table_data()
+    session$setInputs(question_table_rows_selected = 1L)
+    session$flushReact()
+    session$flushReact()
+    expect_equal(reads, 1L)
+    expect_identical(collection_api$question_table_data(), before)
+    expect_equal(length(collection_api$pinned_selection()), 1L)
+    expect_true(nzchar(collection_api$pinned_selection()))
+  })
+})
+
+test_that("reference histories stay a message and a demo collection still has stored rows", {
+  frame <- reference_comparison_frame(analysis$songs)
+  started <- proc.time()[["elapsed"]]
+  hist <- history_context(frame, "")
+  expect_lt(proc.time()[["elapsed"]] - started, 2)
+  expect_true(isTRUE(hist$no_stored_history))
+  expect_match(hist$guidance, "no stored state history", fixed = TRUE)
+  expect_match(hist$guidance, "Choose a saved analysis", fixed = TRUE)
+  expect_equal(nrow(hist$rows), 0L)
+
+  kit <- paste(as.character(analyzer_kit_ui(analysis)), collapse = "\n")
+  expect_equal(lengths(regmatches(kit, gregexpr("How to read this result", kit, fixed = TRUE))), 5L)
+
+  zip <- file.path(shiny_dir, "data", "collections", "grouped-demo.zip")
+  skip_if(!file.exists(zip), "grouped demo is not bundled")
+  report <- read_collection_zip(zip, tempfile("hist-demo-"))
+  table <- collection_song_table(report)
+  started <- proc.time()[["elapsed"]]
+  demo <- history_context(table, "")
+  expect_lt(proc.time()[["elapsed"]] - started, 3)
+  expect_true(any(demo$rows$history_status == "stored"))
 })
 
 test_that("export of a question without rows stays closed", {
