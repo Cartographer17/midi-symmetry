@@ -492,6 +492,35 @@ test_that("the active collection comparison agrees across summary, records, and 
   })
 })
 
+test_that("side-by-side and analysis downloads stay closed until a selection exists", {
+  html <- paste(as.character(collection_comparison_ui(analysis)), collapse = "\n")
+  expect_match(html, "output.cmp_side_ready", fixed = TRUE)
+  expect_match(html, "output.cmp_bundle_ready", fixed = TRUE)
+  expect_match(html, "Select one or more pieces before downloading the side-by-side rows.", fixed = TRUE)
+  expect_match(html, "Select a piece that has analysis files before downloading them.", fixed = TRUE)
+  empty <- side_export_ready(list(ok = TRUE, side = tibble::tibble()))
+  expect_false(empty$ok)
+  expect_false(bundle_export_ready(list(ok = TRUE, side = tibble::tibble(bundle_dir = NA_character_)))$ok)
+
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Rock",
+      cmp_group_b = "Pop",
+      cmp_query = "",
+      cmp_inspect = character()
+    )
+    session$flushReact()
+    session$flushReact()
+    expect_identical(output$cmp_side_ready, "FALSE")
+    expect_identical(output$cmp_bundle_ready, "FALSE")
+    expect_error(output$cmp_dl_side, class = "shiny.silent.error")
+    expect_error(output$cmp_dl_bundles, class = "shiny.silent.error")
+  })
+})
+
 test_that("validate is shiny's and the comparison table survives a jsonlite mask", {
   expect_false("package:jsonlite" %in% search())
   expect_identical(validate, shiny::validate)
