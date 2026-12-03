@@ -36,30 +36,26 @@ Live audio transcription inside the app is off. Installing a transcription packa
 
 On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
 
-## Questions on Across songs
+## Questions in Analyzer Kit
 
-The Across songs tab asks one question at a time. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, the table, and the download for a question are the same set of rows. A missing value stays missing.
+Analyzer Kit displays one comparison question at a time. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, the table, and the download for a question are the same set of rows. A missing value stays missing.
 
 1. **How are the scores spread across groups?** Boxes and a cumulative curve, with counts, medians, and the interquartile range. One group is a summary, not a comparison of a group with itself.
 2. **Which pieces sit at opposite ends of length and density?** You set the length cutoff, the density cutoff, and how many extremes to keep. Pieces without a length or a density are counted and left off both lists.
-3. **What local histories are actually stored?** Coverage, active proportion, the longest unchanged dominant label, and occupy membership changes come from that piece's own state and transition files. Active proportion is the share of windows with a recorded count that contain any supported active group. The longest unchanged dominant label is counted in windows. Occupy membership changes use the factorized occupy field. They are not the legacy transition label and not the generic whole-song `B_t` baseline. The per-group `B_g,t = C·D` series is a separate construction from that baseline. A piece with no files is marked as having no history. Unsupported counts stay unknown. These history counts are not beat or bar scores. Window numbers are not compared across pieces. Eight windows divide each piece's own note span.
+3. **What local histories are actually stored?** Coverage, active proportion, the longest unchanged dominant label, and occupy membership changes come from that piece's own state and transition files. Active proportion is the share of windows with a recorded count that contain any supported active group. The longest unchanged dominant label is counted in windows. Occupy membership changes use the factorized occupy field. They are not the legacy transition label and not the generic whole-song `B_t` baseline. The per-group `B_g,t = C·D` series is a separate construction from that baseline. Missing newer state and transition histories are labeled separately from available older windows. Unsupported counts stay unknown. These history counts are not beat or bar scores. Window numbers are not compared across pieces. Eight windows divide each piece's own note span.
 4. **Where do transcriptions of one recording disagree?** Pairs need a shared source id and two method labels. A recording with only one method is listed as unavailable. The difference is a song-level score, not a window-number comparison. Disagreement is not ground truth.
-5. **How do two measurements move together?** Pearson r and Spearman rho are supporting summaries of the pieces that have both values. They are not a headline result. The full reference scatter remains the 2,481-row association.
+5. **How do two measurements move together?** Pearson r and Spearman rho are supporting summaries of the pieces that have both values. They are not a headline result. The association uses the finite pairs in the active dataset after filtering.
 6. **What do the listening proxies show?** Hotttnesss and play count are historical proxies, not individual preference. Missing proxies stay unknown. Imported pieces are not joined to those fields.
 
 The scored reference extract is 2,481 track rows and 2,307 distinct MIDI hashes.
 
 ## What the app compares
 
-Across songs has two layers.
+Use Analyzer Kit to choose a question and compare the reference corpus or imported analyses. **View** switches between the available charts, table, and selected-piece results. The text filter applies to the active dataset. The measurement download uses the rows for the current question.
 
-The structural scatter is the full reference table. An uploaded MIDI is drawn as an overlay and is not included in the pair count, Pearson r, or Spearman rho.
+Select one ready item and click **Open selected piece** to inspect its own results. The group selections stay in place. Select several compatible items to download their side-by-side rows or analysis files. A transcription pair with more than one eligible item for a method is marked ambiguous and retains the compared item IDs.
 
-The comparison below it follows the question chosen at the top of the tab. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. The piece selector, the measurement download, the side-by-side rows, the analysis files, and Open in Modules 1 and 2 use the pieces in the question that is on screen. For the spread question, the boxes and the cumulative curve use the same rows, and both stay blank when a beat or bar score meets an assumed default grid. Sorting a table does not change its row set. The table's own search box is off so it cannot drift from the filter. Side-by-side rows and analysis files stay unavailable until pieces that can supply them are selected. A download does not write an empty file. A transcription pair with more than one item for a method is marked ambiguous and keeps every compared item id.
-
-Selecting pieces for a side-by-side comparison, or opening one piece in Symmetry state and Transitions, does not change the two groups. Reference-corpus rows are summaries. They do not have per-piece state files. A ready collection item loads through the same bundle reader as a one-file analysis, and the screen labels it newly processed, imported, cached, or reference.
-
-On the reference corpus the useful group contrast is genre. Rock and Pop are the default. Blank genre is not a group. Counts below are usable finite observations for the selected measurement, not a claim about every row in the extract.
+Reference groups use recording metadata such as genre. Rock and Pop are the defaults. Some track assignments share a MIDI hash. Counts describe usable observations for the selected measurement. Use **Combined Data → Legacy window trajectory** to inspect older trajectories separately from state and transition histories.
 
 ## Measurements
 
@@ -97,7 +93,7 @@ Velocity weighting follows the analyzer's existing duration-by-velocity weight. 
 
 ## Publish to shinyapps.io
 
-Publish from the repository root after `rsconnect::setAccountInfo(...)` on the machine that holds the account credentials. This repository does not contain those credentials, and the publish command is not run from here.
+Publish from the repository root after registering the account on the machine that holds the shinyapps.io credentials.
 
 ```bash
 Rscript scripts/deploy_shinyapps.R ACCOUNT APP_NAME
@@ -121,8 +117,8 @@ The directory is about 8 MB, most of it the song table and the existing validati
 
 ## Presenter path
 
-1. Import a prepared collection ZIP from the data-source control, or stay on the reference corpus.
-2. On Across songs, read the measurement definition, then compare two groups. For the corpus, start with Rock and Pop.
-3. Read the observation counts, the two medians, and the median difference. Open the piece table under the plot and confirm it is the same set.
-4. Select one ready collection item and open it. Symmetry state and Transitions show that item's own windows. The group medians stay put.
-5. Select several items and download the measurement table. For collection items, also download their analysis files.
+1. In **Song List**, choose **Prepared collection → Load example collection** or import a prepared ZIP.
+2. Select **symmetric.mid** and open **Occupation**, **Continuation**, and **Transform Results**. Use **View → Table** for exact scores.
+3. In **Analyzer Kit**, choose a question and view. Compare the usable observation counts and measurements.
+4. Open **Combined Data** for structural scores, transformation summaries, and metadata. Download the displayed data as CSV.
+5. To inspect older trajectories, choose **Reference corpus** in **Song List**, select **Bread · Make It With You**, and open **Combined Data → Legacy window trajectory**.

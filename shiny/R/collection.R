@@ -941,6 +941,10 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           choices = c("Reference corpus" = "reference", "Imported collection" = "collection"),
           selected = "reference"
         ),
+        if (compact) conditionalPanel(
+          "input.cmp_dataset == 'reference'",
+          p(class = "backup-note", "Track assignments can share a MIDI file. See User Guide for the Reference corpus sample.")
+        ),
         conditionalPanel(
           condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
           selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)

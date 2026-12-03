@@ -13,12 +13,6 @@ theme <- bs_theme(
   secondary = "#0e7c66"
 )
 
-metric_choices <- setNames(
-  METRIC_CATALOG$key,
-  sprintf("%d. %s", METRIC_CATALOG$number, METRIC_CATALOG$title)
-)
-pop_choices <- setNames(POPULARITY_CATALOG$key, POPULARITY_CATALOG$title)
-
 # Attached to the first header tag so htmltools records it before plotly's
 # typedarray dependency, which is discovered later in the page tree.
 global_shim_dep <- htmltools::htmlDependency(
@@ -42,53 +36,8 @@ dt_bootstrap5_dep <- htmltools::htmlDependency(
   all_files = FALSE
 )
 
-technical_guide <- navset_pill(
-  id = "technical_guide",
-  nav_panel("Overview", overview_tab_ui(analysis)),
-  # Module 1 — Local Symmetry Explorer: "What mathematical structure is present here?"
-  nav_panel("Symmetry state", state_tab_ui(analysis)),
-  # Module 2 — Symmetry Dynamics Explorer: "How does structure evolve through the song?"
-  nav_panel("Transitions", transitions_tab_ui(analysis)),
-  # Module 3 — Across-Song Relationship Explorer: "What patterns and relationships appear across many songs?"
-  nav_panel("Across songs", structural_tab_ui(analysis, include_comparison = FALSE)),
-  nav_panel("Validation", verdicts_tab_ui(analysis)),
-  nav_panel("Algorithms", algorithms_tab_ui()),
-  nav_panel("Scores", scores_tab_ui()),
-  nav_menu(
-    "Legacy Part 1",
-    nav_panel("Data / popularity", data_tab_ui(analysis)),
-    nav_panel("Popularity analysis", layout_sidebar(
-      sidebar = sidebar(
-        width = 320,
-        h5("Explore a pair"),
-        selectInput("pop_field", "Popularity / listening", pop_choices, selected = "song_hotttnesss"),
-        selectInput("metric", "Score", metric_choices, selected = "rhythmic_reflection_symmetry"),
-        radioButtons(
-          "unit",
-          "Analysis unit",
-          choices = c(
-            "MSD track (primary)" = "track",
-            "MIDI transcription (sensitivity)" = "midi"
-          ),
-          selected = "track"
-        ),
-        checkboxInput("fdr_only", "Table: FDR < 0.05 only", FALSE),
-        hr(),
-        p(
-          class = "text-muted",
-          style = "font-size: 0.9rem;",
-          "Exploratory corpus study only. Primary inference is track-level: sibling MIDI files that match the same MSD id are averaged so they are not treated as independent songs."
-        )
-      ),
-      analysis_tab_ui()
-    )),
-    nav_panel("Windows (generic B_t)", context_tab_ui(analysis)),
-    nav_panel("Studies A–I", studies_tab_ui(analysis))
-  )
-)
-
 ui <- page_navbar(
-  title = "MIDI Symmetry Backup",
+  title = "MIDI Symmetry Explorer",
   id = "backup_nav",
   selected = "songs",
   theme = theme,
@@ -102,13 +51,13 @@ ui <- page_navbar(
       list(global_shim_dep, dt_bootstrap5_dep)
     )
   ),
-  nav_panel("Song List", value = "songs", backup_songs_ui()),
+  nav_panel("Song List", value = "songs", backup_songs_ui(analysis)),
   nav_panel("Occupation", value = "occupation", backup_score_ui("occupation")),
   nav_panel("Continuation", value = "continuation", backup_score_ui("continuation")),
   nav_panel("Transform Results", value = "transforms", backup_transform_ui()),
   nav_panel("Analyzer Kit", value = "analyzer", backup_analyzer_ui(analysis)),
   nav_panel("Combined Data", value = "combined", backup_combined_ui()),
-  nav_panel("User Guide", value = "guide", backup_guide_ui(technical_guide))
+  nav_panel("User Guide", value = "guide", backup_guide_ui(analysis))
 )
 
 server <- function(input, output, session) {

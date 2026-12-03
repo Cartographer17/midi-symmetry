@@ -30,11 +30,7 @@ midi-symmetry collection-batch --jobs jobs.csv --out-dir DIR --zip collection.zi
 
 Each item is its own directory. The collection root is `collection_manifest.json`, not one combined `song.csv`. Audio uses one Basic Pitch session for the whole batch. Saved Onsets and Frames or MT3 MIDI can be labeled and imported without running those models. See [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md). Small prepared collections, including an ungrouped variant and a separate invalid ZIP, are in [`examples/collections/README.md`](examples/collections/README.md).
 
-In the Shiny app:
-
-Built-in examples, one uploaded MIDI, or a prepared collection ZIP → Symmetry state → Transitions → Across songs → downloads
-
-Symmetry state asks what mathematical structure is present. Transitions asks how that structure evolves through the piece. Across songs compares the reference corpus or the imported collection. An uploaded song is an overlay on the reference scatter. It is not added to the corpus counts or correlations. Choosing pieces to inspect does not change the groups used for the median comparison. Details: [`shiny/README.md`](shiny/README.md).
+In MIDI Symmetry Explorer, choose a song in **Song List** and follow its scores through **Occupation**, **Continuation**, and **Transform Results**. **Analyzer Kit** compares the reference corpus or an imported collection. **Combined Data** brings together structural scores, transformation summaries, and metadata. See the [Shiny guide](shiny/README.md) for the demo path and setup.
 
 Collection limits, timing assumptions, and the publish command are in [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md). Supporting notes on the study design remain in `docs/`.
 
@@ -218,7 +214,7 @@ Metadata coverage on the 2481 scored rows: `song_hotttnesss` N=1306; Taste Profi
 
 ## Explore the analysis (R Shiny)
 
-The local Shiny app is the researcher interface for the symmetry-state measurements and for the legacy 15-score corpus tables. It has two data modes: built-in examples and committed corpus tables, and one uploaded MIDI analyzed for the current session. The app **does not download LMD**. Cloud deployment is not claimed.
+**MIDI Symmetry Explorer** presents built-in examples, a scored reference corpus, and imported prepared collections. A local installation with the Python engine can analyze one uploaded MIDI for the current session. Start in Song List to browse examples or load a prepared collection.
 
 ```r
 source("shiny/install.R")          # shiny, bslib, ggplot2, dplyr, plotly, DT, …
@@ -231,7 +227,7 @@ Rscript -e 'shiny::runApp("shiny", launch.browser = TRUE)'
 Rscript shiny/smoke.R
 ```
 
-Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Details and the module guide: [`shiny/README.md`](shiny/README.md). Built-in state demos read `analysis/validation/` (with copies under `shiny/data/validation/` and example plots under `shiny/www/`). Corpus tables remain in `analysis/popularity/`, `analysis/features/`, and `analysis/studies/` (with copies under `shiny/data/`).
+Dependencies: **shiny**, **bslib**, **ggplot2**, **dplyr**, **tibble**, **tidyr**, **readr**, **jsonlite**, **DT**, **plotly**, **scales**. Setup and application walkthrough: [`shiny/README.md`](shiny/README.md). Built-in state demos read `analysis/validation/` (with copies under `shiny/data/validation/` and example plots under `shiny/www/`). Corpus tables remain in `analysis/popularity/`, `analysis/features/`, and `analysis/studies/` (with copies under `shiny/data/`).
 
 ## Time windows and contextual breaking
 
@@ -402,7 +398,7 @@ Coverage includes rotation vs reflection, transposition vs inversion, the 15-key
 - The parser keeps one `beats_per_bar` per file. Meter changes inside the performance are not tracked.
 - Transpositional symmetry is distributional (pitch-class necklace), not “this motive sequences by a fifth.”
 - Corpus rows are scored MSD track assignments. A repeated `midi_md5` is the same MIDI content on more than one track row, so those rows are not independent performances.
-- Scores are not quality ratings. High breaking means “through-composed / unbalanced,” not “badly written.”
+- Breaking scores describe changes in measured patterns. Judgments about musical quality and section boundaries require other evidence.
 - The 23/23 synthetic state oracle is a compatibility check on toy pieces. It is not a perceptual validation.
-- MIDI only (no audio).
-- The Shiny app runs locally. Cloud deployment is not claimed.
+- The analysis engine reads MIDI. Audio inputs go through local transcription before analysis.
+- The hosted Shiny app accepts prepared collections. Analyzing a raw MIDI upload requires the local engine.

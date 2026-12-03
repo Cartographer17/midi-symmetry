@@ -1,0 +1,33 @@
+backup_methods_ui <- function() {
+  tagList(
+    h4("Musical patterns and windows", class = "mt-3"),
+    p("Symmetry measures how closely a pattern is preserved by a shift or reflection. The app works from MIDI note events. A newer state history typically divides the span from first attack to last note ending into eight equal windows, measured in quarter-note beats."),
+    p(strong("Occupation"), " groups note attacks by position in the bar within one window. Rotation measures fit after a circular shift. Reflection measures fit after mirroring those positions around a point on the bar."),
+    p(strong("Continuation"), " compares neighboring windows. The first window has no predecessor."),
+    tags$ul(
+      tags$li(strong("Repetition"), " measures similarity of pitch-class profiles, which group notes across octaves and weight them by duration and velocity."),
+      tags$li(strong("Transposition"), " tests whether shifting pitch classes by a common, nonzero interval matches the next window."),
+      tags$li(strong("Inversion"), " tests whether mirroring pitches about a pitch-class axis matches the next window.")
+    ),
+    p("The AAAA repetition and transposition-sequence examples both have rotation fit 1. From window 1, AAAA has repetition fit 1 and the transposition sequence has transposition fit 1."),
+
+    h4("Fit, support, and breaking", class = "mt-3"),
+    p("Raw fits range from 0 to 1. Support checks whether there is enough evidence to use a fit. Occupation requires at least three distinct attacks and three occupied bar positions. Repetition requires pitched material and two pitched attacks per window. A silent window can have occupation fit 1 with support absent."),
+    p("A group activates with support and a fit of at least 0.70. Several groups can activate together. Transposition and inversion test ordered melody and pitch-class profiles. The raw score keeps the stronger fit. Activation uses the strongest supported fit, so the displayed interval or axis can come from a different comparison."),
+    p("For each group, expectation (C) is the prior fit. Deviation (D) is 1 minus the current fit. ", tags$code("B = C × D"), " is high when prior fit was strong and current fit is weak. For example, C = 0.80 and D = 0.75 give B = 0.60."),
+    p("Breaking uses stored fits independently of activation. When transposition or inversion confidence falls below 0.50, the fit used for C and D is multiplied by confidence. Check support alongside a peak. The first window has no comparison."),
+
+    h4("Whole-piece measures and older trajectories", class = "mt-3"),
+    p("Whole-piece pitch-class symmetry compares the pitch profile under shifts or reflections. Sequential melodic scores use pitch order. Repetition and temporal reflection compare chroma across regions of the piece. Overall rhythm and pitch scores combine measures. A breaking value defined as 1 minus an overall score is its complement."),
+    p("Older reference trajectories have rhythm and pitch window scores. Their contextual breaking compares each window with an average of earlier windows. Confidence reflects how consistently those earlier windows fit the average and requires at least two with signal. The combined score averages rhythm and pitch breaking."),
+
+    h4("Data and comparisons", class = "mt-3"),
+    p("Reference tracks were sampled across release decades and track-ID groups among Million Song Dataset tracks with Lakh MIDI matches. A track assignment links one selected MIDI file to available metadata. A file can be assigned to multiple tracks, repeating the same MIDI evidence."),
+    p("Read medians and spread with the group counts. A relationship uses rows with both measurements recorded. Small groups, repeated files, and missing values limit generalization. Correlations describe the selected data. Causal claims require a separate study."),
+    p("Transcription methods can assign different pitches, durations, and timings. Compare versions of the same recording to see how sensitive a score is to the method. Historical play counts and popularity proxies cover only part of the reference corpus."),
+
+    h4("Timing and interpretation", class = "mt-3"),
+    p("An assumed tempo or meter can misplace notes in the bar, so the app limits beat-grid comparisons. Window numbers are local to each piece. Compare boundaries in seconds when versions cover the same excerpt and timing allows a reliable conversion."),
+    p("Controlled MIDI examples check that known patterns produce the expected fits. Claims about section boundaries, musical quality, intent, or listener preference need independent evidence.")
+  )
+}

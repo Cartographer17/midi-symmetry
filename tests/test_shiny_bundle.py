@@ -111,12 +111,20 @@ def test_catalog_and_app_teach_state_story():
     assert "pitch_class_transposition_distribution_similarity" in catalog
     assert "DROP / COMPAT ONLY" in catalog
     app = (SHINY / "app.R").read_text(encoding="utf-8")
-    assert "Symmetry state" in app
-    assert "Legacy Part 1" in app
-    assert "nav_panel(\"Validation\"" in app or 'nav_panel("Validation"' in app
+    assert 'nav_panel("Occupation"' in app
+    assert 'nav_panel("Continuation"' in app
+    assert 'nav_panel("Transform Results"' in app
+    assert 'nav_panel("User Guide"' in app
+    assert 'nav_panel("Validation"' not in app
+    guide = (SHINY / "R" / "backup-guide.R").read_text(encoding="utf-8")
+    assert 'tags$summary(strong("Methods & Validation"))' in guide
+    assert "backup_methods_ui()" in guide
+    methods = (SHINY / "R" / "backup-methods.R").read_text(encoding="utf-8")
+    assert "B = C × D" in methods
+    assert "Older reference trajectories" in methods
     readme = (SHINY / "README.md").read_text(encoding="utf-8")
-    assert "does not download LMD" in readme
-    assert "symmetry-state" in readme.lower() or "Symmetry state" in readme
+    assert "Reference corpus" in readme
+    assert "Legacy window trajectory" in readme
     smoke = (SHINY / "smoke.R").read_text(encoding="utf-8")
     assert "S_repetition" in smoke
     assert "transform_sequence" in smoke
@@ -126,4 +134,4 @@ def test_readme_points_at_shiny():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "shiny::runApp" in text
     assert "shiny/install.R" in text
-    assert "Symmetry state" in text or "symmetry-state" in text
+    assert "MIDI Symmetry Explorer" in text

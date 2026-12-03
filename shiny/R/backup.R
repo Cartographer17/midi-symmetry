@@ -23,7 +23,18 @@ backup_view <- function(id) {
   selectInput(id, "View", c("Chart" = "chart", "Table" = "table"), width = "12rem")
 }
 
-backup_songs_ui <- function() {
+backup_reference_counts <- function(analysis) {
+  hashes <- analysis$songs$midi_md5
+  counts <- c(
+    tracks = NROW(analysis$songs),
+    hashes = length(unique(hashes[!is.na(hashes) & nzchar(hashes)])),
+    windows = NROW(analysis$windows)
+  )
+  format(counts, big.mark = ",", trim = TRUE, scientific = FALSE)
+}
+
+backup_songs_ui <- function(analysis) {
+  counts <- backup_reference_counts(analysis)
   tagList(
     backup_heading("Song List Viewer and Importer", "Choose a source and select a song to analyze."),
     bslib::layout_sidebar(
@@ -38,6 +49,17 @@ backup_songs_ui <- function() {
           radioButtons(
             "backup_catalog", "Built-in song list",
             c("Examples with histories" = "examples", "Reference corpus" = "reference")
+          ),
+          conditionalPanel(
+            "input.backup_catalog == 'reference'",
+            div(
+              id = "backup_reference_summary", class = "backup-note",
+              p(sprintf(
+                "A sample of %s scored track assignments from the Million Song Dataset, matched to %s distinct Lakh MIDI Dataset file hashes.",
+                counts[["tracks"]], counts[["hashes"]]
+              )),
+              p("Browse structural scores, available recording metadata, and older window trajectories. Prepared collections provide the newer state and transition histories.")
+            )
           )
         ),
         conditionalPanel(
@@ -67,9 +89,8 @@ backup_songs_ui <- function() {
       )
     ),
     backup_help(
-      p("Choose a source, then click a row or use Selected song. The analysis pages follow this selection. The song status lists which window histories are available."),
-      p("A prepared ZIP contains analyses that already ran. Some reference songs have older windows only. Raw audio requires local transcription."),
-      p(strong("Try it. "), "Load the example collection and select symmetric.mid to see eight state-history windows. The collection includes one intentional import failure.")
+      p("Select a song from the list. The analysis pages follow that selection, and the song status shows which histories are available."),
+      p(strong("Try it. "), "Load the example collection and select symmetric.mid. See User Guide for choosing a source or importing your own collection.")
     )
   )
 }
@@ -101,15 +122,13 @@ backup_score_ui <- function(family) {
     ),
     if (occupation) {
       backup_help(
-        p("Use View to switch between the score trend and exact values. Window bounds in the table are quarter-note beats. Choose Table to download the scores."),
-        p("Rotation measures how well the beat pattern matches a shifted version of itself. Reflection measures mirror symmetry within the window. Higher scores indicate a closer match. Check the support columns before interpreting a score. An assumed beat grid can distort both measurements."),
-        p(strong("Try it. "), "Open symmetric.mid and find windows where the reflection score stays high.")
+        p("Choose Table for exact scores, support, and CSV export. Higher scores show a closer match. Check the beat grid before interpreting rotation and reflection."),
+        p(strong("Try it. "), "Find the consistently high reflection scores for symmetric.mid. See Methods & Validation in User Guide for score definitions.")
       )
     } else {
       backup_help(
-        p("Use View to see the score trend or open the table and download the scores. Window bounds are quarter-note beats. The first window has no previous window to compare."),
-        p("Higher scores mean a closer fit for material repetition, pitch shift, or pitch inversion. The table shows supported transformations and identifies the evidence behind transposition and inversion. A high raw score can have insufficient support."),
-        p(strong("Try it. "), "Open symmetric.mid and inspect the first scored transition for a strong repetition fit.")
+        p("Choose Table to see which transformations have support and to download scores. The first window has no predecessor. Check support before interpreting a high score."),
+        p(strong("Try it. "), "Find the first strong repetition fit for symmetric.mid. See Methods & Validation in User Guide for how continuation is scored.")
       )
     }
   )
@@ -137,9 +156,8 @@ backup_transform_ui <- function() {
       )
     ),
     backup_help(
-      p("Select a transformation, then choose Chart or Table. The download contains all stored windows for that transformation."),
-      p("Expectation (C) measures how established the pattern was. Deviation (D) measures how far the current window departs from it. Breaking (B) is C × D. The first window has no preceding comparison. A peak marks a window to inspect and cannot identify a section boundary on its own."),
-      p(strong("Try it. "), "Choose Repetition for symmetric.mid and compare expectation with deviation before interpreting the breaking score.")
+      p("Choose a transformation. The chart, table, and CSV show expectation, deviation, and breaking for its windows. A peak marks a window to inspect."),
+      p(strong("Try it. "), "Compare expectation and deviation for Repetition in symmetric.mid. See Methods & Validation in User Guide for how the scores work together.")
     )
   )
 }
@@ -150,9 +168,8 @@ backup_analyzer_ui <- function(analysis) {
     uiOutput("backup_context_analyzer"),
     collection_comparison_ui(analysis, compact = TRUE),
     backup_help(
-      p("Choose a comparison dataset and a question. View switches between the available result formats. Select individual songs to inspect their rows or download their original analysis files."),
-      p("Read the measurement definition and usable song counts before comparing results. Small groups and repeated versions of the same recording limit what the comparison can show. Unsupported or missing measurements stay unavailable."),
-      p(strong("Try it. "), "Compare Example and Piano under Group distributions. Then choose Transcription comparisons to inspect the two cached versions of the Bach excerpt.")
+      p("Choose a dataset and question, then use View to switch results. Check the usable counts before drawing comparisons."),
+      p(strong("Try it. "), "Compare Example and Piano under Group distributions. See User Guide for comparing saved versions of one recording.")
     )
   )
 }
@@ -180,9 +197,8 @@ backup_combined_ui <- function() {
       backup_actions(downloadButton("backup_combined_csv", "Download CSV"))
     ),
     backup_help(
-      p("Choose a field category to filter the selected song’s data. The CSV includes the current category or the full legacy trajectory."),
-      p("Transform peaks summarize finite stored breaking scores after the first window. Reference songs can have older rhythm, pitch, and contextual-breaking windows even when newer state and transition histories are unavailable. Window bounds are quarter-note beats."),
-      p(strong("Try it. "), "Select Bread · Make It With You from the reference corpus and choose Legacy window trajectory to see its 12 stored windows.")
+      p("Choose a field category or Legacy window trajectory. The CSV contains the current selection, and the table labels missing values."),
+      p(strong("Try it. "), "Open Bread · Make It With You from the Reference corpus to see 12 older windows. See User Guide for the difference between histories.")
     )
   )
 }
