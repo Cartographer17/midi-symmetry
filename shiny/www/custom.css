@@ -199,6 +199,7 @@ code {
   margin: .5rem 0 1rem;
 }
 /* DataTables renders the scroll header and body as separate tables. */
+.dataTables_scrollHeadInner > table.dataTable,
 .dataTables_scrollBody > table.dataTable {
   margin-left: 0;
 }

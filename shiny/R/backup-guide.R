@@ -100,7 +100,7 @@ backup_guide_ui <- function(technical_guide) {
         "Export results and reopen a collection",
         "Save measurements for reuse and keep the importable archive for a later session.",
         list(
-          "Click Download transform table in Transform Results or Download CSV in Combined Data. In Analyzer Kit, use Download measurement table for your current question.",
+          "Choose Table and Download CSV in Occupation or Continuation to export window scores. In Transform Results use Download transform table. In Combined Data use Download CSV, or use Download measurement table in Analyzer Kit for the current question.",
           "Select pieces in Analyzer Kit to enable side-by-side exports or the analysis files archive where available. Keep the original prepared collection ZIP as the copy you can reopen.",
           "In another session, use Song List → Prepared collection → Import a prepared collection ZIP to load that saved collection."
         ),

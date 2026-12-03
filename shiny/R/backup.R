@@ -214,7 +214,10 @@ backup_table <- function(rows, page_length = 8, labels = NULL, searchable = nrow
   numeric_fields <- which(vapply(rows, is.double, logical(1)) & !names(rows) %in% c("window_index", "n_notes"))
   table <- DT::datatable(
     rows, colnames = headings, rownames = FALSE,
-    options = list(pageLength = page_length, scrollX = TRUE, autoWidth = TRUE, searching = searchable, lengthChange = FALSE)
+    options = list(
+      pageLength = page_length, paging = nrow(rows) > page_length, info = nrow(rows) > page_length,
+      scrollX = TRUE, autoWidth = TRUE, searching = searchable, lengthChange = FALSE
+    )
   )
   if (length(numeric_fields)) table <- DT::formatRound(table, numeric_fields, 3)
   table
