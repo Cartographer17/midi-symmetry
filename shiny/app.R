@@ -56,7 +56,7 @@ ui <- page_navbar(
   # Older corpus studies (Legacy Part 1) stay under the User guide.
   nav_panel("Occupation analysis", song_history_ui(analysis)),
   nav_panel("Continuation analysis", continuation_ui(analysis)),
-  nav_panel("Transform results", transform_results_ui()),
+  nav_panel("Transform results", transform_results_ui(analysis)),
   nav_panel("Combined data viewer", combined_viewer_ui()),
   nav_menu(
     "User guide",

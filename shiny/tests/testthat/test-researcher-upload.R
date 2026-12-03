@@ -500,7 +500,7 @@ test_that("privacy note and limitations are visible in the upload UI", {
   expect_match(state_html, "module1_upload_context", fixed = TRUE)
   expect_match(state_html, "Analysis source", fixed = TRUE)
   expect_match(state_html, "Example timeline", fixed = TRUE)
-  struct_html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
+  struct_html <- paste(as.character(transform_results_ui(analysis)), collapse = "\n")
   expect_match(struct_html, "uploaded_song_summary", fixed = TRUE)
   expect_match(struct_html, "Algebraic identities", fixed = TRUE)
   expect_match(struct_html, "struct_identity_warning", fixed = TRUE)

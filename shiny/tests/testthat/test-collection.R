@@ -494,10 +494,11 @@ test_that("the active collection comparison agrees across summary, records, and 
 
 test_that("side-by-side and analysis downloads stay closed until a selection exists", {
   html <- paste(as.character(collection_comparison_ui(analysis)), collapse = "\n")
-  expect_match(html, "output.export_ready", fixed = TRUE)
-  expect_match(html, "This question has no rows to export.", fixed = TRUE)
+  viewer <- paste(as.character(combined_viewer_ui()), collapse = "\n")
+  expect_match(viewer, "output.export_ready", fixed = TRUE)
+  expect_match(viewer, "This question has no rows to export.", fixed = TRUE)
   expect_match(html, "Open occupation", fixed = TRUE)
-  expect_match(html, "Prepared collection import", fixed = TRUE)
+  expect_match(viewer, "Prepared collection import", fixed = TRUE)
   empty <- side_export_ready(list(ok = TRUE, side = tibble::tibble()))
   expect_false(empty$ok)
   expect_false(bundle_export_ready(list(ok = TRUE, side = tibble::tibble(bundle_dir = NA_character_)))$ok)

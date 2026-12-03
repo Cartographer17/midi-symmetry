@@ -280,41 +280,56 @@ continuation_ui <- function(analysis) {
   tagList(
     h2("Continuation analysis"),
     p("Continuation is unobserved at the first window. The selected window matches Occupation analysis."),
-    transitions_tab_ui(analysis)
+    uiOutput("continuation_banner"),
+    conditionalPanel(
+      condition = "output.history_focus != 'trajectory'",
+      transitions_tab_ui(analysis)
+    )
   )
 }
 
-transform_results_ui <- function() {
+transform_results_ui <- function(analysis) {
   tagList(
     h2("Transform results"),
     p("Per-group B_g,t = C·D is the factorized occupy or continuation series. It is not the legacy transition label and not the generic whole-song B_t baseline."),
-    tags$h3("Analyzer kit"),
-    p("Choose the question on Song list & import. The chart and the song table there use that question. Distribution, contrasting pairs, distinct histories, same-recording transcriptions, relationships, and listening proxies are the questions."),
-    p(class = "text-muted", "A separate per-song transform subplot is not yet its own screen. The stored transition plots are on Continuation analysis.")
+    analyzer_kit_ui(analysis)
   )
 }
 
 combined_viewer_ui <- function() {
   tagList(
     h2("Combined data viewer"),
-    p("The song table and Export are on Song list & import. Export saves the current question table, and adds a collection ZIP when songs are selected."),
-    p(class = "text-muted", "A column picker on this screen is not yet available.")
+    p("This table is the active question. Pick columns, then export. A collection ZIP of the selected songs can be reopened with Prepared collection import."),
+    selectInput("viewer_cols", "Columns", choices = NULL, multiple = TRUE),
+    DT::DTOutput("viewer_table"),
+    conditionalPanel(
+      condition = "output.export_ready == 'TRUE'",
+      downloadButton("cmp_export", "Export")
+    ),
+    conditionalPanel(
+      condition = "output.export_ready != 'TRUE'",
+      p(class = "upload-note", "This question has no rows to export.")
+    ),
+    p(class = "upload-note", "Export saves this question's table. Selected pieces are added as a collection ZIP. Reopen that ZIP with Prepared collection import.")
   )
 }
 
 user_guide_ui <- function() {
   tagList(
     h2("User guide"),
+    p(strong("Demo click-path")),
     tags$ol(
-      tags$li("Open Song list & import. The reference corpus is already loaded."),
-      tags$li("For the demo collection, choose Saved analyses, then Grouped demo."),
-      tags$li("Select one song and choose Open occupation."),
-      tags$li("Pick a window. Open Continuation analysis for the same song and window."),
-      tags$li("Return to Song list & import, select several songs, and change the question to compare them."),
-      tags$li("Export writes the question table. Selected songs with stored analysis files are added as a collection ZIP.")
+      tags$li("Open the app. Song list & import is showing, and the reference corpus is already loaded."),
+      tags$li("Under Saved analyses, choose Grouped demo."),
+      tags$li("Select one song in Selected pieces. The line under Open occupation says whether that song has a state history, a stored window trajectory, or no history."),
+      tags$li("Click Open occupation. Pick a window in the Window menu."),
+      tags$li("Click Continuation analysis. The same window stays selected. If the song has only a stored trajectory, continuation says it is unavailable."),
+      tags$li("Open Transform results. Leave Question on the spread question, or choose another. The chart uses the songs in the active dataset."),
+      tags$li("Open Combined data viewer. Choose columns if you want a narrower table, then click Export.")
     ),
     p("Saved analyses are bundled collections. A prepared ZIP is an import. One-file MIDI or audio processing runs only in a local engine and is unavailable on the hosted app. Live audio transcription is off."),
-    p("An assumed tempo is not a recovered tempo. Beat and bar scores are withheld when a selected song uses an assumed default grid.")
+    p("An assumed tempo is not a recovered tempo. Beat and bar scores are withheld when a song in the question uses an assumed default grid."),
+    p("Reference songs can open an older stored window trajectory. Time on that chart is quarter-note beats. It is not a state and transition history. A symmetry reading with no note onsets is marked.")
   )
 }
 

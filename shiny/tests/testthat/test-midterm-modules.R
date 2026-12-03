@@ -192,8 +192,9 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
   )
   expect_equal(structural_numeric_columns(toy), "rhythmic_rotational_symmetry")
 
-  html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
-  expect_match(html, "Song list", fixed = TRUE)
+  html <- paste(as.character(transform_results_ui(analysis)), collapse = "\n")
+  list_html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
+  expect_match(list_html, "Song list", fixed = TRUE)
   expect_match(html, "struct_x", fixed = TRUE)
   expect_match(html, "struct_y", fixed = TRUE)
   expect_match(html, "struct_scatter", fixed = TRUE)
@@ -213,8 +214,8 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
   expect_match(note, "1133", fixed = TRUE)
   expect_match(note, "not a supported-state history", fixed = TRUE)
   expect_match(note, "not individual preference", fixed = TRUE)
-  expect_match(html, "2307 distinct MIDI hashes", fixed = TRUE)
-  expect_match(html, "not individual preference", fixed = TRUE)
+  expect_match(list_html, "2307 distinct MIDI hashes", fixed = TRUE)
+  expect_match(list_html, "not individual preference", fixed = TRUE)
   expect_match(html, "struct_identity_warning", fixed = TRUE)
 })
 

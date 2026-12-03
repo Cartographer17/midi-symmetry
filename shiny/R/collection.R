@@ -992,34 +992,6 @@ collection_comparison_ui <- function(analysis) {
             selected = "reference"
           )
         ),
-        h3("Question"),
-        radioButtons("cmp_preset", NULL, choices = PRESET_CHOICES, selected = "distribution"),
-        conditionalPanel(
-          condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
-          selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)
-        ),
-        conditionalPanel(
-          condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
-          selectInput("cmp_group_a", "Group A", choices = groups, selected = group_a),
-          selectInput("cmp_group_b", "Group B", choices = groups, selected = group_b)
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'contrasts'",
-          numericInput("cmp_length_cut", "Length cutoff (blank uses the median)", value = NA),
-          numericInput("cmp_density_cut", "Density cutoff (blank uses the median)", value = NA),
-          numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'relationships'",
-          if (length(struct_cols) == 0) {
-            p(class = "text-muted", "No numeric measurements were loaded.")
-          } else {
-            tagList(
-              selectInput("struct_x", "X measurement", choices = struct_choices, selected = x_sel),
-              selectInput("struct_y", "Y measurement", choices = struct_choices, selected = y_sel)
-            )
-          }
-        ),
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
         selectizeInput(
           "cmp_inspect",
@@ -1030,83 +1002,112 @@ collection_comparison_ui <- function(analysis) {
         actionButton("cmp_open_history", "Open occupation"),
         uiOutput("history_availability"),
         uiOutput("cmp_open_message"),
-        hr(),
-        conditionalPanel(
-          condition = "output.export_ready == 'TRUE'",
-          downloadButton("cmp_export", "Export")
-        ),
-        conditionalPanel(
-          condition = "output.export_ready != 'TRUE'",
-          p(class = "upload-note", "This question has no rows to export.")
-        ),
-        p(class = "upload-note", "Export saves this question's table. Selected pieces are added as a collection ZIP. Reopen that ZIP with Prepared collection import.")
+        p(class = "upload-note", "Compare the selected songs under Transform results. Export is on Combined data viewer.")
       ),
       tagList(
-        conditionalPanel(
-          condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
-          uiOutput("cmp_definition"),
-          uiOutput("cmp_summary"),
-          radioButtons(
-            "cmp_chart",
-            NULL,
-            choices = c("Boxplot" = "box", "Cumulative distribution" = "ecdf"),
-            selected = "box",
-            inline = TRUE
-          ),
-          conditionalPanel(
-            condition = "!input.cmp_chart || input.cmp_chart == 'box'",
-            plotly::plotlyOutput("cmp_plot", height = "360px")
-          ),
-          conditionalPanel(
-            condition = "input.cmp_chart == 'ecdf'",
-            plotly::plotlyOutput("cmp_ecdf", height = "280px")
-          )
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'contrasts'",
-          plotly::plotlyOutput("preset_contrast_plot", height = "360px"),
-          tags$details(tags$summary("How to read this result"), uiOutput("preset_contrasts"))
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'histories'",
-          plotly::plotlyOutput("preset_history_plot", height = "360px"),
-          tags$details(tags$summary("How to read this result"), uiOutput("preset_histories"))
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'transcriptions'",
-          plotly::plotlyOutput("preset_transcription_plot", height = "320px"),
-          tags$details(tags$summary("How to read this result"), uiOutput("preset_transcriptions"))
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'relationships'",
-          plotly::plotlyOutput("preset_relationship_plot", height = "360px"),
-          tags$details(
-            tags$summary("How to read this result"),
-            uiOutput("preset_relationships"),
-            uiOutput("struct_identity_warning"),
-            uiOutput("struct_overlay_note"),
-            uiOutput("uploaded_song_summary"),
-            p(
-              "Algebraic identities, including ",
-              tags$code("rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry"),
-              ", are the same measurement written twice."
-            ),
-            p(class = "text-muted", "The chart above is this question's filtered set. The full reference association is separate and is not changed by an uploaded piece."),
-            textOutput("struct_n"),
-            plotly::plotlyOutput("struct_scatter", height = "320px")
-          )
-        ),
-        conditionalPanel(
-          condition = "input.cmp_preset == 'listening'",
-          plotly::plotlyOutput("preset_listening_plot", height = "320px"),
-          tags$details(tags$summary("How to read this result"), uiOutput("preset_listening"))
-        ),
-        tags$details(
-          tags$summary("How to read this result"),
-          uiOutput("cmp_versions")
-        ),
+        p("Each row is one song in the active dataset. History says whether occupation and continuation files are stored, or only an older window trajectory."),
         DT::DTOutput("question_table")
       )
+    )
+  )
+}
+
+analyzer_kit_ui <- function(analysis) {
+  frame <- reference_comparison_frame(analysis$songs)
+  keys <- offered_measurement_keys(frame)
+  selected <- if ("pitch_transpositional_symmetry" %in% keys) keys[keys == "pitch_transpositional_symmetry"][[1]] else if (length(keys)) keys[[1]] else NULL
+  groups <- character()
+  if (!is.null(frame) && "group_label" %in% names(frame)) {
+    groups <- sort(unique(frame$group_label))
+    groups <- groups[!is.na(groups) & nzchar(groups)]
+  }
+  group_a <- if ("Rock" %in% groups) "Rock" else if (length(groups)) groups[[1]] else NULL
+  group_b <- if ("Pop" %in% groups) "Pop" else if (length(groups) >= 2) groups[[2]] else group_a
+  struct_frame <- structural_song_frame(analysis)
+  struct_cols <- structural_numeric_columns(struct_frame)
+  struct_choices <- structural_choice_labels(struct_cols)
+  x_sel <- if ("rhythmic_rotational_symmetry" %in% struct_cols) "rhythmic_rotational_symmetry" else if (length(struct_cols)) struct_cols[[1]] else NULL
+  y_sel <- if ("pitch_transpositional_symmetry" %in% struct_cols) "pitch_transpositional_symmetry" else if (length(struct_cols) >= 2) struct_cols[[2]] else x_sel
+  tagList(
+    h3("Analyzer kit"),
+    p("These questions use the songs selected on Song list & import, after the text filter. One chart is on screen."),
+    radioButtons("cmp_preset", "Question", choices = PRESET_CHOICES, selected = "distribution"),
+    conditionalPanel(
+      condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
+      selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)
+    ),
+    conditionalPanel(
+      condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
+      selectInput("cmp_group_a", "Group A", choices = groups, selected = group_a),
+      selectInput("cmp_group_b", "Group B", choices = groups, selected = group_b)
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'contrasts'",
+      numericInput("cmp_length_cut", "Length cutoff (blank uses the median)", value = NA),
+      numericInput("cmp_density_cut", "Density cutoff (blank uses the median)", value = NA),
+      numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'relationships'",
+      if (length(struct_cols) == 0) {
+        p(class = "text-muted", "No numeric measurements were loaded.")
+      } else {
+        tagList(
+          selectInput("struct_x", "X measurement", choices = struct_choices, selected = x_sel),
+          selectInput("struct_y", "Y measurement", choices = struct_choices, selected = y_sel)
+        )
+      }
+    ),
+    conditionalPanel(
+      condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
+      uiOutput("cmp_definition"),
+      uiOutput("cmp_summary"),
+      radioButtons(
+        "cmp_chart", NULL,
+        choices = c("Boxplot" = "box", "Cumulative distribution" = "ecdf"),
+        selected = "box", inline = TRUE
+      ),
+      conditionalPanel("!input.cmp_chart || input.cmp_chart == 'box'", plotly::plotlyOutput("cmp_plot", height = "360px")),
+      conditionalPanel("input.cmp_chart == 'ecdf'", plotly::plotlyOutput("cmp_ecdf", height = "280px"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'contrasts'",
+      plotly::plotlyOutput("preset_contrast_plot", height = "360px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_contrasts"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'histories'",
+      plotly::plotlyOutput("preset_history_plot", height = "360px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_histories"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'transcriptions'",
+      plotly::plotlyOutput("preset_transcription_plot", height = "320px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_transcriptions"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'relationships'",
+      plotly::plotlyOutput("preset_relationship_plot", height = "360px"),
+      tags$details(
+        tags$summary("How to read this result"),
+        uiOutput("preset_relationships"),
+        uiOutput("struct_identity_warning"),
+        uiOutput("struct_overlay_note"),
+        uiOutput("uploaded_song_summary"),
+        p(
+          "Algebraic identities, including ",
+          tags$code("rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry"),
+          ", are the same measurement written twice."
+        ),
+        p(class = "text-muted", "The chart above is this question's filtered set. The full reference association is separate and is not changed by an uploaded piece."),
+        textOutput("struct_n"),
+        plotly::plotlyOutput("struct_scatter", height = "320px")
+      )
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'listening'",
+      plotly::plotlyOutput("preset_listening_plot", height = "320px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_listening"))
     )
   )
 }
@@ -1453,6 +1454,34 @@ register_collection <- function(input, output, session, analysis) {
     plotly::ggplotly(distribution_ecdf_plot(view$records))
   })
 
+  observeEvent(input$cmp_preset, {
+    result <- preset_state()
+    show <- preset_export_frame(result)
+    if (is.null(show) || !ncol(show)) return()
+    atomic <- names(show)[vapply(show, is.atomic, logical(1))]
+    atomic <- setdiff(atomic, "bundle_dir")
+    if (!length(atomic)) return()
+    preferred <- intersect(
+      c("display_name", "artist", "title", "group_label", "value", "score", "timing_source", "result_origin"),
+      atomic
+    )
+    if (!length(preferred)) preferred <- head(atomic, 6)
+    current <- intersect(as.character(isolate(input$viewer_cols) %||% character()), atomic)
+    updateSelectInput(session, "viewer_cols", choices = atomic, selected = if (length(current)) current else preferred)
+  }, ignoreInit = FALSE)
+
+  output$viewer_table <- DT::renderDT({
+    result <- preset_state()
+    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "No active comparison."))
+    show <- preset_export_frame(result)
+    shiny::validate(shiny::need(!is.null(show) && nrow(show) > 0, "This question has no rows."))
+    atomic <- names(show)[vapply(show, is.atomic, logical(1))]
+    show <- show[, atomic, drop = FALSE]
+    chosen <- intersect(as.character(input$viewer_cols %||% character()), names(show))
+    if (length(chosen)) show <- show[, chosen, drop = FALSE]
+    DT::datatable(show, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
+  })
+
   output$question_table <- DT::renderDT({
     result <- preset_state()
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "No active comparison."))
@@ -1485,6 +1514,21 @@ register_collection <- function(input, output, session, analysis) {
     if (is.null(focus) || !nzchar(focus)) "example" else focus
   })
   outputOptions(output, "history_focus", suspendWhenHidden = FALSE)
+
+  output$continuation_banner <- renderUI({
+    if (identical(collection_state$history_focus, "trajectory")) {
+      return(div(
+        class = "caveat",
+        p(
+          "Continuation is unavailable for ", collection_state$trajectory_name, ". ",
+          "This song has an older stored window trajectory, not state and transition files. ",
+          "A state history would leave continuation unobserved at the first window."
+        )
+      ))
+    }
+    if (isTRUE(collection_state$opened)) return(p(paste("Opened piece:", collection_state$display_name)))
+    p("Example timeline. Open a song from Song list & import to inspect that song instead.")
+  })
 
   output$history_banner <- renderUI({
     if (identical(collection_state$history_focus, "trajectory")) {
