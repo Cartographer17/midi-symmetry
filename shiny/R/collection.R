@@ -227,11 +227,16 @@ measurement_choice_labels <- function(keys) {
   stats::setNames(keys, comparison_measurement_titles(keys))
 }
 
+comparison_field_sources <- function(keys) {
+  sources <- research_field_sources(keys)
+  sources[is.na(sources)] <- REFERENCE_SOURCE_NAMES[["lmd"]]
+  sources
+}
+
 comparison_axis_titles <- function(keys, reference) {
   labels <- comparison_measurement_titles(keys)
   if (!reference) return(labels)
-  sources <- research_field_sources(keys)
-  lmd <- is.na(sources) | sources == REFERENCE_SOURCE_NAMES[["lmd"]]
+  lmd <- comparison_field_sources(keys) == REFERENCE_SOURCE_NAMES[["lmd"]]
   labels[lmd] <- paste0(labels[lmd], " (LMD)")
   labels
 }
@@ -1559,14 +1564,24 @@ register_collection <- function(input, output, session, analysis) {
     }
   })
 
-  write_view_csv <- function(frame, file) {
+  write_view_csv <- function(frame, file, result) {
     if (is.null(frame) || !nrow(frame)) {
       readr::write_csv(tibble::tibble(), file)
       return()
     }
-    keep <- frame
-    drop <- intersect(c("bundle_dir"), names(keep))
-    if (length(drop)) keep <- keep[, setdiff(names(keep), drop), drop = FALSE]
+    keep <- frame[, setdiff(names(frame), "bundle_dir"), drop = FALSE]
+    if (identical(input$cmp_dataset %||% "reference", "reference")) {
+      measurement <- result$info$key %||% result$measurement
+      if (!is.null(measurement)) {
+        keep$measurement <- measurement
+        keep$measurement_source <- comparison_field_sources(measurement)
+      } else if (!is.null(result$x) && !is.null(result$y)) {
+        keep$x_measurement <- result$x
+        keep$x_source <- comparison_field_sources(result$x)
+        keep$y_measurement <- result$y
+        keep$y_source <- comparison_field_sources(result$y)
+      }
+    }
     readr::write_csv(keep, file)
   }
 
@@ -1580,7 +1595,7 @@ register_collection <- function(input, output, session, analysis) {
         result$message %||% "This question has no rows to download."
       ))
       atomic <- vapply(show, is.atomic, logical(1))
-      write_view_csv(show[, atomic, drop = FALSE], file)
+      write_view_csv(show[, atomic, drop = FALSE], file, result)
       refuse_empty_download(file)
     }
   )
@@ -1596,9 +1611,10 @@ register_collection <- function(input, output, session, analysis) {
   output$cmp_dl_side <- downloadHandler(
     filename = function() "side_by_side_measurements.csv",
     content = function(file) {
-      ready <- side_export_ready(list(ok = isTRUE(preset_state()$ok), side = selected_pieces()))
+      result <- preset_state()
+      ready <- side_export_ready(list(ok = isTRUE(result$ok), side = selected_pieces()))
       shiny::validate(shiny::need(isTRUE(ready$ok), ready$message))
-      write_view_csv(ready$rows, file)
+      write_view_csv(ready$rows, file, result)
       refuse_empty_download(file)
     }
   )

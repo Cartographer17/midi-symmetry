@@ -12,7 +12,7 @@
 
 ## Statistical unit
 
-This sample is a **stratified random** draw of **2500** MSD tracks from the LMD-matched tree (`lmd_matched.tar.gz`: **31,034** tracks / **116,189** MIDI files). Strata = folder letter (`track_id[2]`) × year decade from `track_metadata.db`. Seed `20260914`. Sampling keeps one MIDI per track: the highest `match_scores.json` confidence among files actually in the tree, with an MD5 tie-break. Letters A–Z are all present. This is not a tar prefix.
+This sample is a **stratified random** draw of **2,500** MSD tracks from LMD-matched. The archive records **116,189 MIDI–track matches** across **31,034 tracks**. The matched collection contains **45,129 distinct MIDI files**. Strata use the folder letter (`track_id[2]`) and year decade from `track_metadata.db`. Seed `20260914`. Sampling keeps one MIDI per track based on the highest available match confidence, with an MD5 tie-break. Letters A–Z are all present. [LMD match counts, Table 1](https://archives.ismir.net/ismir2021/paper/000022.pdf#page=4)
 
 | Quantity | Value | Where it was counted |
 | --- | --- | --- |

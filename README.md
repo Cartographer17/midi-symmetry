@@ -120,7 +120,7 @@ JSON analysis reports `schema_version` **0.8**. Extract tables (`songs.csv` / `w
 
 ## Lakh MIDI Dataset and Million Song Dataset
 
-[LMD](https://colinraffel.com/projects/lmd/) is ~176k MIDI files. [MSD](http://millionsongdataset.com/) is metadata and features for ~1M recordings (not a MIDI corpus, and this tool does not download MSD audio). The practical join is **LMD-matched** (~45k MIDIs in MSD track-id folders) plus `match_scores.json` and, optionally, LMD-matched MSD HDF5 metadata.
+[LMD](https://colinraffel.com/projects/lmd/) has about 176,000 distinct MIDI files. [MSD](http://millionsongdataset.com/) contains metadata and features for about one million recordings. **LMD-matched** contains 45,129 distinct MIDI files with existing MSD links. The project uses those links, the match confidence scores, and available MSD metadata.
 
 | Subset | What it is | Typical archive | Size (compressed) |
 | --- | --- | --- | --- |
@@ -206,7 +206,7 @@ Results from the sample that was actually scored:
 
 **Statistical unit.** [`songs.csv`](analysis/features/songs.csv) has **2481 scored MSD track rows** and **2481 distinct `msd_track_id` values**. It has **2307 distinct `midi_md5` values**. **147** of those hashes appear on more than one track row (321 rows in total). Sampling selected one highest-confidence MIDI candidate per sampled MSD track. The same hash can still be the selected match for more than one track. The 2481 rows are track assignments. Repeated hashes carry identical MIDI-derived structural features and can carry different artist, title, year, and popularity fields.
 
-The draw is a **stratified random** sample of **2500** MSD tracks (seed `20260914`; strata = folder letter × year decade; frame **31,034** tracks / **116,189** MIDI files in `lmd_matched.tar.gz`). **19** files were unreadable (`exclusions.csv` reason `unreadable_midi`). Those 19 hashes do not appear in `songs.csv`. The scored table has **29748** equal-time windows. This is not a tar prefix and not a population claim about LMD-matched or MSD (~1M).
+The draw is a **stratified random** sample of **2,500** MSD tracks. It uses seed `20260914` and strata based on track folder letter and year decade. The archive records **116,189 MIDI–track matches** across **31,034 tracks**. Nineteen sampled files were unreadable and appear in `exclusions.csv` as `unreadable_midi`. The scored sample contains **29,748** equal-time windows. [LMD match counts, Table 1](https://archives.ismir.net/ismir2021/paper/000022.pdf#page=4)
 
 Metadata coverage on the 2481 scored rows: `song_hotttnesss` N=1306; Taste Profile `play_count` / `n_listeners` / `log_play_count` N=951; tagtraum CD2 genre N=762 (1,719 `genre_unmatched`); `artist_hotttnesss` N=2481; `artist_familiarity` N=2480. Listening ids with no Taste Profile match: 1,530 (`listening_unmatched`). Unmatched ids stay in `songs.csv`; they are recorded in `exclusions.csv`.
 

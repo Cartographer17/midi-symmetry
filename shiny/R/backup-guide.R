@@ -67,10 +67,11 @@ backup_guide_ui <- function(analysis) {
       ),
       bslib::accordion_panel(
         "Understand the Reference corpus",
-        p("The reference corpus is a stratified sample of Million Song Dataset tracks matched to files from the Lakh MIDI Dataset.",
-          sprintf("It contains %s scored track assignments, %s distinct MIDI file hashes, and %s stored windows.",
+        p(tags$a("LMD-matched", href = "https://colinraffel.com/projects/lmd/"),
+          "contains 45,129 distinct MIDI files with existing links to Million Song Dataset recordings.",
+          sprintf("Explorer uses a scored sample of those links with %s MSD track assignments, %s distinct MIDI file hashes, and %s older window observations.",
             counts[["tracks"]], counts[["hashes"]], counts[["windows"]]),
-          "Some assignments share a MIDI file."),
+          "Assignments that share a MIDI hash reuse the same MIDI note events."),
         div(class = "table-responsive",
           tags$table(class = "table table-sm",
             tags$thead(tags$tr(tags$th("Source"), tags$th("What it supplies"), tags$th("Coverage in the reference corpus"))),
@@ -79,18 +80,18 @@ backup_guide_ui <- function(analysis) {
                 tags$td("Matched MIDI files used to calculate structural scores and older window trajectories."),
                 tags$td("All scored track assignments")),
               tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["msd"]]),
-                tags$td("Recording identity, artist, title, year, and historical song popularity (song hotttnesss)."),
+                tags$td("Track and song IDs, artist, title, year, and historical song popularity (song hotttnesss)."),
                 tags$td(sprintf("%s tracks with song popularity", counts["popularity"]))),
-              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["tagtraum"]]), tags$td("Genre annotations."),
+              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["tagtraum"]]), tags$td("Genre annotations linked by MSD track ID."),
                 tags$td(sprintf("%s tracks with genre", counts["genre"]))),
               tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["taste"]]),
-                tags$td("Historical play and listener counts from the train-set listening records."),
+                tags$td("Historical play and listener counts joined through MSD song ID."),
                 tags$td(sprintf("%s tracks with listening counts", counts["listening"])))
             )
           )
         ),
-        p("Each source covers a different set of tracks. Unavailable means the field has no recorded value for that track. A recorded zero is a value."),
-        p("In Song List, open Built-in examples → Reference corpus, then use Show to browse Genre, LMD structure, MSD metadata, or Taste Profile listening. In Combined Data, choose Structure, Metadata, or Listening and read the Source and Availability columns."),
+        p("The sources are joined on the same track assignments, with different coverage for each field. Unavailable means the field has no recorded value. A recorded zero is a value."),
+        p("Use Show in Song List to browse the four sources. Combined Data labels each field’s source and availability, and its reference CSVs include both MSD IDs and the selected MIDI hash. Analyzer relationship CSVs identify both plotted fields and their sources."),
         p("The older window trajectories belong to this corpus. The synthetic examples and cached MAESTRO transcriptions of a Bach excerpt are demonstration material with their own newer state and transition histories."),
         tags$dl(
           tags$dt("Example"),

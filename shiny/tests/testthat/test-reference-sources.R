@@ -53,3 +53,28 @@ test_that("reference comparisons count the usable observations for each source",
     expect_equal(sum(listening$rows$pair_status == "unavailable"), 1530L)
   }
 })
+
+test_that("a filtered reference export retains the selected match identifiers and source", {
+  id <- "TRCZYEW128F4261DB2"
+  song <- analysis$songs[analysis$songs$msd_track_id == id, ]
+
+  testServer(server, {
+    session$setInputs(data_source = "builtin", backup_catalog = "reference", backup_piece = id)
+    session$setInputs(backup_fields = "Listening")
+    listening <- readr::read_csv(output$backup_combined_csv, show_col_types = FALSE)
+    expect_identical(listening$Field, c("play_count", "n_listeners"))
+    expect_equal(listening$Value, c(46, 14))
+    expect_identical(unique(listening$Source), REFERENCE_SOURCE_NAMES[["taste"]])
+    expect_identical(unique(listening$msd_track_id), id)
+    expect_identical(unique(listening$msd_song_id), song$msd_song_id)
+    expect_identical(unique(listening$midi_md5), song$midi_md5)
+
+    session$setInputs(backup_fields = "legacy")
+    windows <- readr::read_csv(output$backup_combined_csv, show_col_types = FALSE)
+    expect_equal(nrow(windows), 12L)
+    expect_identical(unique(windows$Source), REFERENCE_SOURCE_NAMES[["lmd"]])
+    expect_identical(unique(windows$msd_track_id), id)
+    expect_identical(unique(windows$msd_song_id), song$msd_song_id)
+    expect_identical(unique(windows$midi_md5), song$midi_md5)
+  })
+})

@@ -59,7 +59,7 @@ backup_songs_ui <- function(analysis) {
             div(
               id = "backup_reference_summary", class = "backup-note",
               p(sprintf(
-                "A sample of %s scored track assignments from the Million Song Dataset, matched to %s distinct Lakh MIDI Dataset file hashes.",
+                "This LMD-matched sample has %s scored track assignments from the Million Song Dataset linked to %s distinct MIDI file hashes.",
                 counts[["tracks"]], counts[["hashes"]]
               )),
               p(sprintf(
@@ -689,11 +689,19 @@ register_backup <- function(input, output, session, analysis, collection, upload
     },
     content = function(file) {
       rows <- combined()
-      song <- selected()$song
+      piece <- selected()
+      song <- piece$song
       if (identical(combined_view(), "legacy")) {
         rows <- add_column(rows, midi_md5 = song$midi_md5[[1]], .before = 1)
+        rows$Source <- rep(REFERENCE_SOURCE_NAMES[["lmd"]], nrow(rows))
       }
-      write_csv(add_column(rows, item_id = song$item_id[[1]], .before = 1), file)
+      rows <- add_column(rows, item_id = song$item_id[[1]], .before = 1)
+      if (isTRUE(piece$reference)) {
+        for (key in setdiff(c("msd_track_id", "msd_song_id", "midi_md5"), names(rows))) {
+          rows[[key]] <- rep(song[[key]][[1]] %||% NA_character_, nrow(rows))
+        }
+      }
+      write_csv(rows, file)
     }
   )
 }
