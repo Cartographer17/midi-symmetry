@@ -237,8 +237,13 @@ test_that("two selected demo songs stay selected while one song opens", {
     expect_true(nzchar(rel))
     session$setInputs(cmp_preset = "listening")
     session$flushReact()
-    listen <- paste(as.character(output$preset_listening_plot), collapse = "\n")
-    expect_match(listen, "No listening metadata stored for this saved analysis", fixed = TRUE)
+    expect_error(
+      output$preset_listening_plot,
+      "No listening metadata stored for this saved analysis",
+      class = "shiny.silent.error"
+    )
+    listen_ui <- paste(as.character(output$preset_listening), collapse = "\n")
+    expect_match(listen_ui, "No listening metadata stored for this saved analysis", fixed = TRUE)
     viewer <- paste(as.character(output$viewer_table), collapse = "\n")
     expect_match(viewer, "B rotation mean", fixed = TRUE)
     expect_match(viewer, "pitch transpositional symmetry", fixed = TRUE)
@@ -252,6 +257,52 @@ test_that("two selected demo songs stay selected while one song opens", {
     session$flushReact()
     expect_identical(collection_api$dataset_choice(), "reference")
   })
+})
+
+test_that("none is a real saved-analysis choice and listening stays a sentence on both demos", {
+  html <- paste(as.character(collection_comparison_ui(analysis)), collapse = "\n")
+  expect_match(html, "None (reference corpus)", fixed = TRUE)
+  expect_match(html, "value=\"none\"", fixed = TRUE)
+  viewer <- paste(as.character(combined_viewer_ui()), collapse = "\n")
+  expect_match(viewer, "Metadata", fixed = TRUE)
+  expect_match(viewer, "Structural measurements", fixed = TRUE)
+  expect_match(viewer, "Transform results", fixed = TRUE)
+  expect_match(viewer, "Provenance", fixed = TRUE)
+  for (name in c("grouped-demo.zip", "ungrouped-demo.zip")) {
+    zip <- file.path(shiny_dir, "data", "collections", name)
+    skip_if(!file.exists(zip), paste(name, "is not bundled"))
+    testServer(server, {
+      session$setInputs(
+        saved_analysis = normalizePath(zip, mustWork = TRUE),
+        data_source = "collection",
+        cmp_dataset = "collection",
+        cmp_preset = "listening",
+        cmp_query = ""
+      )
+      session$flushReact()
+      session$setInputs(saved_analysis = normalizePath(zip, mustWork = TRUE))
+      session$flushReact()
+      session$flushReact()
+      session$setInputs(cmp_preset = "listening")
+      session$flushReact()
+      expect_error(
+        output$preset_listening_plot,
+        "No listening metadata stored for this saved analysis",
+        class = "shiny.silent.error"
+      )
+      session$setInputs(question_table_rows_selected = 1L)
+      session$flushReact()
+      expect_equal(length(collection_api$pinned_selection()), 1L)
+      session$setInputs(saved_analysis = "none")
+      session$flushReact()
+      session$flushReact()
+      expect_identical(collection_api$saved_menu(), "")
+      expect_identical(collection_api$dataset_choice(), "reference")
+      expect_gt(length(collection_api$inspect_choices()), 4L)
+      note <- paste(as.character(output$selection_dataset_note), collapse = "\n")
+      expect_match(note, "Selection cleared because the dataset changed", fixed = TRUE)
+    })
+  }
 })
 
 test_that("reference histories stay a message and a demo collection still has stored rows", {

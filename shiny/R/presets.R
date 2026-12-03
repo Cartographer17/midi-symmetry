@@ -600,13 +600,13 @@ listening_context <- function(df, text = "") {
                 table_ids = character(), download_ids = character()))
   }
   rows <- filtered
-  hot <- if ("song_hotttnesss" %in% names(rows)) suppressWarnings(as.numeric(rows$song_hotttnesss)) else rep(NA_real_, nrow(rows))
-  plays <- if ("play_count" %in% names(rows)) suppressWarnings(as.numeric(rows$play_count)) else rep(NA_real_, nrow(rows))
+  hot <- if ("song_hotttnesss" %in% names(rows)) safe_numeric_column(rows$song_hotttnesss, nrow(rows)) else rep(NA_real_, nrow(rows))
+  plays <- if ("play_count" %in% names(rows)) safe_numeric_column(rows$play_count, nrow(rows)) else rep(NA_real_, nrow(rows))
   rows$hotttnesss_value <- hot
   rows$play_count_value <- plays
   rows$hotttnesss_status <- ifelse(is.finite(hot), "recorded", "unknown")
   rows$play_count_status <- ifelse(is.finite(plays), "recorded", "unknown")
-  year <- if ("year" %in% names(rows)) suppressWarnings(as.numeric(rows$year)) else rep(NA_real_, nrow(rows))
+  year <- if ("year" %in% names(rows)) safe_numeric_column(rows$year, nrow(rows)) else rep(NA_real_, nrow(rows))
   rows$year_status <- ifelse(is.finite(year) & year > 0, "recorded", "unknown")
   ids <- preset_ids(rows)
   list(

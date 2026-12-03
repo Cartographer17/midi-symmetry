@@ -728,10 +728,29 @@ transform_means_for_bundle <- function(dir) {
   out
 }
 
+safe_numeric_column <- function(x, n = NULL) {
+  if (is.null(n)) n <- if (is.null(x)) 0L else length(x)
+  n <- as.integer(n)
+  if (n < 0) n <- 0L
+  blank <- rep(NA_real_, n)
+  if (is.null(x)) return(blank)
+  if (is.list(x) && !is.atomic(x)) {
+    x <- vapply(x, function(v) {
+      if (is.null(v) || !length(v)) return(NA_character_)
+      as.character(v[[1]])
+    }, character(1))
+  }
+  out <- suppressWarnings(as.numeric(x))
+  if (length(out) != n) return(blank)
+  out
+}
+
 finite_measurement_keys <- function(df) {
   keys <- offered_measurement_keys(df)
-  if (!length(keys)) return(character())
-  keys[vapply(keys, function(key) any(is.finite(suppressWarnings(as.numeric(df[[key]])))), logical(1))]
+  if (!length(keys) || is.null(df) || !nrow(df)) return(character())
+  keys[vapply(keys, function(key) {
+    any(is.finite(safe_numeric_column(df[[key]], nrow(df))))
+  }, logical(1))]
 }
 
 relationship_availability_message <- function(df) {
@@ -744,13 +763,18 @@ relationship_availability_message <- function(df) {
 
 listening_availability_message <- function(df) {
   if (is.null(df) || !nrow(df)) return("No rows are loaded for this dataset.")
-  hot <- if ("song_hotttnesss" %in% names(df)) suppressWarnings(as.numeric(df$song_hotttnesss)) else numeric()
-  plays <- if ("play_count" %in% names(df)) suppressWarnings(as.numeric(df$play_count)) else numeric()
+  hot <- if ("song_hotttnesss" %in% names(df)) safe_numeric_column(df$song_hotttnesss, nrow(df)) else numeric()
+  plays <- if ("play_count" %in% names(df)) safe_numeric_column(df$play_count, nrow(df)) else numeric()
   if (!any(is.finite(hot)) && !any(is.finite(plays))) {
     "No listening metadata stored for this saved analysis."
   } else {
     NULL
   }
+}
+
+saved_analysis_is_none <- function(value) {
+  value <- value %||% ""
+  !is.character(value) || length(value) != 1 || !nzchar(value) || identical(value, "none")
 }
 
 viewer_column_groups <- function(frame) {
@@ -1051,7 +1075,8 @@ collection_comparison_ui <- function(analysis) {
         selectInput(
           "saved_analysis",
           "Saved analyses",
-          choices = c("None (reference corpus)" = "", saved_analysis_choices())
+          choices = c("None (reference corpus)" = "none", saved_analysis_choices()),
+          selected = "none"
         ),
         tags$div(
           style = "display:none;",
@@ -1078,6 +1103,7 @@ collection_comparison_ui <- function(analysis) {
       ),
       tagList(
         p("Each row is one song in the active dataset. Click a row to add or remove it. History says whether occupation and continuation files are stored, or only an older window trajectory."),
+        uiOutput("selection_dataset_note"),
         uiOutput("catalogue_import_note"),
         DT::DTOutput("question_table")
       )
@@ -1262,6 +1288,7 @@ register_collection <- function(input, output, session, analysis) {
 
   dataset_choice <- reactiveVal("reference")
   saved_menu <- reactiveVal("")
+  last_dataset <- reactiveVal(NULL)
 
   observeEvent(input$data_source, {
     if (identical(input$data_source, "collection")) {
@@ -1273,7 +1300,7 @@ register_collection <- function(input, output, session, analysis) {
     updateRadioButtons(session, "cmp_dataset", selected = "reference")
     if (!identical(saved_menu(), "")) {
       saved_menu("")
-      updateSelectInput(session, "saved_analysis", selected = "")
+      updateSelectInput(session, "saved_analysis", selected = "none")
     }
   }, ignoreInit = FALSE)
 
@@ -1296,7 +1323,7 @@ register_collection <- function(input, output, session, analysis) {
 
   observeEvent(input$saved_analysis, {
     path <- input$saved_analysis %||% ""
-    if (!is.character(path) || length(path) != 1 || !nzchar(path) || !file.exists(path)) {
+    if (saved_analysis_is_none(path) || !file.exists(path)) {
       saved_menu("")
       dataset_choice("reference")
       updateRadioButtons(session, "data_source", selected = "builtin")
@@ -1417,8 +1444,14 @@ register_collection <- function(input, output, session, analysis) {
       labels <- hit
     }
     inspect_choices(ids)
-    keep <- intersect(pinned_selection(), ids)
-    if (!identical(keep, pinned_selection())) pinned_selection(keep)
+    previous <- pinned_selection()
+    keep <- intersect(previous, ids)
+    dataset_now <- dataset_choice()
+    if (!is.null(last_dataset()) && !identical(last_dataset(), dataset_now) && length(previous) > 0 && length(keep) == 0) {
+      collection_state$selection_note <- "Selection cleared because the dataset changed."
+    }
+    last_dataset(dataset_now)
+    if (!identical(keep, previous)) pinned_selection(keep)
     updateSelectizeInput(
       session, "cmp_inspect",
       choices = stats::setNames(ids, labels),
@@ -1582,28 +1615,40 @@ register_collection <- function(input, output, session, analysis) {
     show
   })
 
+  viewer_checked <- reactive({
+    c(
+      as.character(input$viewer_meta %||% character()),
+      as.character(input$viewer_struct %||% character()),
+      as.character(input$viewer_transform %||% character()),
+      as.character(input$viewer_prov %||% character())
+    )
+  })
+
   observe({
     rows <- filtered_rows()
     if (is.null(rows) || !ncol(rows)) return()
     for (key in paste0(names(PER_GROUP_B_COLUMNS), "_mean")) rows[[key]] <- NA_real_
     groups <- viewer_column_groups(rows)
-    choices <- groups[vapply(groups, length, integer(1)) > 0]
-    if (!length(choices)) return()
-    atomic <- unlist(choices, use.names = FALSE)
-    preferred <- unlist(choices, use.names = FALSE)
-    current <- intersect(as.character(isolate(input$viewer_cols) %||% character()), atomic)
-    updateSelectInput(
-      session, "viewer_cols",
-      choices = choices,
-      selected = if (length(current)) current else preferred
-    )
+    update_group <- function(input_id, group) {
+      group <- group %||% character()
+      current <- intersect(as.character(isolate(input[[input_id]]) %||% character()), unname(group))
+      updateCheckboxGroupInput(
+        session, input_id,
+        choices = if (length(group)) group else character(0),
+        selected = if (length(current)) current else unname(group)
+      )
+    }
+    update_group("viewer_meta", groups$Metadata)
+    update_group("viewer_struct", groups[["Structural measurements"]])
+    update_group("viewer_transform", groups[["Transform results"]])
+    update_group("viewer_prov", groups$Provenance)
   })
 
   output$viewer_table <- DT::renderDT({
     show <- viewer_display()
     shiny::validate(shiny::need(nrow(show) > 0, "Select songs in Song list & import."))
     labels <- attr(show, "viewer_labels")
-    chosen <- intersect(as.character(input$viewer_cols %||% character()), names(show))
+    chosen <- intersect(viewer_checked(), names(show))
     if (length(chosen)) show <- show[, chosen, drop = FALSE]
     if (!is.null(labels)) {
       names(show) <- ifelse(names(show) %in% names(labels), unname(labels[names(show)]), names(show))
@@ -1628,7 +1673,7 @@ register_collection <- function(input, output, session, analysis) {
       show <- viewer_display()
       shiny::validate(shiny::need(nrow(show) > 0, "Select one or more songs before exporting."))
       labels <- attr(show, "viewer_labels")
-      chosen <- intersect(as.character(input$viewer_cols %||% character()), names(show))
+      chosen <- intersect(viewer_checked(), names(show))
       if (length(chosen)) show <- show[, chosen, drop = FALSE]
       if (!is.null(labels)) {
         names(show) <- ifelse(names(show) %in% names(labels), unname(labels[names(show)]), names(show))
@@ -1732,6 +1777,7 @@ register_collection <- function(input, output, session, analysis) {
     if (!length(index)) return()
     ids <- unique(as.character(rows$item_id[index]))
     ids <- ids[!is.na(ids) & nzchar(ids)]
+    if (length(ids)) collection_state$selection_note <- NULL
     if (!identical(sort(ids), sort(pinned_selection()))) {
       pinned_selection(ids)
       choices <- unique(c(isolate(inspect_choices()), ids))
@@ -1749,6 +1795,7 @@ register_collection <- function(input, output, session, analysis) {
     ids <- as.character(input$cmp_inspect %||% character())
     ids <- unique(ids[!is.na(ids) & nzchar(ids)])
     ids <- intersect(ids, catalogue_ids())
+    if (length(ids)) collection_state$selection_note <- NULL
     if (!identical(sort(ids), sort(pinned_selection()))) pinned_selection(ids)
     rows <- isolate(filtered_rows())
     index <- integer()
@@ -1837,7 +1884,7 @@ register_collection <- function(input, output, session, analysis) {
     info <- if (nzchar(key)) tryCatch(measurement_info(key), error = function(e) NULL) else NULL
     title <- if (!is.null(info)) info$title else "Selected measurement"
     dataset_vals <- if (!is.null(dataset) && nzchar(key) && key %in% names(dataset)) {
-      suppressWarnings(as.numeric(dataset[[key]]))
+      safe_numeric_column(dataset[[key]], nrow(dataset))
     } else {
       numeric()
     }
@@ -1874,6 +1921,12 @@ register_collection <- function(input, output, session, analysis) {
       )),
       tags$ul(items)
     )
+  })
+
+  output$selection_dataset_note <- renderUI({
+    note <- collection_state$selection_note
+    if (is.null(note) || !nzchar(note %||% "")) return(NULL)
+    p(class = "caveat", note)
   })
 
   output$catalogue_import_note <- renderUI({
@@ -2263,11 +2316,14 @@ register_collection <- function(input, output, session, analysis) {
     names(shown)[names(shown) == "item_id_b"] <- "Compared item B"
     DT::datatable(shown, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
   }
-  output$preset_contrast_table <- DT::renderDT(preset_dt(contrast_state()))
-  output$preset_history_table <- DT::renderDT(preset_dt(history_state()))
-  output$preset_transcription_table <- DT::renderDT(preset_dt(transcription_state()))
-  output$preset_relationship_table <- DT::renderDT(preset_dt(relationship_state()))
-  output$preset_listening_table <- DT::renderDT(preset_dt(listening_state()))
+  guarded_question <- function(expr, fallback = "This question could not be drawn.") {
+    tryCatch(expr, error = function(e) list(ok = FALSE, message = fallback))
+  }
+  output$preset_contrast_table <- DT::renderDT(preset_dt(guarded_question(contrast_state())))
+  output$preset_history_table <- DT::renderDT(preset_dt(guarded_question(history_state())))
+  output$preset_transcription_table <- DT::renderDT(preset_dt(guarded_question(transcription_state())))
+  output$preset_relationship_table <- DT::renderDT(preset_dt(guarded_question(relationship_state(), "This saved analysis stores only one measurement, so no pair can be compared.")))
+  output$preset_listening_table <- DT::renderDT(preset_dt(guarded_question(listening_state(), "No listening metadata stored for this saved analysis.")))
 
   safe_question <- function(expr) {
     tryCatch(expr, error = function(e) list(ok = FALSE, message = "This question could not be drawn."))
@@ -2282,43 +2338,91 @@ register_collection <- function(input, output, session, analysis) {
     if (is.null(plotted)) return(empty_plot("This question could not be drawn."))
     plotted
   }
-  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(safe_question(contrast_state()), contrast_plot, qualify = TRUE))
-  output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(safe_question(history_state()), history_plot))
-  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(safe_question(transcription_state()), transcription_plot, qualify = TRUE))
+  output$preset_contrast_plot <- plotly::renderPlotly({
+    tryCatch(
+      render_preset_plot(safe_question(contrast_state()), contrast_plot, qualify = TRUE),
+      error = function(e) empty_plot("This question could not be drawn.")
+    )
+  })
+  output$preset_history_plot <- plotly::renderPlotly({
+    tryCatch(
+      render_preset_plot(safe_question(history_state()), history_plot),
+      error = function(e) empty_plot("This question could not be drawn.")
+    )
+  })
+  output$preset_transcription_plot <- plotly::renderPlotly({
+    tryCatch(
+      render_preset_plot(safe_question(transcription_state()), transcription_plot, qualify = TRUE),
+      error = function(e) empty_plot("This question could not be drawn.")
+    )
+  })
   output$preset_relationship_plot <- plotly::renderPlotly({
-    blocked <- relationship_availability_message(active_frame())
-    if (!is.null(blocked)) return(empty_plot(blocked))
+    blocked <- tryCatch(
+      relationship_availability_message(active_frame()),
+      error = function(e) "This saved analysis stores only one measurement, so no pair can be compared."
+    )
+    shiny::validate(shiny::need(is.null(blocked), blocked %||% "This saved analysis stores only one measurement, so no pair can be compared."))
     result <- safe_question(relationship_state())
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question could not be drawn."))
     if (identical(result$x, result$y)) {
-      return(empty_plot("This saved analysis stores only one measurement, so no pair can be compared."))
+      shiny::validate(shiny::need(FALSE, "This saved analysis stores only one measurement, so no pair can be compared."))
     }
     both <- if (!is.null(result$rows) && all(c("rel_x", "rel_y") %in% names(result$rows))) {
       sum(is.finite(result$rows$rel_x) & is.finite(result$rows$rel_y))
     } else {
       0L
     }
-    if (both < 2L) return(empty_plot("This saved analysis stores only one measurement, so no pair can be compared."))
-    render_preset_plot(result, relationship_plot, qualify = TRUE)
+    shiny::validate(shiny::need(both >= 2L, "This saved analysis stores only one measurement, so no pair can be compared."))
+    plotted <- tryCatch(render_preset_plot(result, relationship_plot, qualify = TRUE), error = function(e) NULL)
+    shiny::validate(shiny::need(!is.null(plotted), "This question could not be drawn."))
+    plotted
   })
   output$preset_listening_plot <- plotly::renderPlotly({
-    blocked <- listening_availability_message(active_frame())
-    if (!is.null(blocked)) return(empty_plot(blocked))
-    render_preset_plot(safe_question(listening_state()), listening_plot)
+    blocked <- tryCatch(
+      listening_availability_message(active_frame()),
+      error = function(e) "No listening metadata stored for this saved analysis."
+    )
+    shiny::validate(shiny::need(
+      is.null(blocked),
+      blocked %||% "No listening metadata stored for this saved analysis."
+    ))
+    result <- safe_question(listening_state())
+    shiny::validate(shiny::need(
+      isTRUE(result$ok),
+      result$message %||% "No listening metadata stored for this saved analysis."
+    ))
+    plotted <- tryCatch(plotly::ggplotly(listening_plot(result$rows)), error = function(e) NULL)
+    shiny::validate(shiny::need(!is.null(plotted), "No listening metadata stored for this saved analysis."))
+    plotted
   })
 
-  output$preset_contrasts <- renderUI(preset_table_ui(contrast_state()))
-  output$preset_histories <- renderUI(preset_table_ui(history_state()))
-  output$preset_transcriptions <- renderUI(preset_table_ui(transcription_state()))
+  output$preset_contrasts <- renderUI({
+    tryCatch(preset_table_ui(safe_question(contrast_state())), error = function(e) div(class = "caveat", p("This question could not be drawn.")))
+  })
+  output$preset_histories <- renderUI({
+    tryCatch(preset_table_ui(safe_question(history_state())), error = function(e) div(class = "caveat", p("This question could not be drawn.")))
+  })
+  output$preset_transcriptions <- renderUI({
+    tryCatch(preset_table_ui(safe_question(transcription_state())), error = function(e) div(class = "caveat", p("This question could not be drawn.")))
+  })
   output$preset_relationships <- renderUI({
-    blocked <- relationship_availability_message(active_frame())
+    blocked <- tryCatch(
+      relationship_availability_message(active_frame()),
+      error = function(e) "This saved analysis stores only one measurement, so no pair can be compared."
+    )
     if (!is.null(blocked)) return(div(class = "caveat", p(blocked)))
-    preset_table_ui(safe_question(relationship_state()))
+    tryCatch(preset_table_ui(safe_question(relationship_state())), error = function(e) div(class = "caveat", p("This question could not be drawn.")))
   })
   output$preset_listening <- renderUI({
-    blocked <- listening_availability_message(active_frame())
+    blocked <- tryCatch(
+      listening_availability_message(active_frame()),
+      error = function(e) "No listening metadata stored for this saved analysis."
+    )
     if (!is.null(blocked)) return(div(class = "caveat", p(blocked)))
-    preset_table_ui(safe_question(listening_state()))
+    tryCatch(
+      preset_table_ui(safe_question(listening_state())),
+      error = function(e) div(class = "caveat", p("No listening metadata stored for this saved analysis."))
+    )
   })
   output$cmp_open_buttons <- renderUI({
     view <- current_view()

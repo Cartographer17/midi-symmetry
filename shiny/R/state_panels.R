@@ -307,7 +307,10 @@ combined_viewer_ui <- function() {
   tagList(
     h2("Combined data viewer"),
     p("This table is every song selected in Song list & import. Columns are grouped into metadata, structural measurements, transform results, and provenance. A missing value is marked not stored for this piece."),
-    selectInput("viewer_cols", "Columns", choices = NULL, multiple = TRUE),
+    checkboxGroupInput("viewer_meta", "Metadata", choices = character(0)),
+    checkboxGroupInput("viewer_struct", "Structural measurements", choices = character(0)),
+    checkboxGroupInput("viewer_transform", "Transform results", choices = character(0)),
+    checkboxGroupInput("viewer_prov", "Provenance", choices = character(0)),
     DT::DTOutput("viewer_table"),
     uiOutput("viewer_export")
   )

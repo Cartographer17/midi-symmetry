@@ -127,11 +127,7 @@ server <- function(input, output, session) {
     if (identical(collection_api$collection_state$history_focus, "trajectory")) {
       rows <- collection_api$collection_state$trajectory
       n_flag <- if (is.null(rows) || !nrow(rows) || !"onset_note" %in% names(rows)) 0L else sum(grepl("without supporting", rows$onset_note))
-      return(tagList(
-        p(strong(collection_api$collection_state$trajectory_name)),
-        p("Older stored window trajectory. Time is quarter-note beats from each window's own start and end. This is not a state and transition history."),
-        p(sprintf("%s windows have a symmetry reading without supporting note onsets.", n_flag))
-      ))
+      return(p(sprintf("%s windows have a symmetry reading without supporting note onsets.", n_flag)))
     }
     st <- window_state()
     if (is.null(st) || !nrow(st)) return(p("Select a window in Song history. That window stays selected here."))
