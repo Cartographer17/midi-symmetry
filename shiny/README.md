@@ -1,6 +1,6 @@
 # Explore midi-symmetry (Shiny)
 
-The backup opens on **Song List**. Choose **Prepared collection → Load example collection** for four ready analyses and an intentional failure. The downloadable ZIP also works through the import picker. Select **symmetric.mid**, visit **Occupation**, **Continuation**, and **Transform Results**, then use **Analyzer Kit** to compare pieces and **Combined Data** to export the selected piece’s fields. The **User Guide** contains the detailed score and validation material.
+The backup opens on **Song List**. Choose **Prepared collection → Load example collection** for four ready analyses and an intentional failure. The downloadable ZIP also works through the import picker. Select **symmetric.mid** and use the top navigation to visit **Occupation**, **Continuation**, and **Transform Results**. In **Analyzer Kit**, choose a question and a view. In **Combined Data**, select which fields to export. The **User Guide** explains scoring and interpretation.
 
 For a standalone run or deployment, use this entire `shiny/` directory. The bundled example lives under `www/examples/`. If shinyapps.io credentials are configured, publish under a separate application name with `Rscript scripts/deploy_shinyapps.R ACCOUNT midi-symmetry-usability-backup`.
 
@@ -11,6 +11,8 @@ The app has three data modes:
 1. **Built-in reference.** Committed example timelines, validation tables, and the scored corpus. The deployment copy is `data/songs.csv` and `data/validation/feature_correlations.csv` inside this directory. When the repository is checked out, the app prefers the research extract under `analysis/` and that extract matches the deployment copy.
 2. **One MIDI file,** analyzed for the current session with the local Python engine. Session tables are not written back into the committed corpus. This path needs Python on the machine that runs the app. A standard shinyapps.io process does not provide it.
 3. **Prepared collection.** A ZIP of per-item analysis directories plus `collection_manifest.json`. The app checks that each ready item's song, state, transition, and manifest files refer to the same item. Live audio transcription is off.
+
+In **Reference corpus**, select a piece and open **Combined Data → Legacy window trajectory**. That view uses the stored rhythm, pitch, and contextual-breaking windows from the corpus extract. Imported bundles supply the newer state and transition histories. The app labels each history type separately.
 
 The app **does not download LMD**. It can be published to shinyapps.io. No live URL is recorded in this repository. After a successful publish the address has the form `https://ACCOUNT.shinyapps.io/APP_NAME/`. Until then that address is a placeholder.
 
@@ -26,7 +28,9 @@ The app **does not download LMD**. It can be published to shinyapps.io. No live 
 
 ## Run (from the repository root)
 
-Install the Python package in the same environment that launches Shiny (`pip install -e .`), then:
+R is sufficient for the bundled demo and prepared collections. For raw MIDI upload, also install the Python package with `python -m pip install -e .` in the environment that launches Shiny.
+
+Run the app from R.
 
 ```r
 # once per machine

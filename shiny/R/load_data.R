@@ -110,6 +110,8 @@ load_analysis <- function(data_dir = find_data_dir()) {
     windows = load_optional_csv(c(
       file.path("..", "analysis", "features", "windows.csv"),
       file.path("analysis", "features", "windows.csv"),
+      file.path("data", "windows.csv.gz"),
+      file.path("shiny", "data", "windows.csv.gz"),
       file.path("data", "windows_sample.csv")
     )),
     # Module 3 prefers the song-level feature table. joined.csv is the fallback.

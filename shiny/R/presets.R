@@ -334,7 +334,7 @@ history_for_row <- function(row) {
   base
 }
 
-history_context <- function(df, text = "") {
+history_context <- function(df, text = "", legacy_windows = NULL) {
   filtered <- apply_text_filter(df, text)
   if (is.null(filtered) || !nrow(filtered)) {
     return(list(ok = FALSE, message = "No rows are loaded for this dataset.",
@@ -347,6 +347,7 @@ history_context <- function(df, text = "") {
   rows <- history_rows_template(filtered)
   has_bundle <- which(!is.na(filtered$bundle_dir) & nzchar(filtered$bundle_dir))
   for (i in has_bundle) rows[i, ] <- history_for_row(filtered[i, , drop = FALSE])
+  if (!is.null(legacy_windows)) rows$legacy_windows <- reference_window_counts(legacy_windows, filtered)
   ids <- preset_ids(rows)
   list(
     ok = TRUE,
@@ -361,7 +362,7 @@ history_context <- function(df, text = "") {
       "Occupy membership changes. They use the factorized occupy membership field. They are not the legacy transition label and not the generic B_t baseline.",
       "Peak B uses the largest stored breaking score for each transform after the initial window.",
       "Beat-dependent peaks are withheld for assumed-default grids.",
-      sprintf("%d pieces in this filter have a stored history. %d do not, and the table says so.",
+      sprintf("%d pieces in this filter have a stored state history. %d have no state history.",
               sum(rows$history_status == "stored"), sum(rows$history_status != "stored"))
     ),
     interpret = TRUE,

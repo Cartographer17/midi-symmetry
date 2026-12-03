@@ -850,6 +850,14 @@ refuse_empty_download <- function(file) {
   invisible(file)
 }
 
+comparison_view_choices <- function(preset) {
+  if (identical(preset, "distribution")) {
+    c("Box plot" = "chart", "Cumulative curve" = "cumulative", "Table" = "table", "Selected pieces" = "selected")
+  } else {
+    c("Chart" = "chart", "Table" = "table")
+  }
+}
+
 collection_comparison_ui <- function(analysis, compact = FALSE) {
   frame <- reference_comparison_frame(analysis$songs)
   keys <- offered_measurement_keys(frame)
@@ -867,16 +875,36 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
   }
   group_a <- if ("Rock" %in% groups) "Rock" else if (length(groups)) groups[[1]] else NULL
   group_b <- if ("Pop" %in% groups) "Pop" else if (length(groups) >= 2) groups[[2]] else group_a
+  distribution <- "!input.cmp_preset || input.cmp_preset == 'distribution'"
+  show_in_view <- function(view, content) {
+    if (!compact) return(content)
+    condition <- switch(
+      view,
+      chart = "!input.cmp_view || input.cmp_view == 'chart'",
+      preset_chart = "input.cmp_view != 'table'",
+      sprintf("input.cmp_view == '%s'", view)
+    )
+    conditionalPanel(condition, content)
+  }
+  choices <- if (compact) {
+    c(
+      "Group distributions" = "distribution",
+      "Length and density contrasts" = "contrasts",
+      "Stored histories" = "histories",
+      "Transcription comparisons" = "transcriptions",
+      "Measurement relationships" = "relationships",
+      "Listening proxies" = "listening"
+    )
+  } else {
+    PRESET_CHOICES
+  }
+
   tagList(
-    div(
-      id = "collection-comparison",
-      class = "mt-4",
-      if (!compact) h2("Choose a question")
-    ),
+    div(id = "collection-comparison", if (!compact) h2("Choose a question")),
     bslib::layout_sidebar(
       sidebar = sidebar(
         width = 350,
-        selectInput("cmp_preset", "Question", choices = PRESET_CHOICES, selected = "distribution"),
+        selectInput("cmp_preset", "Question", choices = choices, selected = "distribution"),
         radioButtons(
           "cmp_dataset",
           "Active dataset",
@@ -888,7 +916,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)
         ),
         conditionalPanel(
-          condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
+          condition = distribution,
           selectInput("cmp_group_a", "Group A", choices = groups, selected = group_a),
           selectInput("cmp_group_b", "Group B", choices = groups, selected = group_b)
         ),
@@ -906,7 +934,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
         selectizeInput(
           "cmp_inspect",
-          "Pieces for side-by-side comparison",
+          if (compact) "Pieces to inspect" else "Pieces for side-by-side comparison",
           choices = NULL,
           multiple = TRUE,
           options = list(closeAfterSelect = TRUE)
@@ -920,7 +948,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           condition = "output.cmp_side_ready == 'TRUE'",
           downloadButton("cmp_dl_side", "Download side-by-side rows")
         ),
-        conditionalPanel(
+        if (!compact) conditionalPanel(
           condition = "output.cmp_side_ready != 'TRUE'",
           p(class = "upload-note", "Select one or more pieces before downloading the side-by-side rows.")
         ),
@@ -928,65 +956,57 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           condition = "output.cmp_bundle_ready == 'TRUE'",
           downloadButton("cmp_dl_bundles", "Download analysis files")
         ),
-        conditionalPanel(
+        if (!compact) conditionalPanel(
           condition = "output.cmp_bundle_ready != 'TRUE'",
           p(class = "upload-note", "Select a piece that has analysis files before downloading them.")
         )
       ),
       tagList(
+        if (compact) selectInput(
+          "cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart"
+        ),
         conditionalPanel(
-          condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
+          condition = distribution,
           uiOutput("cmp_definition"),
           uiOutput("cmp_summary"),
-        bslib::card(
-          class = "mt-3",
-          full_screen = TRUE,
-          bslib::card_header("Group distributions"),
-          bslib::card_body(tagList(
-            plotly::plotlyOutput("cmp_plot", height = "360px"),
-            plotly::plotlyOutput("cmp_ecdf", height = "280px")
+          show_in_view("chart", plotly::plotlyOutput("cmp_plot", height = "360px")),
+          show_in_view("cumulative", plotly::plotlyOutput("cmp_ecdf", height = "360px")),
+          show_in_view("table", DT::DTOutput("cmp_table")),
+          show_in_view("selected", tagList(
+            uiOutput("cmp_side"),
+            if (compact) tags$details(tags$summary("Same-recording versions"), uiOutput("cmp_versions"))
+            else tagList(uiOutput("cmp_versions"), uiOutput("cmp_open_buttons"))
           ))
-        ),
-        bslib::card(
-          class = "mt-3",
-          bslib::card_header("Pieces behind the comparison"),
-          bslib::card_body(DT::DTOutput("cmp_table"))
-        ),
-        bslib::card(
-          class = "mt-3 mb-4",
-          bslib::card_header("Side-by-side and same-recording versions"),
-          bslib::card_body(tagList(uiOutput("cmp_side"), uiOutput("cmp_versions"), uiOutput("cmp_open_buttons")))
-        )
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'contrasts'",
           uiOutput("preset_contrasts"),
-          plotly::plotlyOutput("preset_contrast_plot", height = "360px"),
-          DT::DTOutput("preset_contrast_table")
+          show_in_view("preset_chart", plotly::plotlyOutput("preset_contrast_plot", height = "360px")),
+          show_in_view("table", DT::DTOutput("preset_contrast_table"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'histories'",
           uiOutput("preset_histories"),
-          plotly::plotlyOutput("preset_history_plot", height = "360px"),
-          DT::DTOutput("preset_history_table")
+          show_in_view("preset_chart", plotly::plotlyOutput("preset_history_plot", height = "360px")),
+          show_in_view("table", DT::DTOutput("preset_history_table"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'transcriptions'",
           uiOutput("preset_transcriptions"),
-          plotly::plotlyOutput("preset_transcription_plot", height = "320px"),
-          DT::DTOutput("preset_transcription_table")
+          show_in_view("preset_chart", plotly::plotlyOutput("preset_transcription_plot", height = "360px")),
+          show_in_view("table", DT::DTOutput("preset_transcription_table"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'relationships'",
           uiOutput("preset_relationships"),
-          plotly::plotlyOutput("preset_relationship_plot", height = "360px"),
-          DT::DTOutput("preset_relationship_table")
+          show_in_view("preset_chart", plotly::plotlyOutput("preset_relationship_plot", height = "360px")),
+          show_in_view("table", DT::DTOutput("preset_relationship_table"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'listening'",
           uiOutput("preset_listening"),
-          plotly::plotlyOutput("preset_listening_plot", height = "320px"),
-          DT::DTOutput("preset_listening_table")
+          show_in_view("preset_chart", plotly::plotlyOutput("preset_listening_plot", height = "360px")),
+          show_in_view("table", DT::DTOutput("preset_listening_table"))
         )
       )
     )
@@ -1202,6 +1222,15 @@ register_collection <- function(input, output, session, analysis) {
     )
   }, ignoreInit = FALSE)
 
+  observeEvent(input$backup_nav, {
+    if (!identical(input$backup_nav, "analyzer")) return()
+    id <- input$backup_piece
+    choices <- inspect_choices()
+    if (length(id) == 1L && id %in% choices && !length(input$cmp_inspect)) {
+      updateSelectizeInput(session, "cmp_inspect", selected = id)
+    }
+  })
+
   output$collection_import_status <- renderUI({
     if (!identical(input$data_source, "collection")) return(NULL)
     lines <- collection_status_lines(collection_state$report)
@@ -1283,7 +1312,7 @@ register_collection <- function(input, output, session, analysis) {
       )
     }
     tagList(
-      p(
+      if (is.null(input$cmp_view)) p(
         id = "cmp-active-dataset",
         tags$strong("Active dataset: "), dataset_label,
         ". Text filter: ", filter_label,
@@ -1339,7 +1368,7 @@ register_collection <- function(input, output, session, analysis) {
     view <- current_view()
     picked <- selected_pieces()
     if (is.null(picked) || !nrow(picked)) {
-      return(p("Select pieces from the active question to put them side by side. The question's other rows stay as they are."))
+      return(p("Select pieces to see their measurements together."))
     }
     rows <- lapply(seq_len(nrow(picked)), function(i) {
       row <- picked[i, ]
@@ -1356,7 +1385,7 @@ register_collection <- function(input, output, session, analysis) {
       )
     })
     tagList(
-      p(tags$strong(view$info$title), " for the selected pieces."),
+      if (is.null(input$cmp_view)) p(tags$strong(view$info$title), " for the selected pieces."),
       tags$table(
         class = "table table-sm",
         tags$thead(tags$tr(
@@ -1407,7 +1436,10 @@ register_collection <- function(input, output, session, analysis) {
         alignment
       )
     })
-    tags$div(tags$p(tags$strong("Same-recording versions")), tags$ul(notes))
+    tags$div(
+      if (is.null(input$cmp_view)) tags$p(tags$strong("Same-recording versions")),
+      tags$ul(notes)
+    )
   })
 
   write_view_csv <- function(frame, file) {
@@ -1485,6 +1517,12 @@ register_collection <- function(input, output, session, analysis) {
     apply_text_filter(active_frame(), input$cmp_query %||% "")
   })
   preset_name <- reactive(input$cmp_preset %||% "distribution")
+  observeEvent(preset_name(), {
+    if (is.null(input$cmp_view)) return()
+    choices <- comparison_view_choices(preset_name())
+    selected <- if (input$cmp_view %in% choices) input$cmp_view else "chart"
+    updateSelectInput(session, "cmp_view", choices = choices, selected = selected)
+  })
   contrast_state <- reactive({
     length_cut <- suppressWarnings(as.numeric(input$cmp_length_cut))
     density_cut <- suppressWarnings(as.numeric(input$cmp_density_cut))
@@ -1497,7 +1535,11 @@ register_collection <- function(input, output, session, analysis) {
       text = input$cmp_query %||% ""
     )
   })
-  history_state <- reactive(history_context(active_frame(), input$cmp_query %||% ""))
+  history_state <- reactive(history_context(
+    active_frame(),
+    input$cmp_query %||% "",
+    legacy_windows = if (identical(input$cmp_dataset %||% "reference", "reference")) analysis$windows else NULL
+  ))
   transcription_state <- reactive({
     transcription_context(
       active_frame(),
@@ -1544,8 +1586,7 @@ register_collection <- function(input, output, session, analysis) {
       labels <- open_ids
     }
     tagList(
-      h3(result$question),
-      if (is.null(input$backup_nav)) p(result$guidance),
+      if (is.null(input$cmp_view)) tagList(h3(result$question), p(result$guidance)),
       if (!is.null(result$pearson)) {
         tags$ul(
           tags$li(sprintf("Supporting Pearson r, on pieces with both values: %s (N = %s).", fmt_num(result$pearson), result$n_both)),
@@ -1568,13 +1609,17 @@ register_collection <- function(input, output, session, analysis) {
       if (!is.null(result$restriction)) div(class = "caveat", p(result$restriction)),
       if (!is.null(result$rows) && "history_status" %in% names(result$rows)) {
         tagList(
-          p("Active proportion is the share of windows with a recorded count that contain any supported active group."),
-          p("Longest unchanged dominant label, in windows."),
-          p("Occupy membership changes."),
-          p(sprintf(
-            "%d pieces have no stored state history. Their coverage, active proportion, and longest unchanged dominant label stay unknown.",
+          if (is.null(input$cmp_view)) p(sprintf(
+            "%d pieces have no stored state history.",
             sum(result$rows$history_status != "stored")
-          ))
+          )),
+          if (!is.null(input$cmp_view)) p(
+            sprintf("Newer state and transition histories for %d pieces.", sum(result$rows$history_status == "stored")),
+            if ("legacy_windows" %in% names(result$rows)) sprintf(
+              "Older window trajectories for %d pieces.",
+              sum(result$rows$legacy_windows > 0, na.rm = TRUE)
+            )
+          )
         )
       },
       if (!is.null(result$rows) && "method_a" %in% names(result$rows)) {
@@ -1585,7 +1630,7 @@ register_collection <- function(input, output, session, analysis) {
           )),
           {
             paired <- result$rows[!grepl("No second transcription", result$rows$pair_status), , drop = FALSE]
-            if (nrow(paired)) {
+            if (nrow(paired) && is.null(input$cmp_view)) {
               names <- unique(c(as.character(paired$piece_a), as.character(paired$piece_b)))
               names <- names[!is.na(names) & nzchar(names)]
               p(paste("Paired pieces:", paste(names, collapse = ", ")))
@@ -1593,7 +1638,7 @@ register_collection <- function(input, output, session, analysis) {
           }
         )
       },
-      preset_open_buttons(open_ids, labels)
+      if (is.null(input$cmp_view)) preset_open_buttons(open_ids, labels)
     )
   }
 
@@ -1603,7 +1648,7 @@ register_collection <- function(input, output, session, analysis) {
     keep <- intersect(names(show), c(
       "item_id", "display_name", "source_id", "group_label", "contrast_side",
       "length_value", "density_value", "score", "history_status", "n_windows",
-      "coverage", "active_proportion", "longest_confirmed_run", "membership_changes",
+      "legacy_windows", "coverage", "active_proportion", "longest_confirmed_run", "membership_changes",
       paste0("peak_", B_G_KEYS), "timing_source",
       "piece_a", "piece_b", "method_a", "method_b", "difference", "pair_status",
       "item_id_a", "item_id_b",
@@ -1611,6 +1656,7 @@ register_collection <- function(input, output, session, analysis) {
       "year_status", "rel_x", "rel_y"
     ))
     shown <- show[, keep, drop = FALSE]
+    names(shown)[names(shown) == "legacy_windows"] <- "Older windows"
     names(shown)[names(shown) == "active_proportion"] <- "Active proportion"
     names(shown)[names(shown) == "longest_confirmed_run"] <- "Longest unchanged dominant label, in windows."
     names(shown)[names(shown) == "membership_changes"] <- "Occupy membership changes."
