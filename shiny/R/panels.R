@@ -1,3 +1,10 @@
+empty_plot <- function(msg) {
+  p <- ggplot() +
+    annotate("text", x = 0.5, y = 0.5, label = msg) +
+    theme_void()
+  ggplotly(p)
+}
+
 `%||%` <- function(a, b) {
   if (is.null(a) || length(a) == 0 || (length(a) == 1 && is.na(a))) b else a
 }

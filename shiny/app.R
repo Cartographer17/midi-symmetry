@@ -111,13 +111,6 @@ ui <- page_navbar(
   nav_panel("User Guide", value = "guide", backup_guide_ui(technical_guide))
 )
 
-empty_plot <- function(msg) {
-  p <- ggplot() +
-    annotate("text", x = 0.5, y = 0.5, label = msg) +
-    theme_void()
-  ggplotly(p)
-}
-
 server <- function(input, output, session) {
   upload_api <- register_researcher_upload(input, output, session)
   using_upload <- upload_api$using_upload
