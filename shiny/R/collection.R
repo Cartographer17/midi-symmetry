@@ -908,7 +908,8 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           "cmp_inspect",
           "Pieces for side-by-side comparison",
           choices = NULL,
-          multiple = TRUE
+          multiple = TRUE,
+          options = list(closeAfterSelect = TRUE)
         ),
         actionButton("cmp_open", "Open selected piece"),
         uiOutput("cmp_open_message"),
