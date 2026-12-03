@@ -12,20 +12,31 @@ backup_card <- function(title, ...) {
 
 backup_actions <- function(...) div(class = "backup-actions", ...)
 
+backup_help <- function(...) {
+  tags$details(class = "backup-help",
+    tags$summary("How to use and interpret this page."),
+    div(class = "backup-help-body", ...)
+  )
+}
+
+backup_view <- function(id) {
+  selectInput(id, "View", c("Chart" = "chart", "Table" = "table"), width = "12rem")
+}
+
 backup_songs_ui <- function() {
   tagList(
-    backup_heading("Song List Viewer and Importer", "Choose a piece, then open its scores or combined data."),
+    backup_heading("Song List Viewer and Importer", "Choose a source and select a song to analyze."),
     bslib::layout_sidebar(
       sidebar = sidebar(
-        width = 350,
+        width = 320,
         radioButtons(
-          "data_source", "Source",
+          "data_source", "Song source",
           choices = c("Built-in examples" = "builtin", "Prepared collection" = "collection", "Uploaded MIDI" = "upload")
         ),
         conditionalPanel(
           "input.data_source == 'builtin'",
           radioButtons(
-            "backup_catalog", "Song list",
+            "backup_catalog", "Built-in song list",
             c("Examples with histories" = "examples", "Reference corpus" = "reference")
           )
         ),
@@ -34,9 +45,8 @@ backup_songs_ui <- function() {
           actionButton("backup_demo", "Load example collection", class = "btn-primary"),
           tags$a(href = "examples/grouped-demo.zip", download = NA, class = "backup-demo-link", "Download example ZIP"),
           fileInput("collection_zip", "Import a prepared collection ZIP", accept = ".zip"),
-          p("Hosted audio import is unavailable."),
           uiOutput("backup_import_status"),
-          tags$details(tags$summary("Item details"), uiOutput("collection_import_status"))
+          tags$details(tags$summary("Import details"), uiOutput("collection_import_status"))
         ),
         conditionalPanel(
           "input.data_source == 'upload' && !output.on_shinyapps",
@@ -50,11 +60,16 @@ backup_songs_ui <- function() {
         )
       ),
       backup_card(
-        "Pieces",
-        selectizeInput("backup_piece", "Selected piece", choices = NULL, width = "100%"),
+        "Songs",
+        selectizeInput("backup_piece", "Selected song", choices = NULL, width = "100%"),
         uiOutput("backup_song_status"),
         DT::DTOutput("backup_songs", fill = FALSE)
       )
+    ),
+    backup_help(
+      p("Choose a source, then click a row or use Selected song. The analysis pages follow this selection. The song status lists which window histories are available."),
+      p("A prepared ZIP contains analyses that already ran. Some reference songs have older windows only. Raw audio requires local transcription."),
+      p(strong("Try it. "), "Load the example collection and select symmetric.mid to see eight state-history windows. The collection includes one intentional import failure.")
     )
   )
 }
@@ -63,10 +78,11 @@ backup_score_ui <- function(family) {
   occupation <- identical(family, "occupation")
   title <- if (occupation) "Occupation Analysis and Scoring" else "Continuation Analysis and Scoring"
   instruction <- if (occupation) {
-    "Inspect rotation and reflection within each window."
+    "See rotation and reflection scores within each window."
   } else {
-    "Inspect repetition, transposition, and inversion from the previous window."
+    "See how each window repeats, transposes, or inverts the previous one."
   }
+  view <- paste0("backup_view_", family)
   tagList(
     backup_heading(title, instruction),
     uiOutput(paste0("backup_context_", family)),
@@ -74,41 +90,70 @@ backup_score_ui <- function(family) {
       "output.backup_has_states == 'TRUE'",
       backup_card(
         "Scores by window",
-        plotOutput(paste0("backup_plot_", family), height = 300),
-        p(class = "backup-note", "Window bounds are in quarter-note beats."),
-        DT::DTOutput(paste0("backup_table_", family), fill = FALSE)
+        backup_view(view),
+        conditionalPanel(paste0("input.", view, " == 'chart'"), uiOutput(paste0("backup_chart_", family))),
+        conditionalPanel(
+          paste0("input.", view, " == 'table'"),
+          DT::DTOutput(paste0("backup_table_", family), fill = FALSE),
+          backup_actions(downloadButton(paste0("backup_csv_", family), "Download CSV"))
+        )
       )
-    )
+    ),
+    if (occupation) {
+      backup_help(
+        p("Use View to switch between the score trend and exact values. Window bounds in the table are quarter-note beats. Choose Table to download the scores."),
+        p("Rotation measures how well the beat pattern matches a shifted version of itself. Reflection measures mirror symmetry within the window. Higher scores indicate a closer match. Check the support columns before interpreting a score. An assumed beat grid can distort both measurements."),
+        p(strong("Try it. "), "Open symmetric.mid and find windows where the reflection score stays high.")
+      )
+    } else {
+      backup_help(
+        p("Use View to see the score trend or open the table and download the scores. Window bounds are quarter-note beats. The first window has no previous window to compare."),
+        p("Higher scores mean a closer fit for material repetition, pitch shift, or pitch inversion. The table shows supported transformations and identifies the evidence behind transposition and inversion. A high raw score can have insufficient support."),
+        p(strong("Try it. "), "Open symmetric.mid and inspect the first scored transition for a strong repetition fit.")
+      )
+    }
   )
 }
 
 backup_transform_ui <- function() {
   tagList(
-    backup_heading("Transform Data Results", "Inspect the selected piece’s transform evidence and breaking scores."),
+    backup_heading("Transform Data Results", "Find where an established pattern changes in the selected song."),
     uiOutput("backup_context_transforms"),
     conditionalPanel(
       "output.backup_has_states == 'TRUE'",
       backup_card(
-        "Per-song transform results",
-        selectInput(
-          "backup_transform", "Transform",
-          stats::setNames(STATE_GROUPS, tools::toTitleCase(STATE_GROUPS)),
-          selected = "repetition"
+        "Breaking by window",
+        div(class = "backup-controls",
+          selectInput(
+            "backup_transform", "Transformation",
+            stats::setNames(STATE_GROUPS, tools::toTitleCase(STATE_GROUPS)),
+            selected = "repetition", width = "14rem"
+          ),
+          backup_view("backup_view_transforms")
         ),
-        p(class = "backup-note", "C = expectation, D = deviation, B = breaking."),
-        plotOutput("backup_transform_plot", height = 300),
-        backup_actions(downloadButton("backup_transform_csv", "Download transform table")),
-        DT::DTOutput("backup_transform_table", fill = FALSE)
+        conditionalPanel("input.backup_view_transforms == 'chart'", uiOutput("backup_chart_transforms")),
+        conditionalPanel("input.backup_view_transforms == 'table'", DT::DTOutput("backup_transform_table", fill = FALSE)),
+        backup_actions(downloadButton("backup_transform_csv", "Download transform table"))
       )
+    ),
+    backup_help(
+      p("Select a transformation, then choose Chart or Table. The download contains all stored windows for that transformation."),
+      p("Expectation (C) measures how established the pattern was. Deviation (D) measures how far the current window departs from it. Breaking (B) is C × D. The first window has no preceding comparison. A peak marks a window to inspect and cannot identify a section boundary on its own."),
+      p(strong("Try it. "), "Choose Repetition for symmetric.mid and compare expectation with deviation before interpreting the breaking score.")
     )
   )
 }
 
 backup_analyzer_ui <- function(analysis) {
   tagList(
-    backup_heading("Transform Data Analyzer Kit", "Choose a question and compare the pieces that support it."),
+    backup_heading("Transform Data Analyzer Kit", "Choose a question and compare songs with the measurements it requires."),
     uiOutput("backup_context_analyzer"),
-    collection_comparison_ui(analysis, compact = TRUE)
+    collection_comparison_ui(analysis, compact = TRUE),
+    backup_help(
+      p("Choose a comparison dataset and a question. View switches between the available result formats. Select individual songs to inspect their rows or download their original analysis files."),
+      p("Read the measurement definition and usable song counts before comparing results. Small groups and repeated versions of the same recording limit what the comparison can show. Unsupported or missing measurements stay unavailable."),
+      p(strong("Try it. "), "Compare Example and Piano under Group distributions. Then choose Transcription comparisons to inspect the two cached versions of the Bach excerpt.")
+    )
   )
 }
 
@@ -116,63 +161,29 @@ BACKUP_COMBINED_CHOICES <- c("All", "Structure", "Transform", "Metadata")
 
 backup_combined_ui <- function() {
   tagList(
-    backup_heading("Combined Data Viewer", "Inspect structural scores, transform results, and metadata for the selected piece."),
+    backup_heading("Combined Data Viewer", "Review the selected song’s measurements, transform summaries, and metadata."),
     uiOutput("backup_context_combined"),
     backup_card(
-      "Selected piece",
-      selectInput("backup_fields", "View", BACKUP_COMBINED_CHOICES, selected = "All"),
-      conditionalPanel(
-        "input.backup_fields == 'legacy'",
-        plotOutput("backup_legacy_plot", height = 300),
-        p(class = "backup-note", "Older reference measurements. Window bounds are in quarter-note beats.")
+      "Song data",
+      div(class = "backup-controls",
+        selectInput("backup_fields", "Data to show", BACKUP_COMBINED_CHOICES, selected = "All", width = "16rem"),
+        conditionalPanel("input.backup_fields == 'legacy'", backup_view("backup_legacy_view"))
       ),
-      backup_actions(downloadButton("backup_combined_csv", "Download CSV")),
-      DT::DTOutput("backup_combined_table", fill = FALSE)
+      conditionalPanel(
+        "input.backup_fields == 'legacy' && input.backup_legacy_view == 'chart'",
+        uiOutput("backup_legacy_chart")
+      ),
+      conditionalPanel(
+        "input.backup_fields != 'legacy' || input.backup_legacy_view == 'table'",
+        DT::DTOutput("backup_combined_table", fill = FALSE)
+      ),
+      backup_actions(downloadButton("backup_combined_csv", "Download CSV"))
+    ),
+    backup_help(
+      p("Choose a field category to filter the selected song’s data. The CSV includes the current category or the full legacy trajectory."),
+      p("Transform peaks summarize finite stored breaking scores after the first window. Reference songs can have older rhythm, pitch, and contextual-breaking windows even when newer state and transition histories are unavailable. Window bounds are quarter-note beats."),
+      p(strong("Try it. "), "Select Bread · Make It With You from the reference corpus and choose Legacy window trajectory to see its 12 stored windows.")
     )
-  )
-}
-
-backup_guide_ui <- function(technical_guide) {
-  tagList(
-    backup_heading("User Guide", "Follow the demo workflow or look up score definitions and limitations."),
-    backup_card(
-      "Demonstrate the workflow",
-      tags$ol(
-        tags$li("Open Song List, choose Prepared collection, and select Load example collection. The example includes ready analyses and one intentional failure. You can also download the ZIP and import it with the file picker."),
-        tags$li("Select symmetric.mid. Open Occupation, then Continuation. Each table shows the stored window bounds, raw scores, and support information."),
-        tags$li("Open Transform Results and select Repetition. Download the window table, then open Analyzer Kit from the navigation."),
-        tags$li("In Analyzer Kit, choose a question and a View. Group distributions offers a box plot, cumulative curve, table, and selected pieces. Other questions offer a chart and a table."),
-        tags$li("Open Combined Data for the same piece. Choose a field category and export the visible rows.")
-      )
-    ),
-    backup_card(
-      "Interpret the results",
-      tags$ul(
-        tags$li("Occupation scores describe the beat-class pattern inside each window. An assumed-default grid can distort rotation and reflection. The table preserves stored values with that qualification."),
-        tags$li("Continuation compares successive windows. The first window has no predecessor. A raw fit can be high even when there is insufficient support for activation."),
-        tags$li("In Transform Results, C is evidence for an established expectation, D is deviation, and B is their product. Inspect C and D together before interpreting a peak in B. The first window has no preceding comparison. These scores describe transform-specific breaking and do not establish section boundaries."),
-        tags$li("Use Group distributions to compare finite observations and check sample sizes and medians. The interquartile range covers the middle half of scores and is unavailable for groups with fewer than two usable observations."),
-        tags$li("Use Stored histories to compare state coverage and transform peak B. Coverage is the fraction of known windows containing notes. Active proportion counts windows with a supported active group among windows with a recorded count. The longest unchanged dominant label counts consecutive windows within one piece."),
-        tags$li("For reference pieces, open Combined Data and choose Legacy window trajectory. The older corpus extract records rhythm symmetry, pitch symmetry, and generic contextual breaking. The newer state and transition histories provide occupation, continuation, and transform-specific breaking for imported analyses and separately curated examples. Window bounds may differ between methods."),
-        tags$li("Use transcription comparisons for versions of the same labeled recording. Window indices are local to each version. Treat disagreement as a difference between versions, with timing and support qualifications."),
-        tags$li("Use relationship plots for descriptive associations. Check for algebraic identities, missing values, and repeated source recordings. Listening counts and hotttnesss are historical proxy measures."),
-        tags$li("Combined Data keeps missing values explicit. The per-song peak B uses finite stored per-transform B values after the initial window.")
-      )
-    ),
-    backup_card(
-      "Audio, MIDI, and prepared collections",
-      p("Local MIDI upload uses the repository’s Python engine. Install it from the checkout with python -m pip install -e . before starting Shiny."),
-      p("For local audio transcription, prepare a jobs CSV with path, source_id, and kind=audio. Install Basic Pitch locally and supply an ONNX checkpoint. Import the resulting ZIP in Song List."),
-      tags$pre("midi-symmetry collection-batch --jobs jobs.csv --out-dir collection --zip collection.zip --basic-pitch-model model.onnx"),
-      p("Hosted audio import is unavailable. The example’s MT3 and Onsets and Frames analyses are cached versions of a MAESTRO Bach excerpt. The collection retains their source attribution."),
-      tags$details(
-        tags$summary("Upload assumptions and limitations"),
-        p(researcher_privacy_note()),
-        tags$ul(lapply(researcher_limitations(), tags$li))
-      )
-    ),
-    tags$h2(class = "mt-4", "Technical reference and validation"),
-    technical_guide
   )
 }
 
@@ -181,14 +192,60 @@ backup_history <- function(rows, id) {
   rows[which(rows$song_id == id), , drop = FALSE]
 }
 
-backup_table <- function(rows, page_length = 8) {
-  numeric_fields <- setdiff(names(rows)[vapply(rows, is.numeric, logical(1))], "window_index")
+BACKUP_WINDOW_LABELS <- c(
+  window_index = "Window", start_time = "Start (beats)", end_time = "End (beats)",
+  n_notes = "Notes",
+  S_rotation = "Rotation", S_reflection = "Reflection",
+  S_repetition = "Repetition", S_transposition = "Transposition", S_inversion = "Inversion",
+  occupy_actives = "Active patterns", transform_actives = "Active transformations",
+  rotation_support_eligible = "Rotation supported", reflection_support_eligible = "Reflection supported",
+  rotation_support_reason = "Rotation evidence", reflection_support_reason = "Reflection evidence",
+  repetition_support_eligible = "Repetition supported",
+  transposition_support_eligible = "Transposition supported", inversion_support_eligible = "Inversion supported",
+  transposition_activation_source = "Transposition evidence", inversion_activation_source = "Inversion evidence"
+)
+
+backup_table <- function(rows, page_length = 8, labels = NULL, searchable = nrow(rows) > page_length) {
+  headings <- names(rows)
+  if (length(labels)) {
+    friendly <- unname(labels[headings])
+    headings <- ifelse(is.na(friendly), headings, friendly)
+  }
+  numeric_fields <- which(vapply(rows, is.double, logical(1)) & !names(rows) %in% c("window_index", "n_notes"))
   table <- DT::datatable(
-    rows, rownames = FALSE,
-    options = list(pageLength = page_length, scrollX = TRUE, autoWidth = TRUE, searching = FALSE, lengthChange = FALSE)
+    rows, colnames = headings, rownames = FALSE,
+    options = list(pageLength = page_length, scrollX = TRUE, autoWidth = TRUE, searching = searchable, lengthChange = FALSE)
   )
   if (length(numeric_fields)) table <- DT::formatRound(table, numeric_fields, 3)
   table
+}
+
+backup_chart_ui <- function(rows, keys, id, restriction = NULL) {
+  if (length(restriction)) return(p(class = "backup-note", restriction))
+  keys <- intersect(keys, names(rows))
+  has_values <- any(vapply(rows[keys], function(values) any(is.finite(as.numeric(values))), logical(1)))
+  if (!has_values) return(p(class = "backup-note", "No recorded values are available for this chart."))
+  plotOutput(id, height = 300)
+}
+
+backup_combined_label <- function(fields) {
+  metrics <- c(METRIC_CATALOG$key, SEQUENTIAL_CATALOG$key)
+  labels <- c(
+    duration_seconds = "Duration (seconds)", duration_beats = "Duration (beats)",
+    tempo_bpm = "Tempo (beats per minute)", beats_per_bar = "Beats per bar",
+    n_notes = "Notes", note_density_per_beat = "Notes per beat",
+    item_id = "Analysis ID", song_id = "Song ID", source_id = "Source recording ID",
+    display_name = "Song name", result_origin = "Analysis origin",
+    timing_source = "Beat grid source", timing_note = "Beat grid note",
+    msd_track_id = "MSD track ID", msd_song_id = "MSD song ID",
+    song_hotttnesss = "Song popularity proxy", artist_hotttnesss = "Artist popularity proxy",
+    artist_familiarity = "Artist familiarity proxy", n_listeners = "Listener count", model_id = "Model ID",
+    stats::setNames(comparison_measurement_titles(metrics), metrics)
+  )
+  known <- unname(labels[fields])
+  fallback <- sub("^([[:lower:]])", "\\U\\1", gsub("_", " ", fields, fixed = TRUE), perl = TRUE)
+  fallback <- sub(" peak B$", " peak breaking (B)", fallback)
+  ifelse(is.na(known), fallback, known)
 }
 
 backup_plot <- function(rows, keys, labels, y_title) {
@@ -356,14 +413,14 @@ register_backup <- function(input, output, session, analysis, collection, upload
 
   history <- reactive({
     piece <- selected()
-    shiny::validate(shiny::need(!is.null(piece), "Choose a piece in Song List."))
+    shiny::validate(shiny::need(!is.null(piece), "Choose a song in Song List."))
     shiny::validate(shiny::need(nrow(piece$states) > 0, piece$note %||% "State and transition history unavailable."))
     piece$states
   })
 
   context <- function(legacy_hint = FALSE) {
     piece <- selected()
-    if (is.null(piece)) return(p(class = "backup-note", "Choose a piece in Song List."))
+    if (is.null(piece)) return(p(class = "backup-note", "Choose a song in Song List."))
     tagList(
       div(class = "backup-context",
         strong(piece$label),
@@ -372,7 +429,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
           suffix <- if (legacy_hint) " · see Combined Data" else ""
           sprintf("%d legacy windows%s", NROW(piece$legacy), suffix)
         } else "Legacy window trajectory unavailable"),
-        if (!is.na(piece$timing)) span(paste("Timing:", piece$timing))
+        if (identical(piece$timing, "assumed-default")) span("Beat grid assumed")
       ),
       if (!is.null(piece$note)) p(class = "backup-note", piece$note)
     )
@@ -400,10 +457,16 @@ register_backup <- function(input, output, session, analysis, collection, upload
   output$backup_songs <- DT::renderDT({
     rows <- catalog()
     shiny::validate(shiny::need(nrow(rows) > 0, "Import a collection or choose another source."))
-    fields <- c(Piece = "display_name", Group = "group_label", Source = "result_origin", Method = "transcription_method")
+    fields <- c(Song = "display_name", Group = "group_label", "Analysis origin" = "result_origin",
+                "Transcription method" = "transcription_method")
     fields <- fields[fields %in% names(rows)]
     show <- rows[, fields, drop = FALSE]
     names(show) <- names(fields)
+    if ("Analysis origin" %in% names(show)) {
+      origin <- c(newly_processed = "Prepared analysis", cached = "Cached analysis")
+      friendly <- unname(origin[show[["Analysis origin"]]])
+      show[["Analysis origin"]] <- coalesce(friendly, show[["Analysis origin"]])
+    }
     DT::datatable(
       show, rownames = FALSE, selection = "single",
       options = list(pageLength = 8, scrollX = TRUE, searching = TRUE, lengthChange = FALSE)
@@ -425,21 +488,52 @@ register_backup <- function(input, output, session, analysis, collection, upload
     rows[rows$window_index == min(rows$window_index), intersect(CONTINUATION_KEYS, names(rows))] <- NA_real_
     rows
   })
+  grid_restriction <- function() {
+    if (identical(selected()$timing, "assumed-default")) {
+      paste(RESTRICTED_GRID_MESSAGE, "The table shows stored scores.")
+    }
+  }
+  output$backup_chart_occupation <- renderUI({
+    backup_chart_ui(occupation(), OCCUPY_KEYS, "backup_plot_occupation", grid_restriction())
+  })
+  output$backup_chart_continuation <- renderUI({
+    backup_chart_ui(continuation(), CONTINUATION_KEYS, "backup_plot_continuation")
+  })
   output$backup_plot_occupation <- renderPlot({
     rows <- occupation()
     shiny::validate(shiny::need(!identical(selected()$timing, "assumed-default"), RESTRICTED_GRID_MESSAGE))
     backup_plot(rows, OCCUPY_KEYS, setNames(c("Rotation", "Reflection"), OCCUPY_KEYS), "Occupation score")
   })
-  output$backup_table_occupation <- DT::renderDT(backup_table(occupation()))
+  output$backup_table_occupation <- DT::renderDT(backup_table(occupation(), labels = BACKUP_WINDOW_LABELS))
   output$backup_plot_continuation <- renderPlot({
     backup_plot(continuation(), CONTINUATION_KEYS, setNames(c("Repetition", "Transposition", "Inversion"), CONTINUATION_KEYS), "Continuation score")
   })
-  output$backup_table_continuation <- DT::renderDT(backup_table(continuation()))
+  output$backup_table_continuation <- DT::renderDT(backup_table(continuation(), labels = BACKUP_WINDOW_LABELS))
+
+  score_download <- function(rows, filename) {
+    downloadHandler(
+      filename = filename,
+      content = function(file) {
+        write_csv(add_column(rows(), item_id = selected()$song$item_id[[1]], .before = 1), file)
+      }
+    )
+  }
+  output$backup_csv_occupation <- score_download(occupation, "occupation-scores.csv")
+  output$backup_csv_continuation <- score_download(continuation, "continuation-scores.csv")
 
   transform <- reactive({
     group <- input$backup_transform %||% "repetition"
     shiny::validate(shiny::need(group %in% STATE_GROUPS, "Choose a transform."))
     backup_transform_rows(history(), group)
+  })
+  transform_labels <- reactive({
+    group <- input$backup_transform %||% "repetition"
+    setNames(c("Expectation (C)", "Deviation (D)", "Breaking (B)"), paste0(c("C_", "D_", "B_"), group))
+  })
+  output$backup_chart_transforms <- renderUI({
+    group <- input$backup_transform %||% "repetition"
+    restriction <- if (group %in% c("rotation", "reflection")) grid_restriction()
+    backup_chart_ui(transform(), names(transform_labels()), "backup_transform_plot", restriction)
   })
   output$backup_transform_plot <- renderPlot({
     rows <- transform()
@@ -447,17 +541,13 @@ register_backup <- function(input, output, session, analysis, collection, upload
     if (group %in% c("rotation", "reflection")) {
       shiny::validate(shiny::need(!identical(selected()$timing, "assumed-default"), RESTRICTED_GRID_MESSAGE))
     }
-    keys <- paste0(c("C_", "D_", "B_"), group)
-    backup_plot(rows, keys, setNames(c("Expectation (C)", "Deviation (D)", "Breaking (B)"), keys), "Score")
+    labels <- transform_labels()
+    backup_plot(rows, names(labels), labels, "Score")
   })
-  output$backup_transform_table <- DT::renderDT(backup_table(transform()))
-  output$backup_transform_csv <- downloadHandler(
-    filename = function() paste0("transform-", input$backup_transform, ".csv"),
-    content = function(file) {
-      rows <- transform()
-      write_csv(add_column(rows, item_id = selected()$song$item_id[[1]], .before = 1), file)
-    }
+  output$backup_transform_table <- DT::renderDT(
+    backup_table(transform(), labels = c(BACKUP_WINDOW_LABELS, transform_labels()))
   )
+  output$backup_transform_csv <- score_download(transform, function() paste0("transform-", input$backup_transform, ".csv"))
 
   had_legacy <- reactiveVal(FALSE)
   observeEvent(selected(), {
@@ -477,18 +567,30 @@ register_backup <- function(input, output, session, analysis, collection, upload
   })
   combined <- reactive({
     piece <- selected()
-    shiny::validate(shiny::need(!is.null(piece), "Choose a piece in Song List."))
+    shiny::validate(shiny::need(!is.null(piece), "Choose a song in Song List."))
     category <- combined_view()
     if (identical(category, "legacy")) return(piece$legacy)
     rows <- backup_combined_rows(piece)
     if (category != "All") rows <- rows[rows$Category == category, , drop = FALSE]
     rows
   })
+  output$backup_legacy_chart <- renderUI({
+    req(identical(combined_view(), "legacy"))
+    backup_chart_ui(combined(), names(LEGACY_TRAJECTORY_METRICS), "backup_legacy_plot")
+  })
   output$backup_legacy_plot <- renderPlot({
     req(identical(combined_view(), "legacy"))
     backup_plot(combined(), names(LEGACY_TRAJECTORY_METRICS), LEGACY_TRAJECTORY_METRICS, "Legacy score")
   })
-  output$backup_combined_table <- DT::renderDT(backup_table(combined(), page_length = 12))
+  output$backup_combined_table <- DT::renderDT({
+    rows <- combined()
+    if (identical(combined_view(), "legacy")) {
+      return(backup_table(rows, page_length = 12, labels = c(BACKUP_WINDOW_LABELS, LEGACY_TRAJECTORY_METRICS)))
+    }
+    rows$Field <- backup_combined_label(rows$Field)
+    rows$Value[is.na(rows$Value)] <- "—"
+    backup_table(rows, page_length = 12, searchable = TRUE)
+  })
   output$backup_combined_csv <- downloadHandler(
     filename = function() {
       if (identical(combined_view(), "legacy")) "legacy-window-trajectory.csv" else "combined-song-data.csv"

@@ -159,6 +159,32 @@ code {
   gap: .5rem .75rem;
   margin-bottom: 1rem;
 }
+.backup-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+.backup-help {
+  margin: 1rem 0 1.75rem;
+  border: 1px solid #d1dae2;
+  border-radius: .4rem;
+  background: #f7f9fb;
+}
+.backup-help > summary {
+  padding: .8rem 1rem;
+  color: var(--ms-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+.backup-help-body {
+  max-width: 78ch;
+  padding: 0 1rem .25rem;
+}
+.backup-card .shiny-datatable-output + .backup-actions,
+.backup-card .shiny-html-output + .backup-actions {
+  margin-top: .9rem;
+  margin-bottom: 0;
+}
 .backup-context {
   padding: .75rem 1rem;
   background: #ecf5f3;

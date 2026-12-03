@@ -181,11 +181,41 @@ offered_measurement_keys <- function(df) {
   unique(intersect(measurement_catalog()$key, names(df)))
 }
 
-measurement_choice_labels <- function(keys) {
+comparison_measurement_titles <- function(keys) {
   catalog <- measurement_catalog()
-  titles <- catalog$title[match(keys, catalog$key)]
-  titles[is.na(titles)] <- keys[is.na(titles)]
-  stats::setNames(keys, paste0(titles, " (", keys, ")"))
+  labels <- catalog$title[match(keys, catalog$key)]
+  known <- c(
+    pitch_transpositional_symmetry = "Pitch-class distribution transposition",
+    pitch_inversion_symmetry = "Pitch-class distribution inversion",
+    pitch_class_transposition_distribution_similarity = "Pitch-class distribution transposition (stored alias)",
+    pitch_class_inversion_distribution_similarity = "Pitch-class distribution inversion (stored alias)",
+    melodic_transposition_symmetry = "Sequential melodic transposition",
+    melodic_inversion_symmetry = "Sequential melodic inversion",
+    overall_rhythmic_symmetry = "Overall rhythm symmetry (legacy)",
+    overall_pitch_symmetry = "Overall pitch symmetry (legacy)",
+    R_s = "Overall rhythm symmetry (stored alias)",
+    P_s = "Overall pitch symmetry (stored alias)",
+    R_b = "Rhythm breaking (stored alias)",
+    P_b = "Pitch breaking (stored alias)",
+    duration_seconds = "Duration (seconds)",
+    duration_beats = "Duration (beats)",
+    tempo_bpm = "Tempo (BPM)",
+    n_notes = "Notes",
+    n_pitched = "Pitched notes",
+    n_drum = "Drum notes",
+    note_density_per_beat = "Note density (notes per beat)",
+    pitched_density_per_beat = "Pitched-note density (notes per beat)",
+    beats_per_bar = "Beats per bar",
+    window_span_beats = "Window length (beats)"
+  )
+  custom <- keys %in% names(known)
+  labels[custom] <- unname(known[keys[custom]])
+  labels[is.na(labels)] <- tools::toTitleCase(gsub("_", " ", keys[is.na(labels)], fixed = TRUE))
+  labels
+}
+
+measurement_choice_labels <- function(keys) {
+  stats::setNames(keys, comparison_measurement_titles(keys))
 }
 
 reference_comparison_frame <- function(songs) {
@@ -922,8 +952,9 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'contrasts'",
-          numericInput("cmp_length_cut", "Length cutoff (blank uses the median)", value = NA),
-          numericInput("cmp_density_cut", "Density cutoff (blank uses the median)", value = NA),
+          numericInput("cmp_length_cut", "Duration cutoff (seconds)", value = NA),
+          numericInput("cmp_density_cut", "Density cutoff (notes per beat)", value = NA),
+          p(class = "backup-note", "Blank cutoffs use the median."),
           numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
         ),
         conditionalPanel(
@@ -962,8 +993,9 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         )
       ),
       tagList(
-        if (compact) selectInput(
-          "cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart"
+        if (compact) tagList(
+          uiOutput("cmp_context"),
+          selectInput("cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart")
         ),
         conditionalPanel(
           condition = distribution,
@@ -974,8 +1006,8 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           show_in_view("table", DT::DTOutput("cmp_table")),
           show_in_view("selected", tagList(
             uiOutput("cmp_side"),
-            if (compact) tags$details(tags$summary("Same-recording versions"), uiOutput("cmp_versions"))
-            else tagList(uiOutput("cmp_versions"), uiOutput("cmp_open_buttons"))
+            uiOutput("cmp_versions"),
+            if (!compact) uiOutput("cmp_open_buttons")
           ))
         ),
         conditionalPanel(
@@ -1128,7 +1160,7 @@ register_collection <- function(input, output, session, analysis) {
       updateSelectInput(session, "cmp_measurement", choices = measurement_choice_labels(keys), selected = selected)
     }
     pair_keys <- structural_numeric_columns(frame)
-    pair_labels <- structural_choice_labels(pair_keys)
+    pair_labels <- measurement_choice_labels(pair_keys)
     default_x <- if ("rhythmic_rotational_symmetry" %in% pair_keys) "rhythmic_rotational_symmetry" else head(pair_keys, 1)
     default_y <- if ("pitch_transpositional_symmetry" %in% pair_keys) "pitch_transpositional_symmetry" else head(tail(pair_keys, -1), 1)
     updateSelectInput(session, "cmp_x", choices = pair_labels, selected = default_x)
@@ -1257,14 +1289,20 @@ register_collection <- function(input, output, session, analysis) {
     p(class = "caveat", note)
   })
 
+  output$cmp_context <- renderUI({
+    label <- if (identical(input$cmp_dataset, "collection")) "Imported collection" else "Reference corpus"
+    n <- nrow(selected_pieces())
+    div(class = "backup-context", strong(label), span(sprintf("%d %s selected", n, if (n == 1) "piece" else "pieces")))
+  })
+
   output$cmp_definition <- renderUI({
     key <- input$cmp_measurement
     if (is.null(key) || !nzchar(key)) return(NULL)
     info <- measurement_info(key)
     p(
       class = "backup-note",
-      tags$strong(info$title),
-      paste(Filter(nzchar, c(info$kind, info$range, info$direction)), collapse = " · ")
+      tags$strong(comparison_measurement_titles(key)),
+      paste(Filter(nzchar, c(info$range, info$direction)), collapse = " · ")
     )
   })
 
@@ -1282,6 +1320,28 @@ register_collection <- function(input, output, session, analysis) {
       if (length(vals) < 2) return(NA_real_)
       stats::IQR(vals)
     })
+    if (!is.null(input$cmp_view)) {
+      if (!isTRUE(view$interpret)) {
+        if (input$cmp_view %in% c("table", "selected")) {
+          return(p(class = "caveat", "Group statistics are unavailable because at least one piece uses an assumed beat grid."))
+        }
+        return(NULL)
+      }
+      if (!nrow(view$records)) return(NULL)
+      groups <- unique(c(stats$group_a, stats$group_b))
+      counts <- c(stats$n_a, stats$n_b)
+      medians <- c(stats$median_a, stats$median_b)
+      return(tagList(
+        tags$ul(lapply(seq_along(groups), function(i) {
+          spread <- unname(spreads[groups[[i]]])
+          tags$li(sprintf(
+            "Usable observations in %s: %d. Median %s · Interquartile range %s",
+            groups[[i]], counts[[i]], fmt_num(medians[[i]]), fmt_num(spread)
+          ))
+        })),
+        if (!isTRUE(stats$single_group)) p(sprintf("Median difference (B − A) %s", fmt_num(stats$difference)))
+      ))
+    }
     spread_lines <- lapply(names(spreads), function(label) {
       tags$li(sprintf(
         "Spread (interquartile range) in %s: %s.",
@@ -1326,7 +1386,7 @@ register_collection <- function(input, output, session, analysis) {
   output$cmp_plot <- plotly::renderPlotly({
     view <- current_view()
     gate <- distribution_plot_gate(view)
-    if (!identical(gate, "show")) return(empty_plot(gate))
+    shiny::validate(shiny::need(identical(gate, "show"), gate))
     records <- view$records
     records$hover <- paste0(
       records$display_name, "<br>",
@@ -1334,34 +1394,37 @@ register_collection <- function(input, output, session, analysis) {
       fmt_num(records$value), "<br>",
       records$result_origin
     )
-    plotly::ggplotly(comparison_boxplot(records, view$info$title), tooltip = "text")
+    plotly::ggplotly(comparison_boxplot(records, comparison_measurement_titles(view$info$key)), tooltip = "text")
   })
 
   output$cmp_ecdf <- plotly::renderPlotly({
     view <- current_view()
     gate <- distribution_plot_gate(view)
-    if (!identical(gate, "show")) return(empty_plot(gate))
-    plotly::ggplotly(distribution_ecdf_plot(view$records))
+    shiny::validate(shiny::need(identical(gate, "show"), gate))
+    plotly::ggplotly(
+      distribution_ecdf_plot(view$records) + ggplot2::labs(x = comparison_measurement_titles(view$info$key))
+    )
   })
 
   output$cmp_table <- DT::renderDT({
     view <- current_view()
     shiny::validate(shiny::need(isTRUE(view$ok), view$message %||% "No active comparison."))
     show <- view$records
-    keep <- intersect(
-      c(
-        "item_id", "source_id", "display_name", "artist", "title", "group_label",
-        "result_origin", "timing_source", "transcription_method", "input_kind",
-        "value", "comparison_note"
-      ),
-      names(show)
+    shiny::validate(shiny::need(nrow(show) > 0, "No pieces have this measurement in the selected groups."))
+    columns <- c(
+      display_name = "Piece",
+      artist = "Artist",
+      group_label = "Group",
+      value = "Score",
+      result_origin = "Analysis source",
+      timing_source = "Beat grid",
+      transcription_method = "Transcription method"
     )
-    DT::datatable(
-      show[, keep, drop = FALSE],
-      rownames = FALSE,
-      filter = "none",
-      options = list(pageLength = 8, scrollX = TRUE, searching = FALSE)
-    )
+    if (is.null(input$cmp_view)) {
+      columns <- c(columns, item_id = "Piece ID", source_id = "Recording ID", input_kind = "Input", comparison_note = "Note")
+    }
+    show <- show[, intersect(names(columns), names(show)), drop = FALSE]
+    backup_table(show, labels = columns)
   })
 
   output$cmp_side <- renderUI({
@@ -1389,7 +1452,7 @@ register_collection <- function(input, output, session, analysis) {
       tags$table(
         class = "table table-sm",
         tags$thead(tags$tr(
-          tags$th("Piece"), tags$th("Group"), tags$th("Result"), tags$th("Timing"), tags$th("Value")
+          tags$th("Piece"), tags$th("Group"), tags$th("Analysis source"), tags$th("Beat grid"), tags$th("Score")
         )),
         tags$tbody(rows)
       )
@@ -1436,10 +1499,11 @@ register_collection <- function(input, output, session, analysis) {
         alignment
       )
     })
-    tags$div(
-      if (is.null(input$cmp_view)) tags$p(tags$strong("Same-recording versions")),
-      tags$ul(notes)
-    )
+    if (is.null(input$cmp_view)) {
+      tags$div(tags$p(tags$strong("Same-recording versions")), tags$ul(notes))
+    } else {
+      tags$details(tags$summary("Same-recording versions"), tags$ul(notes))
+    }
   })
 
   write_view_csv <- function(frame, file) {
@@ -1577,6 +1641,8 @@ register_collection <- function(input, output, session, analysis) {
   preset_table_ui <- function(result) {
     if (!isTRUE(result$ok)) return(div(class = "caveat", p(result$message %||% "This question has no rows.")))
     show <- result$rows
+    full <- is.null(input$cmp_view)
+    show_stats <- full || !isFALSE(result$interpret)
     labels <- if ("display_name" %in% names(show)) as.character(show$display_name) else result$table_ids
     piece_table <- any(c("contrast_side", "history_status", "hotttnesss_status", "rel_x") %in% names(show))
     open_ids <- if (isTRUE(piece_table)) result$table_ids else character()
@@ -1586,14 +1652,14 @@ register_collection <- function(input, output, session, analysis) {
       labels <- open_ids
     }
     tagList(
-      if (is.null(input$cmp_view)) tagList(h3(result$question), p(result$guidance)),
-      if (!is.null(result$pearson)) {
+      if (full) tagList(h3(result$question), p(result$guidance)),
+      if (show_stats && !is.null(result$pearson)) {
         tags$ul(
           tags$li(sprintf("Supporting Pearson r, on pieces with both values: %s (N = %s).", fmt_num(result$pearson), result$n_both)),
           tags$li(sprintf("Supporting Spearman rho, on those same pieces: %s.", fmt_num(result$spearman)))
         )
       },
-      if (!is.null(result$median_short)) {
+      if (show_stats && !is.null(result$median_short)) {
         tags$ul(
           tags$li(sprintf("Shorter and less dense pieces passing the cutoff: %d. Median score among them: %s.", result$n_short, fmt_num(result$median_short))),
           tags$li(sprintf("Longer and denser pieces passing the cutoff: %d. Median score among them: %s.", result$n_long, fmt_num(result$median_long))),
@@ -1606,14 +1672,14 @@ register_collection <- function(input, output, session, analysis) {
           tags$li(sprintf("Median recorded play count: %s.", fmt_num(result$median_play_count)))
         )
       },
-      if (!is.null(result$restriction)) div(class = "caveat", p(result$restriction)),
+      if ((full || identical(input$cmp_view, "table")) && !is.null(result$restriction)) div(class = "caveat", p(result$restriction)),
       if (!is.null(result$rows) && "history_status" %in% names(result$rows)) {
         tagList(
-          if (is.null(input$cmp_view)) p(sprintf(
+          if (full) p(sprintf(
             "%d pieces have no stored state history.",
             sum(result$rows$history_status != "stored")
           )),
-          if (!is.null(input$cmp_view)) p(
+          if (!full) p(
             sprintf("Newer state and transition histories for %d pieces.", sum(result$rows$history_status == "stored")),
             if ("legacy_windows" %in% names(result$rows)) sprintf(
               "Older window trajectories for %d pieces.",
@@ -1625,12 +1691,12 @@ register_collection <- function(input, output, session, analysis) {
       if (!is.null(result$rows) && "method_a" %in% names(result$rows)) {
         tagList(
           p(sprintf(
-            "%d recordings have no second transcription method. Their difference stays unavailable.",
+            "%d recordings have no second transcription method.",
             sum(grepl("No second transcription", result$rows$pair_status))
           )),
           {
             paired <- result$rows[!grepl("No second transcription", result$rows$pair_status), , drop = FALSE]
-            if (nrow(paired) && is.null(input$cmp_view)) {
+            if (nrow(paired) && full) {
               names <- unique(c(as.character(paired$piece_a), as.character(paired$piece_b)))
               names <- names[!is.na(names) & nzchar(names)]
               p(paste("Paired pieces:", paste(names, collapse = ", ")))
@@ -1638,31 +1704,36 @@ register_collection <- function(input, output, session, analysis) {
           }
         )
       },
-      if (is.null(input$cmp_view)) preset_open_buttons(open_ids, labels)
+      if (full) preset_open_buttons(open_ids, labels)
     )
   }
 
   preset_dt <- function(result) {
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
     show <- result$rows
-    keep <- intersect(names(show), c(
-      "item_id", "display_name", "source_id", "group_label", "contrast_side",
-      "length_value", "density_value", "score", "history_status", "n_windows",
-      "legacy_windows", "coverage", "active_proportion", "longest_confirmed_run", "membership_changes",
-      paste0("peak_", B_G_KEYS), "timing_source",
-      "piece_a", "piece_b", "method_a", "method_b", "difference", "pair_status",
-      "item_id_a", "item_id_b",
-      "hotttnesss_status", "play_count_status", "hotttnesss_value", "play_count_value",
-      "year_status", "rel_x", "rel_y"
-    ))
-    shown <- show[, keep, drop = FALSE]
-    names(shown)[names(shown) == "legacy_windows"] <- "Older windows"
-    names(shown)[names(shown) == "active_proportion"] <- "Active proportion"
-    names(shown)[names(shown) == "longest_confirmed_run"] <- "Longest unchanged dominant label, in windows."
-    names(shown)[names(shown) == "membership_changes"] <- "Occupy membership changes."
-    names(shown)[names(shown) == "item_id_a"] <- "Compared item A"
-    names(shown)[names(shown) == "item_id_b"] <- "Compared item B"
-    backup_table(shown)
+    shiny::validate(shiny::need(nrow(show) > 0, "No pieces meet the current filters."))
+    columns <- c(
+      display_name = "Piece", group_label = "Group",
+      contrast_side = "Shortlist", length_value = "Duration (seconds)", density_value = "Density (notes per beat)", score = "Score",
+      history_status = "State history", n_windows = "State windows", legacy_windows = "Older windows",
+      coverage = "Coverage (fraction)", active_proportion = "Active windows (fraction)",
+      longest_confirmed_run = "Longest run (windows)", membership_changes = "Occupation changes",
+      peak_B_rotation = "Peak rotation breaking", peak_B_reflection = "Peak reflection breaking",
+      peak_B_repetition = "Peak repetition breaking", peak_B_transposition = "Peak transposition breaking",
+      peak_B_inversion = "Peak inversion breaking", timing_source = "Beat grid",
+      piece_a = "Piece A", piece_b = "Piece B", method_a = "Method A", method_b = "Method B",
+      difference = "Score difference (B − A)", pair_status = "Status",
+      rel_x = paste("X", comparison_measurement_titles(result$x %||% "measurement"), sep = " · "),
+      rel_y = paste("Y", comparison_measurement_titles(result$y %||% "measurement"), sep = " · "),
+      hotttnesss_value = "Song popularity score", hotttnesss_status = "Popularity status",
+      play_count_value = "Play count", play_count_status = "Play count status", year_status = "Year status"
+    )
+    if (is.null(input$cmp_view)) {
+      columns <- c(columns, item_id = "Piece ID", source_id = "Recording ID",
+        item_id_a = "Compared item A", item_id_b = "Compared item B")
+    }
+    show <- show[, intersect(names(columns), names(show)), drop = FALSE]
+    backup_table(show, labels = columns)
   }
   output$preset_contrast_table <- DT::renderDT(preset_dt(contrast_state()))
   output$preset_history_table <- DT::renderDT(preset_dt(history_state()))
@@ -1670,19 +1741,39 @@ register_collection <- function(input, output, session, analysis) {
   output$preset_relationship_table <- DT::renderDT(preset_dt(relationship_state()))
   output$preset_listening_table <- DT::renderDT(preset_dt(listening_state()))
 
-  render_preset_plot <- function(result, plot_fun, qualify = FALSE) {
+  render_preset_plot <- function(result, plot_fun, fields, empty_message, qualify = FALSE, ...) {
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
     if (isTRUE(qualify)) {
       gate <- measurement_view_gate(result)
-      if (!identical(gate, "show")) return(empty_plot(gate))
+      shiny::validate(shiny::need(identical(gate, "show"), gate))
     }
-    plotly::ggplotly(plot_fun(result$rows))
+    rows <- result$rows
+    has_values <- all(fields %in% names(rows)) && any(Reduce("&", lapply(rows[fields], is.finite)))
+    shiny::validate(shiny::need(has_values, empty_message))
+    plotly::ggplotly(plot_fun(rows) + ggplot2::labs(title = NULL, ...))
   }
-  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(contrast_state(), contrast_plot, qualify = TRUE))
-  output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(history_state(), history_plot))
-  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(transcription_state(), transcription_plot, qualify = TRUE))
-  output$preset_relationship_plot <- plotly::renderPlotly(render_preset_plot(relationship_state(), relationship_plot, qualify = TRUE))
-  output$preset_listening_plot <- plotly::renderPlotly(render_preset_plot(listening_state(), listening_plot))
+  output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(
+    contrast_state(), contrast_plot, "score", "No pieces with scores meet these cutoffs.", qualify = TRUE,
+    y = comparison_measurement_titles(input$cmp_measurement %||% "pitch_transpositional_symmetry")
+  ))
+  output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(
+    history_state(), history_plot, "coverage", "No newer state coverage is available. See Table for available window histories.",
+    y = "Window coverage (fraction)"
+  ))
+  output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(
+    transcription_state(), transcription_plot, "difference", "No paired transcription scores are available.", qualify = TRUE,
+    y = "Score difference (B − A)"
+  ))
+  output$preset_relationship_plot <- plotly::renderPlotly({
+    result <- relationship_state()
+    render_preset_plot(result, relationship_plot, c("rel_x", "rel_y"), "No pieces have both measurements.", qualify = TRUE,
+      x = comparison_measurement_titles(result$x %||% "X measurement"),
+      y = comparison_measurement_titles(result$y %||% "Y measurement"))
+  })
+  output$preset_listening_plot <- plotly::renderPlotly(render_preset_plot(
+    listening_state(), listening_plot, "hotttnesss_value", "No song popularity scores are recorded for these pieces.",
+    x = "Song popularity score"
+  ))
 
   output$preset_contrasts <- renderUI(preset_table_ui(contrast_state()))
   output$preset_histories <- renderUI(preset_table_ui(history_state()))
