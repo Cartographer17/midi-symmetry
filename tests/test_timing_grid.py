@@ -9,6 +9,7 @@ from midi_symmetry.fixtures import write_midi
 from midi_symmetry.notes import Note, parse_midi
 from midi_symmetry.timing import (
     classify_timing_source,
+    has_single_tempo,
     match_window_boundaries,
     note_times_seconds,
     rewrite_midi_preserving_seconds,
@@ -50,6 +51,19 @@ def test_changing_only_tempo_metadata_keeps_beat_positions(tmp_path: Path):
     assert rewritten_beats == pytest.approx([0.0, 0.6, 1.2])
     assert rewritten_beats[1] != pytest.approx(original_beats[1])
     assert parse_midi(rewritten).tempo_bpm == pytest.approx(60.0)
+
+
+def test_more_than_one_tempo_is_not_a_single_tempo(tmp_path: Path):
+    src = tmp_path / "one.mid"
+    write_midi(src, _scale(), tempo=500_000)
+    assert has_single_tempo(src) is True
+    mid = mido.MidiFile(str(src))
+    for track in mid.tracks:
+        track.append(mido.MetaMessage("set_tempo", tempo=400_000, time=1))
+    changed = tmp_path / "two.mid"
+    mid.save(changed)
+    assert has_single_tempo(changed) is False
+    assert has_single_tempo(tmp_path / "missing.mid") is False
 
 
 def test_missing_tempo_or_meter_is_assumed_default(tmp_path: Path):

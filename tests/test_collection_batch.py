@@ -199,6 +199,66 @@ def test_item_id_keeps_source_identity_separate():
     assert make_item_id("rec", "mt3", "abc") == right
 
 
+def test_long_source_labels_keep_a_unique_hash_suffix():
+    shared = "recording-" + ("a" * 300)
+    first = make_item_id(shared + "one", "basic_pitch", "same-bytes")
+    second = make_item_id(shared + "two", "basic_pitch", "same-bytes")
+    assert len(first) <= 80
+    assert len(second) <= 80
+    assert first != second
+    assert first[-13] == "_" and second[-13] == "_"
+    assert first[-12:] != second[-12:]
+
+
+def test_new_transcription_keeps_the_runner_labels(tmp_path: Path):
+    audio = tmp_path / "clip.wav"
+    audio.write_bytes(b"RIFFnot-audio")
+    jobs_path = tmp_path / "jobs.csv"
+    _write_jobs(
+        jobs_path,
+        [
+            {
+                "path": audio.name,
+                "source_id": "rec",
+                "kind": "audio",
+                "transcription_method": "mt3",
+                "transcription_version": "jobs-csv-version",
+                "model_id": "jobs-csv-model",
+                "decoding_json": '{"onset_threshold": 0.1}',
+            }
+        ],
+    )
+    result = process_collection(load_jobs_csv(jobs_path), tmp_path / "out", transcriber=FakeRunner())
+    item = result.manifest["items"][0]
+    assert item["status"] == "ok"
+    assert item["transcription_method"] == "basic_pitch"
+    assert item["transcription_version"] == "test-runner"
+    assert item["model_id"] == "fake-checkpoint"
+    assert item["decoding"]["onset_threshold"] == 0.5
+    assert "ignored" in item["label_note"]
+    assert "mt3" not in item["item_id"] or "basic_pitch" in item["item_id"]
+
+
+def test_tempo_change_is_not_alignment_eligible(tmp_path: Path):
+    import mido
+
+    src = tmp_path / "changing.mid"
+    write_midi(src, _melody(), tempo=500_000)
+    mid = mido.MidiFile(str(src))
+    for track in mid.tracks:
+        track.append(mido.MetaMessage("set_tempo", tempo=400_000, time=1))
+    changed = tmp_path / "two-tempos.mid"
+    mid.save(changed)
+    jobs_path = tmp_path / "jobs.csv"
+    _write_jobs(jobs_path, [{"path": changed.name, "source_id": "piece", "kind": "midi"}])
+    result = process_collection(load_jobs_csv(jobs_path), tmp_path / "out")
+    item = result.manifest["items"][0]
+    assert item["status"] == "ok"
+    assert item["single_tempo"] is False
+    assert item["alignment_eligible"] is False
+    assert "not eligible" in item["alignment_note"]
+
+
 def test_audio_without_runner_does_not_drop_midi(tmp_path: Path):
     midi = tmp_path / "ok.mid"
     write_midi(midi, _melody())

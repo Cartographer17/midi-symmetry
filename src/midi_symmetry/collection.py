@@ -37,6 +37,7 @@ from midi_symmetry.timing import (
     TIMING_SOURCES,
     classify_timing_source,
     file_sha256,
+    has_single_tempo,
     timing_note,
 )
 from midi_symmetry.validation.io import write_json
@@ -167,16 +168,28 @@ def load_jobs_csv(path: str | Path) -> list[CollectionJob]:
     return jobs
 
 
+_ITEM_ID_LIMIT = 80
+_ITEM_ID_DIGEST = 12
+
+
 def make_item_id(source_id: str, method: str | None, input_sha256: str) -> str:
     """Stable id for one analysis version of a recording.
 
     ``source_id`` is not the item id. Two methods on one recording share
-    ``source_id`` and receive different item ids.
+    ``source_id`` and receive different item ids. The hash suffix is kept
+    even when the source label is longer than the id limit.
     """
     method_label = method or "midi"
-    digest = hashlib.sha256(f"{source_id}\n{method_label}\n{input_sha256}".encode()).hexdigest()[:12]
+    digest = hashlib.sha256(
+        f"{source_id}\n{method_label}\n{input_sha256}".encode()
+    ).hexdigest()[:_ITEM_ID_DIGEST]
+    suffix = f"_{digest}"
+    room = _ITEM_ID_LIMIT - len(suffix)
     stem = safe_song_id(f"{source_id}_{method_label}", fallback="item")
-    return f"{stem}_{digest}"[:80]
+    stem = stem[:room].strip("._-") or "item"
+    if stem[0].isdigit():
+        stem = f"s_{stem}"[:room]
+    return f"{stem}{suffix}"
 
 
 def _input_kind(job: CollectionJob) -> str:
@@ -309,11 +322,24 @@ def _process_one(
                     or "No transcription runner was provided for this audio file."
                 )
             facts = _runner_facts(transcriber)
+            ignored = []
             for key in ("transcription_method", "transcription_version", "model_id"):
-                if not record[key]:
-                    record[key] = facts[key]
-            if not record["decoding"]:
-                record["decoding"] = facts["decoding"]
+                supplied = record[key]
+                actual = facts[key]
+                if supplied and actual and supplied != actual:
+                    ignored.append(key)
+                record[key] = actual
+            supplied_decoding = record["decoding"]
+            record["decoding"] = facts["decoding"]
+            if supplied_decoding and supplied_decoding != facts["decoding"]:
+                ignored.append("decoding")
+            if ignored:
+                record["label_note"] = (
+                    "Jobs CSV labels for "
+                    + ", ".join(ignored)
+                    + " were ignored. This file was newly transcribed, so the "
+                    "record uses the runner's method, model, and decoding settings."
+                )
             midi_path = dest / "transcribed.mid"
             try:
                 save_transcriber_midi(transcriber.predict(job.path), midi_path)
@@ -322,6 +348,17 @@ def _process_one(
         timing = _resolve_timing(job, midi_path)
         record["timing_source"] = timing
         record["timing_note"] = timing_note(timing)
+        single = has_single_tempo(midi_path) if midi_path.is_file() else False
+        record["single_tempo"] = single
+        record["alignment_eligible"] = single
+        record["alignment_note"] = (
+            "One tempo is recorded. A boundary comparison can use that tempo only. "
+            "It does not show that two versions are the same excerpt of a recording."
+            if single
+            else "This file changes tempo, or its tempo events could not be read. "
+            "It is not eligible for a cross-version alignment claim that uses one "
+            "seconds-per-beat value."
+        )
         try:
             exported = export_one_midi(
                 midi_path,
@@ -386,11 +423,15 @@ def process_collection(
             read_error = f"File not found: {job.path.name}"
         method_for_id = job.transcription_method
         if job.kind == "audio" and transcriber is not None:
-            method_for_id = method_for_id or getattr(transcriber, "method", None) or "audio"
+            method_for_id = getattr(transcriber, "method", None) or "audio"
         item_id = make_item_id(job.source_id, method_for_id, input_hash or job.path.name)
         seen[item_id] = seen.get(item_id, 0) + 1
         if seen[item_id] > 1:
-            item_id = f"{item_id[:68]}_{seen[item_id]}"
+            mark = f"_{seen[item_id]}"
+            suffix = item_id[-13:]
+            stem = item_id[:-13]
+            room = _ITEM_ID_LIMIT - len(suffix) - len(mark)
+            item_id = f"{stem[:room]}{mark}{suffix}"
         records.append(
             _process_one(
                 job,

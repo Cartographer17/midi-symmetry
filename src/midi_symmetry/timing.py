@@ -76,6 +76,38 @@ def inspect_timing_events(path: str | Path) -> dict[str, Any]:
     }
 
 
+def distinct_tempos(path: str | Path) -> list[int]:
+    """Tempo events in file order, with repeats of the same value removed.
+
+    An unreadable file returns no tempos. That is not evidence of a
+    single tempo; callers that need a claim should treat a read failure
+    as not eligible.
+    """
+    try:
+        found = inspect_timing_events(path)
+    except Exception:
+        return []
+    seen: list[int] = []
+    for tempo in found["tempos_us_per_beat"]:
+        if tempo not in seen:
+            seen.append(tempo)
+    return seen
+
+
+def has_single_tempo(path: str | Path) -> bool:
+    """True only when the file was read and does not change tempo.
+
+    No tempo event means the parser's one default. Two events with the
+    same value are still one tempo. Different values are a tempo change,
+    and those files are not eligible for a one-tempo alignment claim.
+    """
+    try:
+        inspect_timing_events(path)
+    except Exception:
+        return False
+    return len(distinct_tempos(path)) <= 1
+
+
 def classify_timing_source(path: str | Path) -> str:
     """Label an original MIDI file's timing.
 
