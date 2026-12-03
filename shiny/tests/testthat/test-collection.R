@@ -491,3 +491,87 @@ test_that("the active collection comparison agrees across summary, records, and 
     expect_equal(as.character(states_sel()$song_id[[1]]), "preservation_aaaa")
   })
 })
+
+test_that("validate is shiny's and the comparison table survives a jsonlite mask", {
+  expect_false("package:jsonlite" %in% search())
+  expect_identical(validate, shiny::validate)
+  expect_identical(need, shiny::need)
+
+  library(jsonlite)
+  on.exit(detach("package:jsonlite"), add = TRUE)
+  expect_false(identical(validate, shiny::validate))
+
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      timeline_id = "preservation_aaaa",
+      cmp_dataset = "reference",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Rock",
+      cmp_group_b = "Pop",
+      cmp_query = "",
+      cmp_open = 0L
+    )
+    session$flushReact()
+    session$flushReact()
+    tbl <- try(output$cmp_table, silent = TRUE)
+    expect_false(inherits(tbl, "try-error"))
+    expect_false(grepl("is.character(txt)", conditionMessage(attr(tbl, "condition") %||% simpleError("")), fixed = TRUE))
+
+    measurements <- output$cmp_dl_measurements
+    expect_true(file.exists(measurements))
+    measured <- readr::read_csv(measurements, show_col_types = FALSE)
+    expect_gt(nrow(measured), 0)
+    expect_true(all(c("Rock", "Pop") %in% measured$group_label))
+
+    session$setInputs(cmp_inspect = collection_api$current_view()$records$item_id[[1]])
+    session$flushReact()
+    side_file <- output$cmp_dl_side
+    expect_true(file.exists(side_file))
+    side <- readr::read_csv(side_file, show_col_types = FALSE)
+    expect_equal(nrow(side), 1L)
+  })
+})
+
+test_that("an unopened collection halts Modules 1 and 2, and a ready item downloads", {
+  root <- file.path(tempdir(), "validate-collection-waiting")
+  unlink(root, recursive = TRUE)
+  build_prepared_collection(root)
+  options(midi_symmetry.test_collection_dir = root)
+  on.exit(options(midi_symmetry.test_collection_dir = NULL), add = TRUE)
+
+  testServer(server, {
+    session$setInputs(
+      data_source = "collection",
+      timeline_id = "preservation_aaaa",
+      cmp_dataset = "collection",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Takes",
+      cmp_group_b = "Alts",
+      cmp_query = "",
+      cmp_open = 0L
+    )
+    session$flushReact()
+    session$flushReact()
+    expect_false(isTRUE(collection_api$using_item()))
+    expect_error(
+      states_sel(),
+      "Open one ready item from Across songs.",
+      class = "shiny.silent.error"
+    )
+    expect_error(
+      trans_sel(),
+      "Open one ready item from Across songs.",
+      class = "shiny.silent.error"
+    )
+
+    session$setInputs(cmp_inspect = "take_a")
+    session$flushReact()
+    bundle <- output$cmp_dl_bundles
+    expect_true(file.exists(bundle))
+    listed <- utils::unzip(bundle, list = TRUE)
+    expect_true(any(grepl("song.csv$", listed$Name)))
+    expect_true(any(grepl("states.csv$", listed$Name)))
+    expect_true(any(grepl("transitions.csv$", listed$Name)))
+  })
+})

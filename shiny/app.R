@@ -395,10 +395,10 @@ server <- function(input, output, session) {
 
   states_sel <- reactive({
     if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
-      validate(need(FALSE, upload_waiting_message()))
+      shiny::validate(shiny::need(FALSE, upload_waiting_message()))
     }
     if (identical(input$data_source, "collection") && !isTRUE(collection_api$using_item())) {
-      validate(need(FALSE, prepared_waiting_message()))
+      shiny::validate(shiny::need(FALSE, prepared_waiting_message()))
     }
     st <- active_states()
     req(!is.null(st), nrow(st) > 0)
@@ -407,10 +407,10 @@ server <- function(input, output, session) {
 
   trans_sel <- reactive({
     if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
-      validate(need(FALSE, upload_waiting_message()))
+      shiny::validate(shiny::need(FALSE, upload_waiting_message()))
     }
     if (identical(input$data_source, "collection") && !isTRUE(collection_api$using_item())) {
-      validate(need(FALSE, prepared_waiting_message()))
+      shiny::validate(shiny::need(FALSE, prepared_waiting_message()))
     }
     tr <- active_transitions()
     req(!is.null(tr), nrow(tr) > 0)

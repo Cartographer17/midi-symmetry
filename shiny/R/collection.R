@@ -1134,7 +1134,7 @@ register_collection <- function(input, output, session, analysis) {
 
   output$cmp_table <- DT::renderDT({
     view <- current_view()
-    validate(need(isTRUE(view$ok), view$message %||% "No active comparison."))
+    shiny::validate(shiny::need(isTRUE(view$ok), view$message %||% "No active comparison."))
     show <- view$records
     keep <- intersect(
       c(
@@ -1238,7 +1238,7 @@ register_collection <- function(input, output, session, analysis) {
     filename = function() "comparison_measurements.csv",
     content = function(file) {
       view <- current_view()
-      validate(need(isTRUE(view$ok), "No active comparison."))
+      shiny::validate(shiny::need(isTRUE(view$ok), "No active comparison."))
       write_view_csv(view$download, file)
     }
   )
@@ -1246,7 +1246,7 @@ register_collection <- function(input, output, session, analysis) {
     filename = function() "side_by_side_measurements.csv",
     content = function(file) {
       view <- current_view()
-      validate(need(isTRUE(view$ok), "No active comparison."))
+      shiny::validate(shiny::need(isTRUE(view$ok), "No active comparison."))
       write_view_csv(view$side, file)
     }
   )
@@ -1254,10 +1254,10 @@ register_collection <- function(input, output, session, analysis) {
     filename = function() "selected_analysis.zip",
     content = function(file) {
       view <- current_view()
-      validate(need(isTRUE(view$ok) && nrow(view$side) > 0, "Select pieces that have analysis files."))
+      shiny::validate(shiny::need(isTRUE(view$ok) && nrow(view$side) > 0, "Select pieces that have analysis files."))
       dirs <- unique(as.character(view$side$bundle_dir))
       dirs <- dirs[!is.na(dirs) & nzchar(dirs) & dir.exists(dirs)]
-      validate(need(length(dirs) > 0, "The selected pieces do not have state and transition files."))
+      shiny::validate(shiny::need(length(dirs) > 0, "The selected pieces do not have state and transition files."))
       stage <- tempfile("analysis-zip-")
       dir.create(stage)
       on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
