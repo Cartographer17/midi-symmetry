@@ -144,12 +144,14 @@ find_existing <- function(candidates) {
 load_optional_csv <- function(candidates, guess_max = 1000) {
   path <- find_existing(candidates)
   if (is.null(path)) return(NULL)
-  readr::read_csv(
+  frame <- readr::read_csv(
     path,
     show_col_types = FALSE,
     na = c("", "NA", "NaN"),
     guess_max = guess_max
   )
+  attr(frame, "source_path") <- path
+  frame
 }
 
 

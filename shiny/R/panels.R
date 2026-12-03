@@ -512,9 +512,16 @@ structural_tab_ui <- function(analysis) {
           class = "mt-3 mb-4",
           full_screen = TRUE,
           bslib::card_header("Structural scatter (not the popularity scatter)"),
-          bslib::card_body(plotly::plotlyOutput("struct_scatter", height = "460px"))
+          bslib::card_body(
+            p(
+              class = "text-muted",
+              "This scatter is the full reference table. An uploaded MIDI is an overlay and is not included in N, Pearson r, or Spearman rho. The group comparison below follows the active dataset and filters."
+            ),
+            plotly::plotlyOutput("struct_scatter", height = "460px")
+          )
         )
       )
-    )
+    ),
+    collection_comparison_ui(analysis)
   )
 }

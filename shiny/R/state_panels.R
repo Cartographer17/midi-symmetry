@@ -188,12 +188,12 @@ state_tab_ui <- function(analysis) {
       sidebar = sidebar(
         width = 320,
         conditionalPanel(
-          condition = "input.data_source != 'upload'",
+          condition = "input.data_source == 'builtin'",
           h5("Example timeline"),
           selectInput("timeline_id", NULL, choices = choices, selected = default_id)
         ),
         conditionalPanel(
-          condition = "input.data_source == 'upload'",
+          condition = "input.data_source == 'upload' || input.data_source == 'collection'",
           h5("Analysis source"),
           uiOutput("module1_upload_context")
         ),
@@ -305,7 +305,7 @@ transitions_tab_ui <- function(analysis) {
           ") is how that set differs from the prior window. The two labels answer different questions."
         ),
         conditionalPanel(
-          condition = "input.data_source != 'upload'",
+          condition = "input.data_source == 'builtin'",
           selectInput(
             "timeline_id_t",
             "Example timeline (synced with Symmetry state)",
@@ -314,7 +314,7 @@ transitions_tab_ui <- function(analysis) {
           )
         ),
         conditionalPanel(
-          condition = "input.data_source == 'upload'",
+          condition = "input.data_source == 'upload' || input.data_source == 'collection'",
           uiOutput("module2_upload_context")
         ),
         selectInput(
@@ -400,7 +400,7 @@ transitions_tab_ui <- function(analysis) {
       )
     ),
     conditionalPanel(
-      condition = "input.data_source != 'upload'",
+      condition = "input.data_source == 'builtin'",
       bslib::layout_column_wrap(
         width = 1 / 2,
         bslib::card(
