@@ -35,8 +35,9 @@ backup_guide_ui <- function(analysis) {
       guide_workflow_panel(
         "Compare songs or transcriptions",
         list(
-          "In Analyzer Kit, choose the active dataset and a question. For Group distributions, choose a measurement and groups. Use Filter pieces to narrow the results.",
+          "In Analyzer Kit, choose the active dataset and a question. For Group distributions, choose a measurement and groups. On the Reference corpus, use Tagtraum genre A and B. Use Filter pieces to narrow the results.",
           "Use View to switch among the available displays. Check usable counts before comparing groups. For individual inspection, add entries in Pieces to inspect. Select one entry and click Open selected piece to view its analysis.",
+          "For the Reference corpus, use Measurement relationships to pair an LMD score with a metadata or listening measure. In Listening proxies, use Listening measure to choose between MSD song popularity and the two Taste Profile counts.",
           "For versions of the same recording, choose Transcription comparisons, a measurement, and Table. Use a pitch-class measure if the transcriptions have assumed timing."
         ),
         "Compare Rock and Pop in the Reference corpus. In the bundled collection, compare the cached MT3 and Onsets and Frames versions of Bach’s BWV 850 excerpt with Pitch-class distribution transposition."
@@ -69,11 +70,32 @@ backup_guide_ui <- function(analysis) {
         p("The reference corpus is a stratified sample of Million Song Dataset tracks matched to files from the Lakh MIDI Dataset.",
           sprintf("It contains %s scored track assignments, %s distinct MIDI file hashes, and %s stored windows.",
             counts[["tracks"]], counts[["hashes"]], counts[["windows"]]),
-          "Some track assignments share a MIDI file. The structural measurements are derived from MIDI and linked to metadata where available."),
-        p("Use it to inspect structural scores, view older rhythm, pitch, and contextual breaking trajectories, compare recordings or groups, and explore relationships between measurements. Prepared collections can supply newer occupation, continuation, and transformation histories. The app labels both history types separately."),
+          "Some assignments share a MIDI file."),
+        div(class = "table-responsive",
+          tags$table(class = "table table-sm",
+            tags$thead(tags$tr(tags$th("Source"), tags$th("What it supplies"), tags$th("Coverage in the reference corpus"))),
+            tags$tbody(
+              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["lmd"]]),
+                tags$td("Matched MIDI files used to calculate structural scores and older window trajectories."),
+                tags$td("All scored track assignments")),
+              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["msd"]]),
+                tags$td("Recording identity, artist, title, year, and historical song popularity (song hotttnesss)."),
+                tags$td(sprintf("%s tracks with song popularity", counts["popularity"]))),
+              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["tagtraum"]]), tags$td("Genre annotations."),
+                tags$td(sprintf("%s tracks with genre", counts["genre"]))),
+              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["taste"]]),
+                tags$td("Historical play and listener counts from the train-set listening records."),
+                tags$td(sprintf("%s tracks with listening counts", counts["listening"])))
+            )
+          )
+        ),
+        p("Each source covers a different set of tracks. Unavailable means the field has no recorded value for that track. A recorded zero is a value."),
+        p("In Song List, open Built-in examples → Reference corpus, then use Show to browse Genre, LMD structure, MSD metadata, or Taste Profile listening. In Combined Data, choose Structure, Metadata, or Listening and read the Source and Availability columns."),
+        p("The older window trajectories belong to this corpus. The synthetic examples and cached MAESTRO transcriptions of a Bach excerpt are demonstration material with their own newer state and transition histories."),
         tags$dl(
           tags$dt("Example"),
-          tags$dd("Choose Bread · Make It With You in the Reference corpus, then open Combined Data → Legacy window trajectory to see its 12 stored windows.")
+          tags$dd("Choose Bread · Make It With You and open Combined Data → Legacy window trajectory to see 12 stored windows. Its listening counts are unavailable."),
+          tags$dd("Melanie C · If That Were Me (Acoustic Version) has 46 Taste Profile plays and 14 listeners. Its recorded MSD song popularity is zero.")
         )
       )
     ),

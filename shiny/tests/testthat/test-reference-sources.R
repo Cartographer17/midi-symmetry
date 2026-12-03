@@ -1,0 +1,37 @@
+test_that("reference coverage counts field-specific linked observations", {
+  expect_identical(backup_reference_counts(analysis), c(
+    tracks = "2,481", hashes = "2,307", windows = "29,748",
+    genre = "762", listening = "951", popularity = "1,306"
+  ))
+})
+
+test_that("Combined Data preserves recorded zero and labels missing metadata", {
+  songs <- reference_comparison_frame(analysis$songs)
+  combined_for <- function(id) {
+    song <- songs[songs$item_id == id, , drop = FALSE]
+    backup_combined_rows(list(
+      song = song, states = tibble::tibble(), legacy = tibble::tibble(),
+      reference = TRUE, timing = "supplied"
+    ))
+  }
+  rows <- combined_for("TRQKKEI128F426BB05")
+  field <- function(key, column) rows[[column]][match(key, rows$Field)]
+
+  expect_identical(field("song_hotttnesss", "Value"), "0")
+  expect_identical(field("song_hotttnesss", "Availability"), "Available")
+  expect_identical(field("song_hotttnesss", "Source"), REFERENCE_SOURCE_NAMES[["msd"]])
+  expect_identical(field("year", "Value"), NA_character_)
+  expect_identical(field("year", "Availability"), "Unavailable")
+  expect_identical(field("genre", "Value"), "Rock")
+  expect_identical(field("genre", "Source"), REFERENCE_SOURCE_NAMES[["tagtraum"]])
+  expect_identical(field("rhythmic_rotational_symmetry", "Source"), REFERENCE_SOURCE_NAMES[["lmd"]])
+  expect_identical(field("play_count", "Category"), "Listening")
+  expect_identical(field("play_count", "Value"), "52")
+  expect_identical(field("n_listeners", "Value"), "18")
+  expect_identical(field("n_listeners", "Source"), REFERENCE_SOURCE_NAMES[["taste"]])
+
+  absent <- combined_for("TRADTKC12903D0BB81")
+  listening <- absent[absent$Category == "Listening", ]
+  expect_identical(listening$Value, rep(NA_character_, 2L))
+  expect_identical(listening$Availability, rep("Unavailable", 2L))
+})

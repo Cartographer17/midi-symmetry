@@ -45,7 +45,7 @@ Analyzer Kit displays one comparison question at a time. The dataset selector an
 3. **What local histories are actually stored?** Coverage, active proportion, the longest unchanged dominant label, and occupy membership changes come from that piece's own state and transition files. Active proportion is the share of windows with a recorded count that contain any supported active group. The longest unchanged dominant label is counted in windows. Occupy membership changes use the factorized occupy field. They are not the legacy transition label and not the generic whole-song `B_t` baseline. The per-group `B_g,t = C·D` series is a separate construction from that baseline. Missing newer state and transition histories are labeled separately from available older windows. Unsupported counts stay unknown. These history counts are not beat or bar scores. Window numbers are not compared across pieces. Eight windows divide each piece's own note span.
 4. **Where do transcriptions of one recording disagree?** Pairs need a shared source id and two method labels. A recording with only one method is listed as unavailable. The difference is a song-level score, not a window-number comparison. Disagreement is not ground truth.
 5. **How do two measurements move together?** Pearson r and Spearman rho are supporting summaries of the pieces that have both values. They are not a headline result. The association uses the finite pairs in the active dataset after filtering.
-6. **What do the listening proxies show?** Hotttnesss and play count are historical proxies, not individual preference. Missing proxies stay unknown. Imported pieces are not joined to those fields.
+6. **What do the listening proxies show?** Choose MSD song popularity or the Echo Nest Taste Profile play or listener count. The histogram uses available values for that measure. Historical counts and popularity describe different samples. Imported pieces are not joined to those fields.
 
 The scored reference extract is 2,481 track rows and 2,307 distinct MIDI hashes.
 
@@ -55,7 +55,7 @@ Use Analyzer Kit to choose a question and compare the reference corpus or import
 
 Select one ready item and click **Open selected piece** to inspect its own results. The group selections stay in place. Select several compatible items to download their side-by-side rows or analysis files. A transcription pair with more than one eligible item for a method is marked ambiguous and retains the compared item IDs.
 
-Reference groups use recording metadata such as genre. Rock and Pop are the defaults. Some track assignments share a MIDI hash. Counts describe usable observations for the selected measurement. Use **Combined Data → Legacy window trajectory** to inspect older trajectories separately from state and transition histories.
+Reference groups use Tagtraum CD2 genre annotations. Rock and Pop are the defaults. Some track assignments share a MIDI hash. Counts describe usable observations for the selected measurement. A relationship with MSD popularity or a Taste Profile count uses rows with both measurements available. Use **Combined Data → Legacy window trajectory** to inspect older trajectories separately from state and transition histories.
 
 ## Measurements
 

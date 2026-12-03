@@ -23,8 +23,9 @@ backup_methods_ui <- function() {
 
     h4("Data and comparisons", class = "mt-3"),
     p("Reference tracks were sampled across release decades and track-ID groups among Million Song Dataset tracks with Lakh MIDI matches. A track assignment links one selected MIDI file to available metadata. A file can be assigned to multiple tracks, repeating the same MIDI evidence."),
-    p("Read medians and spread with the group counts. A relationship uses rows with both measurements recorded. Small groups, repeated files, and missing values limit generalization. Correlations describe the selected data. Causal claims require a separate study."),
-    p("Transcription methods can assign different pitches, durations, and timings. Compare versions of the same recording to see how sensitive a score is to the method. Historical play counts and popularity proxies cover only part of the reference corpus."),
+    p("Tagtraum CD2 supplies majority genre labels for matched tracks. Taste Profile play counts sum the recorded plays for each song in the released train-set triplets. Listener counts tally the listener–song pairs. The MSD song hotttnesss field is a historical Echo Nest popularity score on a separate scale."),
+    p("Read medians and spread with the group counts. A relationship uses only rows with both measurements recorded, so its count can be smaller than either source’s coverage. Small groups, repeated files, and incomplete coverage limit generalization. Correlations describe the selected data. Causal claims require a separate study."),
+    p("Transcription methods can assign different pitches, durations, and timings. Compare versions of the same recording to see how sensitive a score is to the method."),
 
     h4("Timing and interpretation", class = "mt-3"),
     p("An assumed tempo or meter can misplace notes in the bar, so the app limits beat-grid comparisons. Window numbers are local to each piece. Compare boundaries in seconds when versions cover the same excerpt and timing allows a reliable conversion."),

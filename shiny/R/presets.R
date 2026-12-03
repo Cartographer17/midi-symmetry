@@ -10,6 +10,12 @@ PRESET_CHOICES <- c(
   "What do the listening proxies show?" = "listening"
 )
 
+LISTENING_FIELDS <- c(
+  song_hotttnesss = "hotttnesss",
+  play_count = "play_count",
+  n_listeners = "n_listeners"
+)
+
 preset_ids <- function(rows) {
   if (is.null(rows) || !nrow(rows) || !"item_id" %in% names(rows)) return(character())
   as.character(rows$item_id)
@@ -543,43 +549,46 @@ relationship_context <- function(df, x, y, text = "") {
   )
 }
 
-listening_context <- function(df, text = "") {
+listening_context <- function(df, text = "", measurement = "song_hotttnesss") {
   filtered <- apply_text_filter(df, text)
   if (is.null(filtered) || !nrow(filtered)) {
     return(list(ok = FALSE, message = "No rows are loaded for this dataset.",
                 rows = tibble::tibble(), plot_ids = character(),
                 table_ids = character(), download_ids = character()))
   }
+  if (!measurement %in% names(LISTENING_FIELDS)) measurement <- "song_hotttnesss"
   rows <- filtered
-  hot <- if ("song_hotttnesss" %in% names(rows)) suppressWarnings(as.numeric(rows$song_hotttnesss)) else rep(NA_real_, nrow(rows))
-  plays <- if ("play_count" %in% names(rows)) suppressWarnings(as.numeric(rows$play_count)) else rep(NA_real_, nrow(rows))
-  rows$hotttnesss_value <- hot
-  rows$play_count_value <- plays
-  rows$hotttnesss_status <- ifelse(is.finite(hot), "recorded", "unknown")
-  rows$play_count_status <- ifelse(is.finite(plays), "recorded", "unknown")
+  for (field in names(LISTENING_FIELDS)) {
+    stem <- LISTENING_FIELDS[[field]]
+    values <- if (field %in% names(rows)) suppressWarnings(as.numeric(rows[[field]])) else rep(NA_real_, nrow(rows))
+    recorded <- is.finite(values)
+    values[!recorded] <- NA_real_
+    rows[[paste0(stem, "_value")]] <- values
+    rows[[paste0(stem, "_status")]] <- ifelse(recorded, "recorded", "unknown")
+  }
   year <- if ("year" %in% names(rows)) suppressWarnings(as.numeric(rows$year)) else rep(NA_real_, nrow(rows))
   rows$year_status <- ifelse(is.finite(year) & year > 0, "recorded", "unknown")
+  value_key <- paste0(LISTENING_FIELDS[[measurement]], "_value")
+  values <- rows[[value_key]]
   ids <- preset_ids(rows)
   list(
     ok = TRUE,
     message = NULL,
-    question = "What do the historical listening proxies show, and what do they not mean?",
+    question = "What do the historical listening proxies show?",
     guidance = paste(
-      "song_hotttnesss and play count are historical proxies from the research extract.",
-      "They are not individual preference, and a missing value is unknown rather than zero.",
-      sprintf("%d pieces have a recorded hotttnesss. %d do not.", sum(is.finite(hot)), sum(!is.finite(hot))),
-      sprintf("%d pieces have a recorded play count. %d do not.", sum(is.finite(plays)), sum(!is.finite(plays))),
-      "Imported pieces are not joined to Million Song Dataset listening fields, so those values stay unknown.",
-      "The reference extract has 2481 track rows and 2307 distinct MIDI hashes. Year values at or below zero are an unknown-year sentinel, not a year of release.",
-      "Listening proxies are not beat or bar scores. An assumed tempo does not change them, and it does not turn them into preference."
+      "MSD song popularity and the Echo Nest Taste Profile play and listener counts are historical proxies.",
+      "They describe different aspects of the sample and are not individual preference.",
+      "Unmatched values remain unavailable. Imported pieces do not automatically inherit this metadata."
     ),
     interpret = TRUE,
     rows = rows,
     plot_ids = ids,
     table_ids = ids,
     download_ids = ids,
-    median_hotttnesss = if (any(is.finite(hot))) stats::median(hot[is.finite(hot)]) else NA_real_,
-    median_play_count = if (any(is.finite(plays))) stats::median(plays[is.finite(plays)]) else NA_real_
+    measurement = measurement,
+    value_key = value_key,
+    n_recorded = sum(is.finite(values)),
+    median_value = if (any(is.finite(values))) stats::median(values, na.rm = TRUE) else NA_real_
   )
 }
 
@@ -663,16 +672,13 @@ relationship_plot <- function(rows) {
   plot
 }
 
-listening_plot <- function(rows) {
+listening_plot <- function(rows, measurement = "song_hotttnesss") {
   empty <- preset_plot_base(rows)
   if (!is.null(empty)) return(empty)
-  drawn <- rows[is.finite(rows$hotttnesss_value), , drop = FALSE]
-  missing <- sum(!is.finite(rows$hotttnesss_value))
-  plot <- ggplot2::ggplot(rows, ggplot2::aes(x = hotttnesss_value)) +
-    ggplot2::labs(
-      title = sprintf("Recorded hotttnesss. %d unknown values stay in the table and are not drawn as zero.", missing),
-      x = "song_hotttnesss", y = "Pieces"
-    ) +
+  key <- paste0(LISTENING_FIELDS[[measurement]], "_value")
+  drawn <- rows[is.finite(rows[[key]]), , drop = FALSE]
+  plot <- ggplot2::ggplot(rows, ggplot2::aes(x = .data[[key]])) +
+    ggplot2::labs(x = comparison_measurement_titles(measurement), y = "Pieces") +
     ggplot2::theme_minimal(base_size = 12)
   if (nrow(drawn)) plot <- plot + ggplot2::geom_histogram(data = drawn, bins = 20)
   plot

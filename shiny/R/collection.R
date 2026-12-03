@@ -30,6 +30,10 @@ BEAT_GRID_MEASUREMENTS <- c(
   "mean_rhythm_window_symmetry"
 )
 
+REFERENCE_COMPARISON_FIELDS <- c(
+  "song_hotttnesss", "artist_hotttnesss", "artist_familiarity", "play_count", "n_listeners"
+)
+
 WINDOW_ALIGNMENT_TOLERANCE_S <- 0.05
 
 # Shown instead of a beat or bar plot when any piece in the question uses an assumed grid.
@@ -176,9 +180,11 @@ measurement_info <- function(key) {
   as.list(hit[1, ])
 }
 
-offered_measurement_keys <- function(df) {
+offered_measurement_keys <- function(df, reference = FALSE) {
   if (is.null(df) || !ncol(df)) return(character())
-  unique(intersect(measurement_catalog()$key, names(df)))
+  keys <- measurement_catalog()$key
+  if (reference) keys <- c(keys, REFERENCE_COMPARISON_FIELDS)
+  intersect(keys, names(df))
 }
 
 comparison_measurement_titles <- function(keys) {
@@ -210,12 +216,24 @@ comparison_measurement_titles <- function(keys) {
   )
   custom <- keys %in% names(known)
   labels[custom] <- unname(known[keys[custom]])
+  research_labels <- research_measurement_labels(keys)
+  sourced <- !is.na(research_labels)
+  labels[sourced] <- research_labels[sourced]
   labels[is.na(labels)] <- tools::toTitleCase(gsub("_", " ", keys[is.na(labels)], fixed = TRUE))
   labels
 }
 
 measurement_choice_labels <- function(keys) {
   stats::setNames(keys, comparison_measurement_titles(keys))
+}
+
+comparison_axis_titles <- function(keys, reference) {
+  labels <- comparison_measurement_titles(keys)
+  if (!reference) return(labels)
+  sources <- research_field_sources(keys)
+  lmd <- is.na(sources) | sources == REFERENCE_SOURCE_NAMES[["lmd"]]
+  labels[lmd] <- paste0(labels[lmd], " (LMD)")
+  labels
 }
 
 reference_comparison_frame <- function(songs) {
@@ -270,6 +288,8 @@ comparison_view <- function(df, measurement, group_a, group_b,
     group_b = as.character(group_b %||% ""),
     n_a = 0L,
     n_b = 0L,
+    matched_a = 0L,
+    matched_b = 0L,
     median_a = NA_real_,
     median_b = NA_real_,
     difference = NA_real_,
@@ -329,10 +349,14 @@ comparison_view <- function(df, measurement, group_a, group_b,
   }
   stats_for <- function(label) {
     vals <- records$value[as.character(records[[group_col]]) == label]
-    list(n = length(vals), median = if (length(vals)) stats::median(vals) else NA_real_)
+    list(
+      n = length(vals),
+      matched = sum(groups == label),
+      median = if (length(vals)) stats::median(vals) else NA_real_
+    )
   }
   part_a <- stats_for(group_a)
-  part_b <- if (single_group) list(n = 0L, median = NA_real_) else stats_for(group_b)
+  part_b <- if (single_group) list(n = 0L, matched = 0L, median = NA_real_) else stats_for(group_b)
   difference <- if (!single_group && is.finite(part_a$median) && is.finite(part_b$median)) {
     part_b$median - part_a$median
   } else {
@@ -347,11 +371,14 @@ comparison_view <- function(df, measurement, group_a, group_b,
     info = info,
     interpret = interpret,
     restriction = restriction,
+    missing_groups = sum(!nzchar(trimws(groups))),
     stats = list(
       group_a = group_a,
       group_b = group_b,
       n_a = as.integer(part_a$n),
       n_b = as.integer(part_b$n),
+      matched_a = as.integer(part_a$matched),
+      matched_b = as.integer(part_b$matched),
       median_a = part_a$median,
       median_b = part_b$median,
       difference = difference,
@@ -890,7 +917,7 @@ comparison_view_choices <- function(preset) {
 
 collection_comparison_ui <- function(analysis, compact = FALSE) {
   frame <- reference_comparison_frame(analysis$songs)
-  keys <- offered_measurement_keys(frame)
+  keys <- offered_measurement_keys(frame, reference = TRUE)
   selected <- if ("pitch_transpositional_symmetry" %in% keys) {
     "pitch_transpositional_symmetry"
   } else if (length(keys)) {
@@ -906,6 +933,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
   group_a <- if ("Rock" %in% groups) "Rock" else if (length(groups)) groups[[1]] else NULL
   group_b <- if ("Pop" %in% groups) "Pop" else if (length(groups) >= 2) groups[[2]] else group_a
   distribution <- "!input.cmp_preset || input.cmp_preset == 'distribution'"
+  result_available <- "input.cmp_preset != 'listening' || input.cmp_dataset != 'collection'"
   show_in_view <- function(view, content) {
     if (!compact) return(content)
     condition <- switch(
@@ -943,7 +971,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         ),
         if (compact) conditionalPanel(
           "input.cmp_dataset == 'reference'",
-          p(class = "backup-note", "Track assignments can share a MIDI file. See User Guide for the Reference corpus sample.")
+          p(class = "backup-note", "Structural scores come from Lakh MIDI files. Available recording metadata includes MSD popularity, Taste Profile listening counts, and Tagtraum CD2 genres.")
         ),
         conditionalPanel(
           condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
@@ -951,8 +979,13 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         ),
         conditionalPanel(
           condition = distribution,
-          selectInput("cmp_group_a", "Group A", choices = groups, selected = group_a),
-          selectInput("cmp_group_b", "Group B", choices = groups, selected = group_b)
+          selectInput("cmp_group_a", "Tagtraum genre A", choices = groups, selected = group_a),
+          selectInput("cmp_group_b", "Tagtraum genre B", choices = groups, selected = group_b)
+        ),
+        conditionalPanel(
+          condition = "input.cmp_preset == 'listening' && input.cmp_dataset != 'collection'",
+          selectInput("cmp_listening_measure", "Listening measure",
+            choices = measurement_choice_labels(names(LISTENING_FIELDS)), selected = "song_hotttnesss")
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'contrasts'",
@@ -966,7 +999,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           selectInput("cmp_x", "X measurement", choices = NULL),
           selectInput("cmp_y", "Y measurement", choices = NULL)
         ),
-        textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
+        textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, group, or ID"),
         selectizeInput(
           "cmp_inspect",
           if (compact) "Pieces to inspect" else "Pieces for side-by-side comparison",
@@ -977,8 +1010,11 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         actionButton("cmp_open", "Open selected piece"),
         uiOutput("cmp_open_message"),
         hr(),
-        downloadButton("cmp_dl_measurements", "Download measurement table"),
-        if (!compact) downloadButton("preset_dl", "Download this question's table"),
+        conditionalPanel(
+          result_available,
+          downloadButton("cmp_dl_measurements", "Download measurement table"),
+          if (!compact) downloadButton("preset_dl", "Download this question's table")
+        ),
         conditionalPanel(
           condition = "output.cmp_side_ready == 'TRUE'",
           downloadButton("cmp_dl_side", "Download side-by-side rows")
@@ -999,7 +1035,8 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
       tagList(
         if (compact) tagList(
           uiOutput("cmp_context"),
-          selectInput("cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart")
+          conditionalPanel(result_available,
+            selectInput("cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart"))
         ),
         conditionalPanel(
           condition = distribution,
@@ -1041,8 +1078,11 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         conditionalPanel(
           condition = "input.cmp_preset == 'listening'",
           uiOutput("preset_listening"),
-          show_in_view("preset_chart", plotly::plotlyOutput("preset_listening_plot", height = "360px")),
-          show_in_view("table", DT::DTOutput("preset_listening_table"))
+          conditionalPanel(
+            "input.cmp_dataset != 'collection'",
+            show_in_view("preset_chart", plotly::plotlyOutput("preset_listening_plot", height = "360px")),
+            show_in_view("table", DT::DTOutput("preset_listening_table"))
+          )
         )
       )
     )
@@ -1151,24 +1191,22 @@ register_collection <- function(input, output, session, analysis) {
 
   observeEvent(list(input$cmp_dataset, collection_state$loaded_token), {
     frame <- active_frame()
-    keys <- offered_measurement_keys(frame)
-    if (length(keys)) {
-      selected <- input$cmp_measurement
-      if (is.null(selected) || !selected %in% keys) {
-        selected <- if ("pitch_transpositional_symmetry" %in% keys) {
-          "pitch_transpositional_symmetry"
-        } else {
-          keys[[1]]
-        }
-      }
-      updateSelectInput(session, "cmp_measurement", choices = measurement_choice_labels(keys), selected = selected)
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
+    keys <- offered_measurement_keys(frame, reference = reference)
+    selected <- input$cmp_measurement
+    if (is.null(selected) || !selected %in% keys) {
+      selected <- if ("pitch_transpositional_symmetry" %in% keys) "pitch_transpositional_symmetry" else head(keys, 1)
     }
+    updateSelectInput(session, "cmp_measurement", choices = measurement_choice_labels(keys), selected = selected)
     pair_keys <- structural_numeric_columns(frame)
-    pair_labels <- measurement_choice_labels(pair_keys)
+    if (reference) pair_keys <- c(pair_keys, intersect(REFERENCE_COMPARISON_FIELDS, names(frame)))
+    pair_labels <- stats::setNames(pair_keys, comparison_axis_titles(pair_keys, reference))
     default_x <- if ("rhythmic_rotational_symmetry" %in% pair_keys) "rhythmic_rotational_symmetry" else head(pair_keys, 1)
     default_y <- if ("pitch_transpositional_symmetry" %in% pair_keys) "pitch_transpositional_symmetry" else head(tail(pair_keys, -1), 1)
-    updateSelectInput(session, "cmp_x", choices = pair_labels, selected = default_x)
-    updateSelectInput(session, "cmp_y", choices = pair_labels, selected = default_y)
+    chosen_x <- if (length(input$cmp_x) && input$cmp_x %in% pair_keys) input$cmp_x else default_x
+    chosen_y <- if (length(input$cmp_y) && input$cmp_y %in% pair_keys) input$cmp_y else default_y
+    updateSelectInput(session, "cmp_x", choices = pair_labels, selected = chosen_x)
+    updateSelectInput(session, "cmp_y", choices = pair_labels, selected = chosen_y)
     labels <- if (!is.null(frame) && "group_label" %in% names(frame)) frame$group_label else character()
     picked <- comparison_group_selection(
       labels,
@@ -1176,9 +1214,11 @@ register_collection <- function(input, output, session, analysis) {
       input$cmp_group_a,
       input$cmp_group_b
     )
-    if (!length(picked$choices)) return()
-    updateSelectInput(session, "cmp_group_a", choices = picked$choices, selected = picked$group_a)
-    updateSelectInput(session, "cmp_group_b", choices = picked$choices, selected = picked$group_b)
+    group_prefix <- if (reference) "Tagtraum genre" else "Group"
+    updateSelectInput(session, "cmp_group_a", label = paste(group_prefix, "A"),
+      choices = picked$choices, selected = picked$group_a %||% character())
+    updateSelectInput(session, "cmp_group_b", label = paste(group_prefix, "B"),
+      choices = picked$choices, selected = picked$group_b %||% character())
   }, ignoreInit = FALSE)
 
   current_view <- reactive({
@@ -1303,9 +1343,10 @@ register_collection <- function(input, output, session, analysis) {
     key <- input$cmp_measurement
     if (is.null(key) || !nzchar(key)) return(NULL)
     info <- measurement_info(key)
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
     p(
       class = "backup-note",
-      tags$strong(comparison_measurement_titles(key)),
+      tags$strong(comparison_axis_titles(key, reference)),
       paste(Filter(nzchar, c(info$range, info$direction)), collapse = " · ")
     )
   })
@@ -1331,19 +1372,22 @@ register_collection <- function(input, output, session, analysis) {
         }
         return(NULL)
       }
-      if (!nrow(view$records)) return(NULL)
       groups <- unique(c(stats$group_a, stats$group_b))
       counts <- c(stats$n_a, stats$n_b)
+      matched <- c(stats$matched_a, stats$matched_b)
       medians <- c(stats$median_a, stats$median_b)
       return(tagList(
         tags$ul(lapply(seq_along(groups), function(i) {
           spread <- unname(spreads[groups[[i]]])
           tags$li(sprintf(
-            "Usable observations in %s: %d. Median %s · Interquartile range %s",
-            groups[[i]], counts[[i]], fmt_num(medians[[i]]), fmt_num(spread)
+            "Usable observations in %s: %d of %d. Median %s · Interquartile range %s",
+            groups[[i]], counts[[i]], matched[[i]], fmt_num(medians[[i]]), fmt_num(spread)
           ))
         })),
-        if (!isTRUE(stats$single_group)) p(sprintf("Median difference (B − A) %s", fmt_num(stats$difference)))
+        if (!isTRUE(stats$single_group) && is.finite(stats$difference)) p(sprintf("Median difference (B − A) %s", fmt_num(stats$difference))),
+        if (identical(dataset, "reference") && view$missing_groups > 0) {
+          p(class = "backup-note", sprintf("%s matched tracks have no Tagtraum genre.", format(view$missing_groups, big.mark = ",")))
+        }
       ))
     }
     spread_lines <- lapply(names(spreads), function(label) {
@@ -1398,15 +1442,17 @@ register_collection <- function(input, output, session, analysis) {
       fmt_num(records$value), "<br>",
       records$result_origin
     )
-    plotly::ggplotly(comparison_boxplot(records, comparison_measurement_titles(view$info$key)), tooltip = "text")
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
+    plotly::ggplotly(comparison_boxplot(records, comparison_axis_titles(view$info$key, reference)), tooltip = "text")
   })
 
   output$cmp_ecdf <- plotly::renderPlotly({
     view <- current_view()
     gate <- distribution_plot_gate(view)
     shiny::validate(shiny::need(identical(gate, "show"), gate))
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
     plotly::ggplotly(
-      distribution_ecdf_plot(view$records) + ggplot2::labs(x = comparison_measurement_titles(view$info$key))
+      distribution_ecdf_plot(view$records) + ggplot2::labs(x = comparison_axis_titles(view$info$key, reference))
     )
   })
 
@@ -1415,11 +1461,12 @@ register_collection <- function(input, output, session, analysis) {
     shiny::validate(shiny::need(isTRUE(view$ok), view$message %||% "No active comparison."))
     show <- view$records
     shiny::validate(shiny::need(nrow(show) > 0, "No pieces have this measurement in the selected groups."))
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
     columns <- c(
       display_name = "Piece",
       artist = "Artist",
-      group_label = "Group",
-      value = "Score",
+      group_label = if (reference) "Tagtraum genre" else "Group",
+      value = comparison_axis_titles(view$info$key, reference),
       result_origin = "Analysis source",
       timing_source = "Beat grid",
       transcription_method = "Transcription method"
@@ -1451,12 +1498,14 @@ register_collection <- function(input, output, session, analysis) {
         tags$td(fmt_num(value))
       )
     })
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
     tagList(
       if (is.null(input$cmp_view)) p(tags$strong(view$info$title), " for the selected pieces."),
       tags$table(
         class = "table table-sm",
         tags$thead(tags$tr(
-          tags$th("Piece"), tags$th("Group"), tags$th("Analysis source"), tags$th("Beat grid"), tags$th("Score")
+          tags$th("Piece"), tags$th(if (reference) "Tagtraum genre" else "Group"), tags$th("Analysis source"),
+          tags$th("Beat grid"), tags$th(comparison_axis_titles(view$info$key, reference))
         )),
         tags$tbody(rows)
       )
@@ -1623,7 +1672,16 @@ register_collection <- function(input, output, session, analysis) {
       input$cmp_query %||% ""
     )
   })
-  listening_state <- reactive(listening_context(active_frame(), input$cmp_query %||% ""))
+  listening_state <- reactive({
+    if (identical(input$cmp_dataset, "collection")) {
+      return(list(
+        ok = FALSE,
+        message = "Choose Reference corpus for MSD and Taste Profile measurements.",
+        rows = tibble::tibble()
+      ))
+    }
+    listening_context(active_frame(), input$cmp_query %||% "", input$cmp_listening_measure %||% "song_hotttnesss")
+  })
   preset_state <- reactive({
     switch(
       preset_name(),
@@ -1659,7 +1717,8 @@ register_collection <- function(input, output, session, analysis) {
       if (full) tagList(h3(result$question), p(result$guidance)),
       if (show_stats && !is.null(result$pearson)) {
         tags$ul(
-          tags$li(sprintf("Supporting Pearson r, on pieces with both values: %s (N = %s).", fmt_num(result$pearson), result$n_both)),
+          tags$li(sprintf("Usable pairs: %s of %s matching rows. Supporting Pearson r: %s.",
+            format(result$n_both, big.mark = ","), format(nrow(show), big.mark = ","), fmt_num(result$pearson))),
           tags$li(sprintf("Supporting Spearman rho, on those same pieces: %s.", fmt_num(result$spearman)))
         )
       },
@@ -1670,10 +1729,15 @@ register_collection <- function(input, output, session, analysis) {
           tags$li(sprintf("Pieces missing length or density: %d. They are not given a score.", result$n_missing))
         )
       },
-      if (!is.null(result$median_hotttnesss)) {
-        tags$ul(
-          tags$li(sprintf("Median recorded hotttnesss: %s. The median uses recorded values only.", fmt_num(result$median_hotttnesss))),
-          tags$li(sprintf("Median recorded play count: %s.", fmt_num(result$median_play_count)))
+      if (!is.null(result$n_recorded)) {
+        p(
+          strong(comparison_measurement_titles(result$measurement)),
+          sprintf("%s of %s matching rows recorded.", format(result$n_recorded, big.mark = ","), format(nrow(show), big.mark = ",")),
+          if (is.finite(result$median_value)) {
+            median <- if (identical(result$measurement, "song_hotttnesss")) fmt_num(result$median_value) else
+              format(result$median_value, big.mark = ",", trim = TRUE, scientific = FALSE)
+            sprintf("Median %s.", median)
+          }
         )
       },
       if ((full || identical(input$cmp_view, "table")) && !is.null(result$restriction)) div(class = "caveat", p(result$restriction)),
@@ -1716,8 +1780,9 @@ register_collection <- function(input, output, session, analysis) {
     shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
     show <- result$rows
     shiny::validate(shiny::need(nrow(show) > 0, "No pieces meet the current filters."))
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
     columns <- c(
-      display_name = "Piece", group_label = "Group",
+      display_name = "Piece", artist = "Artist", group_label = if (reference) "Tagtraum genre" else "Group",
       contrast_side = "Shortlist", length_value = "Duration (seconds)", density_value = "Density (notes per beat)", score = "Score",
       history_status = "State history", n_windows = "State windows", legacy_windows = "Older windows",
       coverage = "Coverage (fraction)", active_proportion = "Active windows (fraction)",
@@ -1727,10 +1792,12 @@ register_collection <- function(input, output, session, analysis) {
       peak_B_inversion = "Peak inversion breaking", timing_source = "Beat grid",
       piece_a = "Piece A", piece_b = "Piece B", method_a = "Method A", method_b = "Method B",
       difference = "Score difference (B − A)", pair_status = "Status",
-      rel_x = paste("X", comparison_measurement_titles(result$x %||% "measurement"), sep = " · "),
-      rel_y = paste("Y", comparison_measurement_titles(result$y %||% "measurement"), sep = " · "),
-      hotttnesss_value = "Song popularity score", hotttnesss_status = "Popularity status",
-      play_count_value = "Play count", play_count_status = "Play count status", year_status = "Year status"
+      rel_x = paste("X", comparison_axis_titles(result$x %||% "measurement", reference), sep = " · "),
+      rel_y = paste("Y", comparison_axis_titles(result$y %||% "measurement", reference), sep = " · "),
+      hotttnesss_value = comparison_measurement_titles("song_hotttnesss"), hotttnesss_status = "Song popularity availability",
+      play_count_value = comparison_measurement_titles("play_count"), play_count_status = "Play count availability",
+      n_listeners_value = comparison_measurement_titles("n_listeners"), n_listeners_status = "Listener count availability",
+      year_status = "Year status"
     )
     if (is.null(input$cmp_view)) {
       columns <- c(columns, item_id = "Piece ID", source_id = "Recording ID",
@@ -1770,14 +1837,19 @@ register_collection <- function(input, output, session, analysis) {
   ))
   output$preset_relationship_plot <- plotly::renderPlotly({
     result <- relationship_state()
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
     render_preset_plot(result, relationship_plot, c("rel_x", "rel_y"), "No pieces have both measurements.", qualify = TRUE,
-      x = comparison_measurement_titles(result$x %||% "X measurement"),
-      y = comparison_measurement_titles(result$y %||% "Y measurement"))
+      x = comparison_axis_titles(result$x %||% "X measurement", reference),
+      y = comparison_axis_titles(result$y %||% "Y measurement", reference))
   })
-  output$preset_listening_plot <- plotly::renderPlotly(render_preset_plot(
-    listening_state(), listening_plot, "hotttnesss_value", "No song popularity scores are recorded for these pieces.",
-    x = "Song popularity score"
-  ))
+  output$preset_listening_plot <- plotly::renderPlotly({
+    result <- listening_state()
+    render_preset_plot(
+      result, function(rows) listening_plot(rows, result$measurement), result$value_key,
+      "No values are recorded for the selected listening measure.",
+      x = comparison_measurement_titles(result$measurement %||% "song_hotttnesss")
+    )
+  })
 
   output$preset_contrasts <- renderUI(preset_table_ui(contrast_state()))
   output$preset_histories <- renderUI(preset_table_ui(history_state()))

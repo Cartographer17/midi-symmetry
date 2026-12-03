@@ -8,7 +8,8 @@ Explore musical patterns within and across songs. Start in **Song List → Prepa
 
 ## Choose a source
 
-- **Examples with histories** contains curated state histories. **Reference corpus** contains a stratified sample of Lakh MIDI files matched to Million Song Dataset tracks. Its 2,481 scored track assignments use 2,307 distinct MIDI hashes. The sample contains 29,748 older window observations and links structural scores to recording metadata where available.
+- **Examples with histories** contains curated state histories. **Reference corpus** contains 2,481 scored Million Song Dataset track assignments linked to 2,307 distinct Lakh MIDI hashes and 29,748 older window observations. The packaged sample has Tagtraum CD2 genres for 762 tracks, MSD song popularity for 1,306, and Echo Nest Taste Profile play and listener counts for 951.
+- In the reference Song List, use **Show** to switch between genre, LMD structure, MSD metadata, and Taste Profile listening. **Analyzer Kit** can compare Tagtraum genres or pair a structural measurement with an MSD or Taste Profile measurement. **Combined Data** shows the source and availability of each reference field.
 - In **Reference corpus**, select a recording and open **Combined Data → Legacy window trajectory** to see older measurements where available. **Prepared collection** provides newer state and transition histories and works on the hosted app.
 - **Uploaded MIDI** analyzes one file when Shiny runs with the local Python engine. Prepare audio analyses locally and import the resulting collection ZIP. The hosted app accepts prepared ZIPs and serves built-in data.
 

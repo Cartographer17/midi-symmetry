@@ -24,11 +24,15 @@ backup_view <- function(id) {
 }
 
 backup_reference_counts <- function(analysis) {
-  hashes <- analysis$songs$midi_md5
+  songs <- analysis$songs
+  hashes <- songs$midi_md5
   counts <- c(
-    tracks = NROW(analysis$songs),
+    tracks = NROW(songs),
     hashes = length(unique(hashes[!is.na(hashes) & nzchar(hashes)])),
-    windows = NROW(analysis$windows)
+    windows = NROW(analysis$windows),
+    genre = sum(research_value_recorded(songs$genre) & songs$genre_source %in% "tagtraum_cd2"),
+    listening = sum(research_value_recorded(songs$play_count) & research_value_recorded(songs$n_listeners)),
+    popularity = sum(research_value_recorded(songs$song_hotttnesss))
   )
   format(counts, big.mark = ",", trim = TRUE, scientific = FALSE)
 }
@@ -58,7 +62,15 @@ backup_songs_ui <- function(analysis) {
                 "A sample of %s scored track assignments from the Million Song Dataset, matched to %s distinct Lakh MIDI Dataset file hashes.",
                 counts[["tracks"]], counts[["hashes"]]
               )),
-              p("Browse structural scores, available recording metadata, and older window trajectories. Prepared collections provide the newer state and transition histories.")
+              p(sprintf(
+                "Available tracks vary by field. Tagtraum CD2 genre %s · MSD song popularity %s · Echo Nest Taste Profile listening %s.",
+                counts[["genre"]], counts[["popularity"]], counts[["listening"]]
+              )),
+              p("Browse older window trajectories here. Prepared collections provide newer state and transition histories.")
+            ),
+            selectInput(
+              "backup_reference_view", "Show",
+              c("Genre" = "genre", "LMD structure" = "structure", "MSD metadata" = "metadata", "Taste Profile listening" = "listening")
             )
           )
         ),
@@ -90,6 +102,7 @@ backup_songs_ui <- function(analysis) {
     ),
     backup_help(
       p("Select a song from the list. The analysis pages follow that selection, and the song status shows which histories are available."),
+      p("Reference corpus views use measurements calculated from LMD files, MSD recording metadata, Tagtraum CD2 genres, and Echo Nest Taste Profile totals. Unavailable fields have no linked value."),
       p(strong("Try it. "), "Load the example collection and select symmetric.mid. See User Guide for choosing a source or importing your own collection.")
     )
   )
@@ -191,13 +204,17 @@ backup_combined_ui <- function() {
         uiOutput("backup_legacy_chart")
       ),
       conditionalPanel(
+        "input.backup_fields == 'legacy'",
+        p(class = "backup-note", "Older window measurements calculated from the matched Lakh MIDI Dataset file.")
+      ),
+      conditionalPanel(
         "input.backup_fields != 'legacy' || input.backup_legacy_view == 'table'",
         DT::DTOutput("backup_combined_table", fill = FALSE)
       ),
       backup_actions(downloadButton("backup_combined_csv", "Download CSV"))
     ),
     backup_help(
-      p("Choose a field category or Legacy window trajectory. The CSV contains the current selection, and the table labels missing values."),
+      p("Choose a field category or Legacy window trajectory. For reference tracks, Source identifies the dataset for each field. Unavailable means missing. A recorded zero stays zero."),
       p(strong("Try it. "), "Open Bread · Make It With You from the Reference corpus to see 12 older windows. See User Guide for the difference between histories.")
     )
   )
@@ -247,7 +264,7 @@ backup_chart_ui <- function(rows, keys, id, restriction = NULL) {
   plotOutput(id, height = 300)
 }
 
-backup_combined_label <- function(fields) {
+backup_combined_label <- function(fields, reference = FALSE) {
   metrics <- c(METRIC_CATALOG$key, SEQUENTIAL_CATALOG$key)
   labels <- c(
     duration_seconds = "Duration (seconds)", duration_beats = "Duration (beats)",
@@ -262,6 +279,7 @@ backup_combined_label <- function(fields) {
     stats::setNames(comparison_measurement_titles(metrics), metrics)
   )
   known <- unname(labels[fields])
+  if (reference) known <- coalesce(research_measurement_labels(fields), known)
   fallback <- sub("^([[:lower:]])", "\\U\\1", gsub("_", " ", fields, fixed = TRUE), perl = TRUE)
   fallback <- sub(" peak B$", " peak breaking (B)", fallback)
   ifelse(is.na(known), fallback, known)
@@ -307,6 +325,14 @@ backup_combined_rows <- function(piece) {
     "velocity_policy", "song_hotttnesss", "artist_hotttnesss", "artist_familiarity",
     "play_count", "n_listeners"
   )
+  listening_keys <- c("play_count", "n_listeners")
+  if (isTRUE(piece$reference)) {
+    metadata_keys <- c(
+      "display_name", "title", "artist", "year", "msd_track_id", "msd_song_id",
+      "genre", "genre_extra", "midi_md5", "match_score",
+      "song_hotttnesss", "artist_hotttnesss", "artist_familiarity"
+    )
+  }
   structure_keys <- unique(c(
     "duration_seconds", "duration_beats", "tempo_bpm", "beats_per_bar", "n_notes",
     "note_density_per_beat", METRIC_CATALOG$key, SEQUENTIAL_CATALOG$key,
@@ -315,7 +341,7 @@ backup_combined_rows <- function(piece) {
   fields <- function(category, keys) {
     vals <- vapply(keys, function(key) {
       value <- piece$song[[key]]
-      if (!length(value) || is.na(value[[1]]) || !nzchar(as.character(value[[1]]))) return(NA_character_)
+      if (!length(value) || !research_value_recorded(value[[1]], key)) return(NA_character_)
       as.character(value[[1]])
     }, character(1))
     tibble(Category = category, Field = keys, Value = unname(vals))
@@ -323,7 +349,8 @@ backup_combined_rows <- function(piece) {
   peaks <- transform_peak_scores(piece$states)
   combined <- bind_rows(
     fields("Metadata", metadata_keys),
-    fields("Structure", setdiff(structure_keys, metadata_keys)),
+    if (isTRUE(piece$reference)) fields("Listening", listening_keys),
+    fields("Structure", setdiff(structure_keys, c(metadata_keys, listening_keys))),
     tibble(
       Category = "Transform",
       Field = c("State and transition history", paste(tools::toTitleCase(STATE_GROUPS), "peak B")),
@@ -341,6 +368,10 @@ backup_combined_rows <- function(piece) {
   if (identical(piece$timing, "assumed-default")) {
     combined$Availability[combined$Field %in% BEAT_GRID_MEASUREMENTS & !is.na(combined$Value)] <- "Assumed beat grid"
     combined$Availability[combined$Field %in% paste(c("Rotation", "Reflection"), "peak B") & !is.na(combined$Value)] <- "Assumed beat grid"
+  }
+  if (isTRUE(piece$reference)) {
+    combined$Source <- research_field_sources(combined$Field)
+    combined$Source[combined$Category == "Structure"] <- REFERENCE_SOURCE_NAMES[["lmd"]]
   }
   combined
 }
@@ -476,11 +507,34 @@ register_backup <- function(input, output, session, analysis, collection, upload
   output$backup_songs <- DT::renderDT({
     rows <- catalog()
     shiny::validate(shiny::need(nrow(rows) > 0, "Import a collection or choose another source."))
-    fields <- c(Song = "display_name", Group = "group_label", "Analysis origin" = "result_origin",
-                "Transcription method" = "transcription_method")
-    fields <- fields[fields %in% names(rows)]
-    show <- rows[, fields, drop = FALSE]
-    names(show) <- names(fields)
+    is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
+    if (is_reference) {
+      view <- input$backup_reference_view %||% "genre"
+      fields <- switch(view,
+        structure = c("rhythmic_rotational_symmetry", "pitch_transpositional_symmetry"),
+        metadata = c("year", "msd_track_id", "song_hotttnesss"),
+        listening = c("play_count", "n_listeners"),
+        c("genre", "genre_extra")
+      )
+      fields <- intersect(fields, names(rows))
+      show <- rows[, c("display_name", fields), drop = FALSE]
+      for (key in fields) {
+        show[[key]][!research_value_recorded(show[[key]], key)] <- NA
+        if (view == "structure") show[[key]] <- signif(show[[key]], 4)
+      }
+      labels <- if (view == "structure") {
+        paste0(comparison_measurement_titles(fields), " (LMD)", recycle0 = TRUE)
+      } else {
+        research_measurement_labels(fields)
+      }
+      names(show) <- c("Song", labels)
+    } else {
+      fields <- c(Song = "display_name", Group = "group_label", "Analysis origin" = "result_origin",
+                  "Transcription method" = "transcription_method")
+      fields <- fields[fields %in% names(rows)]
+      show <- rows[, fields, drop = FALSE]
+      names(show) <- names(fields)
+    }
     if ("Analysis origin" %in% names(show)) {
       origin <- c(newly_processed = "Prepared analysis", cached = "Cached analysis")
       friendly <- unname(origin[show[["Analysis origin"]]])
@@ -488,7 +542,10 @@ register_backup <- function(input, output, session, analysis, collection, upload
     }
     DT::datatable(
       show, rownames = FALSE, selection = "single",
-      options = list(pageLength = 8, scrollX = TRUE, searching = TRUE, lengthChange = FALSE)
+      options = list(
+        pageLength = 8, scrollX = TRUE, searching = TRUE, lengthChange = FALSE,
+        columnDefs = if (is_reference) list(list(targets = "_all", defaultContent = "Unavailable"))
+      )
     )
   })
 
@@ -568,21 +625,27 @@ register_backup <- function(input, output, session, analysis, collection, upload
   )
   output$backup_transform_csv <- score_download(transform, function() paste0("transform-", input$backup_transform, ".csv"))
 
-  had_legacy <- reactiveVal(FALSE)
+  previous_views <- reactiveVal(c(reference = FALSE, legacy = FALSE))
   observeEvent(selected(), {
-    has_legacy <- NROW(selected()$legacy) > 0L
-    if (identical(had_legacy(), has_legacy)) return()
-    had_legacy(has_legacy)
+    piece <- selected()
+    views <- c(reference = isTRUE(piece$reference), legacy = NROW(piece$legacy) > 0L)
+    old_views <- previous_views()
+    if (identical(old_views, views)) return()
+    previous_views(views)
     choices <- setNames(BACKUP_COMBINED_CHOICES, BACKUP_COMBINED_CHOICES)
-    if (has_legacy) choices <- c(choices, "Legacy window trajectory" = "legacy")
+    if (views[["reference"]]) choices <- c(choices, Listening = "Listening")
+    if (views[["legacy"]]) choices <- c(choices, "Legacy window trajectory" = "legacy")
     current <- input$backup_fields %||% "All"
-    field <- if (has_legacy) "legacy" else if (current %in% choices) current else "All"
+    field <- if (views[["legacy"]] && !old_views[["reference"]]) "legacy" else if (current %in% choices) current else "All"
     updateSelectInput(session, "backup_fields", choices = choices, selected = field)
   }, ignoreNULL = FALSE)
 
   combined_view <- reactive({
     view <- input$backup_fields %||% "All"
-    if (identical(view, "legacy") && !NROW(selected()$legacy)) "All" else view
+    piece <- selected()
+    if (identical(view, "legacy") && !NROW(piece$legacy)) return("All")
+    if (identical(view, "Listening") && !isTRUE(piece$reference)) return("All")
+    view
   })
   combined <- reactive({
     piece <- selected()
@@ -606,7 +669,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
     if (identical(combined_view(), "legacy")) {
       return(backup_table(rows, page_length = 12, labels = c(BACKUP_WINDOW_LABELS, LEGACY_TRAJECTORY_METRICS)))
     }
-    rows$Field <- backup_combined_label(rows$Field)
+    rows$Field <- backup_combined_label(rows$Field, reference = isTRUE(selected()$reference))
     rows$Value[is.na(rows$Value)] <- "—"
     backup_table(rows, page_length = 12, searchable = TRUE)
   })
