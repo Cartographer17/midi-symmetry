@@ -28,7 +28,7 @@ A collection of MIDI and, when a local transcription runtime is available, audio
 midi-symmetry collection-batch --jobs jobs.csv --out-dir DIR --zip collection.zip
 ```
 
-Each item is its own directory. The collection root is `collection_manifest.json`, not one combined `song.csv`. Audio uses one Basic Pitch session for the whole batch. Saved Onsets and Frames or MT3 MIDI can be labeled and imported without running those models. See [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md).
+Each item is its own directory. The collection root is `collection_manifest.json`, not one combined `song.csv`. Audio uses one Basic Pitch session for the whole batch. Saved Onsets and Frames or MT3 MIDI can be labeled and imported without running those models. See [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md). Small prepared collections, including an ungrouped variant and a separate invalid ZIP, are in [`examples/collections/README.md`](examples/collections/README.md).
 
 In the Shiny app:
 
