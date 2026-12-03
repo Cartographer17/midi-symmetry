@@ -841,6 +841,72 @@ bundle_export_ready <- function(view) {
   list(ok = TRUE, dirs = dirs, message = NULL)
 }
 
+write_subset_collection <- function(dest, pieces) {
+  dir.create(dest, recursive = TRUE, showWarnings = FALSE)
+  items <- list()
+  if (is.null(pieces) || !nrow(pieces) || !"item_id" %in% names(pieces)) {
+    return(list(ok = FALSE, message = "Select pieces before saving a collection.", dest = dest, n_ready = 0L))
+  }
+  for (i in seq_len(nrow(pieces))) {
+    row <- pieces[i, , drop = FALSE]
+    id <- as.character(row$item_id[[1]])
+    if (!safe_item_id(id)) next
+    src <- if ("bundle_dir" %in% names(row)) as.character(row$bundle_dir[[1]]) else NA_character_
+    rel <- file.path("items", id)
+    ready <- FALSE
+    problem <- "No state and transition files are stored for this piece."
+    if (length(src) == 1 && !is.na(src) && nzchar(src) && dir.exists(src)) {
+      target <- file.path(dest, rel)
+      dir.create(target, recursive = TRUE, showWarnings = FALSE)
+      for (name in c("song.csv", "states.csv", "transitions.csv", "manifest.json", "provenance.json")) {
+        from <- file.path(src, name)
+        if (file.exists(from)) file.copy(from, file.path(target, name), overwrite = TRUE)
+      }
+      needed <- c("song.csv", "states.csv", "transitions.csv", "manifest.json")
+      ready <- all(file.exists(file.path(target, needed)))
+      if (!ready) problem <- "The copied analysis files were incomplete."
+    }
+    group <- if ("group_label" %in% names(row)) null_chr(row$group_label) else NULL
+    items[[length(items) + 1L]] <- list(
+      item_id = id,
+      source_id = if ("source_id" %in% names(row)) null_chr(row$source_id) else NULL,
+      directory = rel,
+      status = if (ready) "ok" else "error",
+      error = if (ready) NULL else problem,
+      display_name = if ("display_name" %in% names(row)) null_chr(row$display_name) else id,
+      group = group,
+      result_origin = if ("result_origin" %in% names(row)) null_chr(row$result_origin) else "imported",
+      timing_source = if ("timing_source" %in% names(row)) null_chr(row$timing_source) else NULL,
+      timing_note = if ("timing_note" %in% names(row)) null_chr(row$timing_note) else NULL,
+      transcription_method = if ("transcription_method" %in% names(row)) null_chr(row$transcription_method) else NULL,
+      input_kind = if ("input_kind" %in% names(row)) null_chr(row$input_kind) else NULL,
+      attribution = if ("attribution" %in% names(row)) null_chr(row$attribution) else NULL,
+      velocity_policy = if ("velocity_policy" %in% names(row)) null_chr(row$velocity_policy) else NULL
+    )
+  }
+  if (!length(items)) {
+    return(list(ok = FALSE, message = "None of the selected pieces have a safe item id.", dest = dest, n_ready = 0L))
+  }
+  jsonlite::write_json(
+    list(
+      format_version = 1L,
+      collection_id = "saved-subset",
+      concatenated_song_csv = FALSE,
+      items = items
+    ),
+    file.path(dest, "collection_manifest.json"),
+    auto_unbox = TRUE,
+    pretty = TRUE,
+    null = "null"
+  )
+  list(
+    ok = TRUE,
+    dest = dest,
+    n_ready = sum(vapply(items, function(item) identical(item$status, "ok"), logical(1))),
+    n = length(items)
+  )
+}
+
 refuse_empty_download <- function(file) {
   info <- if (file.exists(file)) file.info(file)$size else 0
   if (!is.finite(info) || info < 1) {
@@ -848,6 +914,34 @@ refuse_empty_download <- function(file) {
     shiny::validate(shiny::need(FALSE, "No file was produced because the selection was empty."))
   }
   invisible(file)
+}
+
+saved_analysis_choices <- function() {
+  dirs <- c(
+    "data/collections",
+    file.path("shiny", "data", "collections"),
+    file.path("..", "examples", "collections"),
+    file.path("examples", "collections")
+  )
+  files <- character()
+  labels <- character()
+  for (dir in dirs) {
+    if (!dir.exists(dir)) next
+    zips <- list.files(dir, pattern = "demo\\.zip$", full.names = TRUE)
+    for (zip in zips) {
+      label <- switch(
+        basename(zip),
+        "grouped-demo.zip" = "Grouped demo",
+        "ungrouped-demo.zip" = "Ungrouped demo",
+        gsub("-", " ", sub("\\.zip$", "", basename(zip)))
+      )
+      if (label %in% labels) next
+      files <- c(files, normalizePath(zip, mustWork = TRUE))
+      labels <- c(labels, label)
+    }
+  }
+  if (!length(files)) return(character())
+  stats::setNames(files, labels)
 }
 
 collection_comparison_ui <- function(analysis) {
@@ -867,38 +961,39 @@ collection_comparison_ui <- function(analysis) {
   }
   group_a <- if ("Rock" %in% groups) "Rock" else if (length(groups)) groups[[1]] else NULL
   group_b <- if ("Pop" %in% groups) "Pop" else if (length(groups) >= 2) groups[[2]] else group_a
+  struct_frame <- structural_song_frame(analysis)
+  struct_cols <- structural_numeric_columns(struct_frame)
+  struct_choices <- structural_choice_labels(struct_cols)
+  x_sel <- if ("rhythmic_rotational_symmetry" %in% struct_cols) "rhythmic_rotational_symmetry" else if (length(struct_cols)) struct_cols[[1]] else NULL
+  y_sel <- if ("pitch_transpositional_symmetry" %in% struct_cols) "pitch_transpositional_symmetry" else if (length(struct_cols) >= 2) struct_cols[[2]] else x_sel
   tagList(
     div(
       id = "collection-comparison",
-      class = "mt-4",
-      h2("Choose a question"),
-      radioButtons("cmp_preset", NULL, choices = PRESET_CHOICES, selected = "distribution"),
-      h2("Compare a dataset"),
-      p(
-        class = "ms-prose",
-        "Choose the reference corpus or an imported collection, then one question.",
-        " The piece selector, the measurement download, the side-by-side rows, the analysis files,",
-        " and Open in Modules 1 and 2 use that question's own pieces.",
-        " Group A and group B apply only to the spread question."
-      ),
-      p(
-        class = "ms-prose",
-        "Pitch-class distribution scores describe a histogram of pitch classes.",
-        " Sequential melodic transposition and inversion describe an ordered melody.",
-        " They are different measurements. Eight windows is how each item's own note span",
-        " is divided. It is not a claim that eight windows is optimal, and the same window",
-        " number on two transcriptions is not automatically the same audio interval."
-      )
+      h2("Song list & import"),
+      p("Choose a dataset, then select a song. Open occupation to see that song. The question charts compare the songs in the active dataset."),
+      p(class = "text-muted", corpus_unit_note(struct_frame)),
+      p("Saved analyses are prepared collections bundled with the app. A prepared ZIP is an import. One-file MIDI upload runs only on a local engine and is hidden when this app is hosted.")
     ),
     bslib::layout_sidebar(
       sidebar = sidebar(
         width = 320,
-        radioButtons(
-          "cmp_dataset",
-          "Active dataset",
-          choices = c("Reference corpus" = "reference", "Imported collection" = "collection"),
-          selected = "reference"
+        researcher_source_ui(),
+        selectInput(
+          "saved_analysis",
+          "Saved analyses",
+          choices = c("None selected" = "", saved_analysis_choices())
         ),
+        tags$div(
+          style = "display:none;",
+          radioButtons(
+            "cmp_dataset",
+            NULL,
+            choices = c("Reference corpus" = "reference", "Imported collection" = "collection"),
+            selected = "reference"
+          )
+        ),
+        h3("Question"),
+        radioButtons("cmp_preset", NULL, choices = PRESET_CHOICES, selected = "distribution"),
         conditionalPanel(
           condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
           selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)
@@ -914,91 +1009,103 @@ collection_comparison_ui <- function(analysis) {
           numericInput("cmp_density_cut", "Density cutoff (blank uses the median)", value = NA),
           numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
         ),
+        conditionalPanel(
+          condition = "input.cmp_preset == 'relationships'",
+          if (length(struct_cols) == 0) {
+            p(class = "text-muted", "No numeric measurements were loaded.")
+          } else {
+            tagList(
+              selectInput("struct_x", "X measurement", choices = struct_choices, selected = x_sel),
+              selectInput("struct_y", "Y measurement", choices = struct_choices, selected = y_sel)
+            )
+          }
+        ),
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
         selectizeInput(
           "cmp_inspect",
-          "Pieces for side-by-side comparison",
+          "Selected pieces",
           choices = NULL,
           multiple = TRUE
         ),
-        actionButton("cmp_open", "Open one selected piece in Symmetry state and Transitions"),
+        actionButton("cmp_open_history", "Open occupation"),
+        uiOutput("history_availability"),
         uiOutput("cmp_open_message"),
         hr(),
-        downloadButton("cmp_dl_measurements", "Download measurement table"),
-        downloadButton("preset_dl", "Download this question's table"),
         conditionalPanel(
-          condition = "output.cmp_side_ready == 'TRUE'",
-          downloadButton("cmp_dl_side", "Download side-by-side rows")
+          condition = "output.export_ready == 'TRUE'",
+          downloadButton("cmp_export", "Export")
         ),
         conditionalPanel(
-          condition = "output.cmp_side_ready != 'TRUE'",
-          p(class = "upload-note", "Select one or more pieces before downloading the side-by-side rows.")
+          condition = "output.export_ready != 'TRUE'",
+          p(class = "upload-note", "This question has no rows to export.")
         ),
-        conditionalPanel(
-          condition = "output.cmp_bundle_ready == 'TRUE'",
-          downloadButton("cmp_dl_bundles", "Download analysis files")
-        ),
-        conditionalPanel(
-          condition = "output.cmp_bundle_ready != 'TRUE'",
-          p(class = "upload-note", "Select a piece that has analysis files before downloading them.")
-        )
+        p(class = "upload-note", "Export saves this question's table. Selected pieces are added as a collection ZIP. Reopen that ZIP with Prepared collection import.")
       ),
       tagList(
         conditionalPanel(
           condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
           uiOutput("cmp_definition"),
           uiOutput("cmp_summary"),
-        bslib::card(
-          class = "mt-3",
-          full_screen = TRUE,
-          bslib::card_header("Group distributions"),
-          bslib::card_body(tagList(
-            p("The boxes and the cumulative curve use the same pieces as the table and the measurement download."),
-            plotly::plotlyOutput("cmp_plot", height = "360px"),
+          radioButtons(
+            "cmp_chart",
+            NULL,
+            choices = c("Boxplot" = "box", "Cumulative distribution" = "ecdf"),
+            selected = "box",
+            inline = TRUE
+          ),
+          conditionalPanel(
+            condition = "!input.cmp_chart || input.cmp_chart == 'box'",
+            plotly::plotlyOutput("cmp_plot", height = "360px")
+          ),
+          conditionalPanel(
+            condition = "input.cmp_chart == 'ecdf'",
             plotly::plotlyOutput("cmp_ecdf", height = "280px")
-          ))
-        ),
-        bslib::card(
-          class = "mt-3",
-          bslib::card_header("Pieces behind the comparison"),
-          bslib::card_body(DT::DTOutput("cmp_table"))
-        ),
-        bslib::card(
-          class = "mt-3 mb-4",
-          bslib::card_header("Side-by-side and same-recording versions"),
-          bslib::card_body(tagList(uiOutput("cmp_side"), uiOutput("cmp_versions"), uiOutput("cmp_open_buttons")))
-        )
+          )
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'contrasts'",
-          uiOutput("preset_contrasts"),
           plotly::plotlyOutput("preset_contrast_plot", height = "360px"),
-          DT::DTOutput("preset_contrast_table")
+          tags$details(tags$summary("How to read this result"), uiOutput("preset_contrasts"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'histories'",
-          uiOutput("preset_histories"),
           plotly::plotlyOutput("preset_history_plot", height = "360px"),
-          DT::DTOutput("preset_history_table")
+          tags$details(tags$summary("How to read this result"), uiOutput("preset_histories"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'transcriptions'",
-          uiOutput("preset_transcriptions"),
           plotly::plotlyOutput("preset_transcription_plot", height = "320px"),
-          DT::DTOutput("preset_transcription_table")
+          tags$details(tags$summary("How to read this result"), uiOutput("preset_transcriptions"))
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'relationships'",
-          uiOutput("preset_relationships"),
           plotly::plotlyOutput("preset_relationship_plot", height = "360px"),
-          DT::DTOutput("preset_relationship_table")
+          tags$details(
+            tags$summary("How to read this result"),
+            uiOutput("preset_relationships"),
+            uiOutput("struct_identity_warning"),
+            uiOutput("struct_overlay_note"),
+            uiOutput("uploaded_song_summary"),
+            p(
+              "Algebraic identities, including ",
+              tags$code("rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry"),
+              ", are the same measurement written twice."
+            ),
+            p(class = "text-muted", "The chart above is this question's filtered set. The full reference association is separate and is not changed by an uploaded piece."),
+            textOutput("struct_n"),
+            plotly::plotlyOutput("struct_scatter", height = "320px")
+          )
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'listening'",
-          uiOutput("preset_listening"),
           plotly::plotlyOutput("preset_listening_plot", height = "320px"),
-          DT::DTOutput("preset_listening_table")
-        )
+          tags$details(tags$summary("How to read this result"), uiOutput("preset_listening"))
+        ),
+        tags$details(
+          tags$summary("How to read this result"),
+          uiOutput("cmp_versions")
+        ),
+        DT::DTOutput("question_table")
       )
     )
   )
@@ -1022,6 +1129,9 @@ register_collection <- function(input, output, session, analysis) {
     import_message = NULL,
     rejected_lines = character(),
     open_message = NULL,
+    trajectory = NULL,
+    trajectory_name = NULL,
+    history_focus = "example",
     generation = 0L,
     loaded_token = 0L,
     fixture_loaded = FALSE
@@ -1075,6 +1185,14 @@ register_collection <- function(input, output, session, analysis) {
     apply_report(validate_collection_dir(fixture))
   }, priority = 90)
 
+  observeEvent(input$data_source, {
+    updateRadioButtons(
+      session,
+      "cmp_dataset",
+      selected = if (identical(input$data_source, "collection")) "collection" else "reference"
+    )
+  }, ignoreInit = TRUE)
+
   observeEvent(input$collection_zip, {
     info <- input$collection_zip
     if (is.null(info)) return()
@@ -1084,6 +1202,19 @@ register_collection <- function(input, output, session, analysis) {
       error = function(e) list(ok = FALSE, message = "The ZIP could not be read.", items = list(), root = NULL)
     )
     apply_report(report)
+    updateRadioButtons(session, "cmp_dataset", selected = "collection")
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$saved_analysis, {
+    path <- input$saved_analysis %||% ""
+    if (!is.character(path) || length(path) != 1 || !nzchar(path) || !file.exists(path)) return()
+    dest <- file.path(session_dir, paste0("saved-", collection_state$loaded_token + 1L))
+    report <- tryCatch(
+      read_collection_zip(path, dest),
+      error = function(e) list(ok = FALSE, message = "The saved analysis could not be opened.", items = list(), root = NULL)
+    )
+    apply_report(report)
+    updateRadioButtons(session, "data_source", selected = "collection")
     updateRadioButtons(session, "cmp_dataset", selected = "collection")
   }, ignoreInit = TRUE)
 
@@ -1322,6 +1453,76 @@ register_collection <- function(input, output, session, analysis) {
     plotly::ggplotly(distribution_ecdf_plot(view$records))
   })
 
+  output$question_table <- DT::renderDT({
+    result <- preset_state()
+    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "No active comparison."))
+    show <- compact_question_table(result, trajectory_song_ids(analysis$windows))
+    shiny::validate(shiny::need(nrow(show) > 0, "This question has no rows."))
+    DT::datatable(
+      show,
+      rownames = FALSE,
+      selection = "single",
+      filter = "none",
+      options = list(pageLength = 8, scrollX = TRUE, searching = FALSE)
+    )
+  })
+
+  observeEvent(input$question_table_rows_selected, {
+    index <- input$question_table_rows_selected
+    rows <- preset_export_frame(preset_state())
+    if (length(index) != 1 || index < 1 || index > nrow(rows) || !"item_id" %in% names(rows)) return()
+    id <- as.character(rows$item_id[[index]])
+    if ("item_id_a" %in% names(rows)) {
+      parts <- trimws(unlist(strsplit(c(rows$item_id_a[[index]], rows$item_id_b[[index]]), ";", fixed = TRUE)))
+      parts <- parts[!is.na(parts) & nzchar(parts)]
+      if (length(parts)) id <- parts
+    }
+    updateSelectizeInput(session, "cmp_inspect", selected = id)
+  }, ignoreInit = TRUE)
+
+  output$history_focus <- renderText({
+    focus <- collection_state$history_focus %||% "example"
+    if (is.null(focus) || !nzchar(focus)) "example" else focus
+  })
+  outputOptions(output, "history_focus", suspendWhenHidden = FALSE)
+
+  output$history_banner <- renderUI({
+    if (identical(collection_state$history_focus, "trajectory")) {
+      return(tagList(
+        p(strong(collection_state$trajectory_name)),
+        p("Older stored window trajectory. Time is quarter-note beats. This is not the state and transition history.")
+      ))
+    }
+    if (isTRUE(collection_state$opened)) {
+      return(p(paste("Opened piece:", collection_state$display_name)))
+    }
+    p("Example timeline. Open a piece from Across songs to inspect that piece instead.")
+  })
+
+  output$trajectory_plot <- plotly::renderPlotly({
+    rows <- collection_state$trajectory
+    if (is.null(rows) || !nrow(rows)) return(empty_plot("No stored window trajectory is open."))
+    plotly::ggplotly(trajectory_plot(rows))
+  })
+
+  output$trajectory_note <- renderUI({
+    rows <- collection_state$trajectory
+    if (is.null(rows) || !nrow(rows)) return(NULL)
+    flagged <- if ("onset_note" %in% names(rows)) sum(grepl("without supporting", rows$onset_note)) else 0L
+    p(sprintf("%d windows. %d have a symmetry reading without supporting note onsets.", nrow(rows), flagged))
+  })
+
+  output$history_availability <- renderUI({
+    ids <- intersect(as.character(input$cmp_inspect %||% character()), preset_selector_ids(preset_state()))
+    if (length(ids) != 1) {
+      return(p(class = "upload-note", "Select one piece to open its song history."))
+    }
+    frame <- piece_frame()
+    row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
+    label <- if (nrow(row)) history_availability_label(row, trajectory_song_ids(analysis$windows)) else "No history stored"
+    p(class = "upload-note", label[[1]])
+  })
+
   output$cmp_table <- DT::renderDT({
     view <- current_view()
     shiny::validate(shiny::need(isTRUE(view$ok), view$message %||% "No active comparison."))
@@ -1441,6 +1642,42 @@ register_collection <- function(input, output, session, analysis) {
       refuse_empty_download(file)
     }
   )
+  output$export_ready <- renderText({
+    result <- preset_state()
+    show <- preset_export_frame(result)
+    if (isTRUE(result$ok) && !is.null(show) && nrow(show) > 0) "TRUE" else "FALSE"
+  })
+  outputOptions(output, "export_ready", suspendWhenHidden = FALSE)
+
+  output$cmp_export <- downloadHandler(
+    filename = function() "question-export.zip",
+    content = function(file) {
+      result <- preset_state()
+      show <- preset_export_frame(result)
+      shiny::validate(shiny::need(
+        isTRUE(result$ok) && !is.null(show) && nrow(show) > 0,
+        result$message %||% "This question has no rows to export."
+      ))
+      stage <- tempfile("question-export-")
+      dir.create(stage)
+      on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
+      atomic <- vapply(show, is.atomic, logical(1))
+      readr::write_csv(show[, atomic, drop = FALSE], file.path(stage, "question.csv"))
+      picked <- selected_pieces()
+      if (!is.null(picked) && nrow(picked)) {
+        side_atomic <- vapply(picked, is.atomic, logical(1))
+        readr::write_csv(picked[, side_atomic, drop = FALSE], file.path(stage, "selected_pieces.csv"))
+        saved <- write_subset_collection(stage, picked)
+        if (!isTRUE(saved$ok)) stop(saved$message %||% "The collection ZIP could not be written.")
+      }
+      if (file.exists(file)) unlink(file)
+      old <- setwd(stage)
+      on.exit(setwd(old), add = TRUE)
+      utils::zip(zipfile = file, files = list.files(stage, recursive = TRUE), flags = "-qr")
+      refuse_empty_download(file)
+    }
+  )
+
   output$cmp_side_ready <- renderText({
     if (isTRUE(side_export_ready(list(ok = isTRUE(preset_state()$ok), side = selected_pieces()))$ok)) "TRUE" else "FALSE"
   })
@@ -1718,6 +1955,36 @@ register_collection <- function(input, output, session, analysis) {
     collection_state$open_message <- NULL
     updateRadioButtons(session, "data_source", selected = "collection")
   }
+
+  observeEvent(input$cmp_open_history, {
+    ids <- intersect(as.character(input$cmp_inspect %||% character()), preset_selector_ids(preset_state()))
+    if (length(ids) != 1) {
+      collection_state$open_message <- "Select one piece to open its song history."
+      return()
+    }
+    frame <- piece_frame()
+    row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
+    label <- if (nrow(row)) history_availability_label(row, trajectory_song_ids(analysis$windows)) else "No history stored"
+    if (identical(label, "No history stored")) {
+      collection_state$trajectory <- NULL
+      collection_state$history_focus <- "example"
+      collection_state$open_message <- "No song history is stored for this piece."
+      return()
+    }
+    if (identical(label, "Stored window trajectory")) {
+      clear_opened_piece()
+      collection_state$trajectory <- trajectory_flags(trajectory_for_song(analysis$windows, ids))
+      collection_state$trajectory_name <- if (nrow(row) && "display_name" %in% names(row)) as.character(row$display_name[[1]]) else ids
+      collection_state$history_focus <- "trajectory"
+      collection_state$open_message <- NULL
+      updateNavbarPage(session, "main_nav", selected = "Occupation analysis")
+      return()
+    }
+    collection_state$trajectory <- NULL
+    collection_state$history_focus <- "states"
+    open_piece_id(ids, frame)
+    updateNavbarPage(session, "main_nav", selected = "Occupation analysis")
+  }, ignoreInit = TRUE)
 
   observeEvent(input$cmp_open, {
     ids <- as.character(input$cmp_inspect %||% character())

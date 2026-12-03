@@ -36,6 +36,18 @@ Live audio transcription inside the app is off. Installing a transcription packa
 
 On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
 
+## Working views
+
+The app opens on Across songs. The reference corpus is already loaded. Three views do the work:
+
+- **Across songs** chooses one question about the comparison dataset. The piece you open is separate from that dataset.
+- **Song history** shows the selected piece. A prepared item uses its state and transition files. A reference song uses its older stored window trajectory. That trajectory is quarter-note beats along the song's own windows. It is not the state and transition history. A symmetry value with no note onsets is marked.
+- **Window details** keeps the window selected in Song history and gives a short reading of it.
+
+Overview, algorithms, scores, validation, and the older popularity studies are under Methods & data.
+
+Export saves the question's table. When pieces are selected, it also writes a collection ZIP. Reopen that ZIP with Prepared collection import. The ZIP keeps each item's id, source, group, and any state and transition files that were stored.
+
 ## Questions on Across songs
 
 The Across songs tab asks one question at a time. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, the table, and the download for a question are the same set of rows. A missing value stays missing.

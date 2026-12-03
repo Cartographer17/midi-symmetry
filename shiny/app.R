@@ -37,7 +37,9 @@ dt_bootstrap5_dep <- htmltools::htmlDependency(
 )
 
 ui <- page_navbar(
+  id = "main_nav",
   title = "midi-symmetry",
+  selected = "Song list & import",
   theme = theme,
   header = tagList(
     htmltools::attachDependencies(
@@ -46,22 +48,21 @@ ui <- page_navbar(
         tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
       ),
       list(global_shim_dep, dt_bootstrap5_dep)
-    ),
-    researcher_source_ui()
+    )
   ),
   fillable = FALSE,
-  nav_panel("Overview", overview_tab_ui(analysis)),
-  # Module 1 — Local Symmetry Explorer: "What mathematical structure is present here?"
-  nav_panel("Symmetry state", state_tab_ui(analysis)),
-  # Module 2 — Symmetry Dynamics Explorer: "How does structure evolve through the song?"
-  nav_panel("Transitions", transitions_tab_ui(analysis)),
-  # Module 3 — Across-Song Relationship Explorer: "What patterns and relationships appear across many songs?"
-  nav_panel("Across songs", structural_tab_ui(analysis)),
-  nav_panel("Validation", verdicts_tab_ui(analysis)),
-  nav_panel("Algorithms", algorithms_tab_ui()),
-  nav_panel("Scores", scores_tab_ui()),
+  nav_panel("Song list & import", structural_tab_ui(analysis)),
+  nav_panel("Occupation analysis", song_history_ui(analysis)),
+  nav_panel("Continuation analysis", continuation_ui(analysis)),
+  nav_panel("Transform results", transform_results_ui()),
+  nav_panel("Combined data viewer", combined_viewer_ui()),
   nav_menu(
-    "Legacy Part 1",
+    "User guide",
+    nav_panel("Demo path", user_guide_ui()),
+    nav_panel("Overview", overview_tab_ui(analysis)),
+    nav_panel("Validation", verdicts_tab_ui(analysis)),
+    nav_panel("Algorithms", algorithms_tab_ui()),
+    nav_panel("Scores", scores_tab_ui()),
     nav_panel("Data / popularity", data_tab_ui(analysis)),
     nav_panel("Popularity analysis", layout_sidebar(
       sidebar = sidebar(
@@ -111,6 +112,31 @@ server <- function(input, output, session) {
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state
   collection_api <- register_collection(input, output, session, analysis)
+
+  observeEvent(input$go_continuation, {
+    updateNavbarPage(session, "main_nav", selected = "Continuation analysis")
+  }, ignoreInit = TRUE)
+  observeEvent(input$go_song_history, {
+    updateNavbarPage(session, "main_nav", selected = "Occupation analysis")
+  }, ignoreInit = TRUE)
+
+  output$window_detail_reading <- renderUI({
+    if (identical(collection_api$collection_state$history_focus, "trajectory")) {
+      rows <- collection_api$collection_state$trajectory
+      n_flag <- if (is.null(rows) || !nrow(rows) || !"onset_note" %in% names(rows)) 0L else sum(grepl("without supporting", rows$onset_note))
+      return(tagList(
+        p(strong(collection_api$collection_state$trajectory_name)),
+        p("Older stored window trajectory. Time is quarter-note beats from each window's own start and end. This is not a state and transition history."),
+        p(sprintf("%s windows have a symmetry reading without supporting note onsets.", n_flag))
+      ))
+    }
+    st <- window_state()
+    if (is.null(st) || !nrow(st)) return(p("Select a window in Song history. That window stays selected here."))
+    p(sprintf(
+      "Window %s of the open piece. The Song history timeline uses this same window.",
+      selected_window_index()
+    ))
+  })
 
   cors_active <- reactive({
     if (identical(input$unit, "midi") && nrow(analysis$correlations_midi) > 0) {

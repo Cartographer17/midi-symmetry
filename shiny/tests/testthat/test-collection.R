@@ -494,10 +494,10 @@ test_that("the active collection comparison agrees across summary, records, and 
 
 test_that("side-by-side and analysis downloads stay closed until a selection exists", {
   html <- paste(as.character(collection_comparison_ui(analysis)), collapse = "\n")
-  expect_match(html, "output.cmp_side_ready", fixed = TRUE)
-  expect_match(html, "output.cmp_bundle_ready", fixed = TRUE)
-  expect_match(html, "Select one or more pieces before downloading the side-by-side rows.", fixed = TRUE)
-  expect_match(html, "Select a piece that has analysis files before downloading them.", fixed = TRUE)
+  expect_match(html, "output.export_ready", fixed = TRUE)
+  expect_match(html, "This question has no rows to export.", fixed = TRUE)
+  expect_match(html, "Open occupation", fixed = TRUE)
+  expect_match(html, "Prepared collection import", fixed = TRUE)
   empty <- side_export_ready(list(ok = TRUE, side = tibble::tibble()))
   expect_false(empty$ok)
   expect_false(bundle_export_ready(list(ok = TRUE, side = tibble::tibble(bundle_dir = NA_character_)))$ok)
@@ -602,5 +602,74 @@ test_that("an unopened collection halts Modules 1 and 2, and a ready item downlo
     expect_true(any(grepl("song.csv$", listed$Name)))
     expect_true(any(grepl("states.csv$", listed$Name)))
     expect_true(any(grepl("transitions.csv$", listed$Name)))
+  })
+})
+
+test_that("a saved collection ZIP imports in a fresh session with the same ids and groups", {
+  root <- file.path(tempdir(), "subset-export-source")
+  unlink(root, recursive = TRUE)
+  build_prepared_collection(root)
+  options(midi_symmetry.test_collection_dir = root)
+  on.exit(options(midi_symmetry.test_collection_dir = NULL), add = TRUE)
+
+  zip_path <- NULL
+  testServer(server, {
+    session$setInputs(
+      data_source = "collection",
+      cmp_dataset = "collection",
+      cmp_preset = "distribution",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Takes",
+      cmp_group_b = "Alts",
+      cmp_query = ""
+    )
+    session$flushReact()
+    session$flushReact()
+    ids <- collection_api$inspect_choices()
+    expect_true(all(c("take_a", "take_b", "alt_c") %in% ids))
+    session$setInputs(cmp_inspect = c("take_a", "alt_c"))
+    session$flushReact()
+    stable <- file.path(tempdir(), "saved-subset-keep.zip")
+    file.copy(output$cmp_export, stable, overwrite = TRUE)
+    zip_path <<- stable
+  })
+  expect_true(file.exists(zip_path))
+  listed <- utils::unzip(zip_path, list = TRUE)$Name
+  expect_true("question.csv" %in% listed)
+  expect_true("collection_manifest.json" %in% listed)
+
+  options(midi_symmetry.test_collection_dir = NULL)
+  info <- file.info(zip_path)
+  testServer(server, {
+    session$setInputs(
+      collection_zip = data.frame(
+        name = "saved-subset.zip",
+        size = info$size,
+        type = "application/zip",
+        datapath = zip_path,
+        stringsAsFactors = FALSE
+      ),
+      data_source = "collection",
+      cmp_dataset = "collection"
+    )
+    session$flushReact()
+    session$setInputs(
+      collection_zip = data.frame(
+        name = "saved-subset.zip",
+        size = info$size,
+        type = "application/zip",
+        datapath = zip_path,
+        stringsAsFactors = FALSE
+      )
+    )
+    session$flushReact()
+    report <- collection_api$collection_state$report
+    expect_true(isTRUE(report$ok))
+    ready <- Filter(function(item) isTRUE(item$ready), report$items)
+    got <- vapply(ready, function(item) item$item_id, character(1))
+    groups <- vapply(ready, function(item) item$group, character(1))
+    expect_equal(sort(got), c("alt_c", "take_a"))
+    names(groups) <- got
+    expect_equal(unname(groups[c("take_a", "alt_c")]), c("Takes", "Alts"))
   })
 })

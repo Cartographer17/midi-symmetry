@@ -108,10 +108,12 @@ load_analysis <- function(data_dir = find_data_dir()) {
     n_midi = nrow(joined),
     n_tracks = nrow(tracks),
     windows = load_optional_csv(c(
+      file.path("data", "windows.csv"),
+      file.path("shiny", "data", "windows.csv"),
       file.path("..", "analysis", "features", "windows.csv"),
       file.path("analysis", "features", "windows.csv"),
       file.path("data", "windows_sample.csv")
-    )),
+    ), guess_max = Inf),
     # Module 3 prefers the song-level feature table. joined.csv is the fallback.
     # guess_max = Inf: two spacing columns are blank until late rows, and the
     # default guess would type them as logical and drop the numeric values.

@@ -31,6 +31,56 @@ preset_export_frame <- function(result) {
 # Piece ids the selector, side-by-side, analysis files, and Open action may use.
 # Pair tables name those pieces in item_id_a and item_id_b, including every
 # version when a method is ambiguous.
+history_availability_label <- function(rows, trajectory_ids) {
+  if (is.null(rows) || !nrow(rows)) return(character())
+  has_bundle <- if ("bundle_dir" %in% names(rows)) {
+    dirs <- as.character(rows$bundle_dir)
+    !is.na(dirs) & nzchar(dirs)
+  } else {
+    rep(FALSE, nrow(rows))
+  }
+  ids <- if ("item_id" %in% names(rows)) as.character(rows$item_id) else rep(NA_character_, nrow(rows))
+  has_traj <- ids %in% trajectory_ids
+  ifelse(
+    has_bundle,
+    "State and transition history",
+    ifelse(has_traj, "Stored window trajectory", "No history stored")
+  )
+}
+
+compact_question_table <- function(result, trajectory_ids = character()) {
+  rows <- preset_export_frame(result)
+  if (is.null(rows) || !nrow(rows)) return(tibble::tibble())
+  if ("method_a" %in% names(rows)) {
+    return(tibble::tibble(
+      Recording = rows$source_id,
+      `Piece A` = rows$piece_a,
+      `Piece B` = rows$piece_b,
+      `Method A` = rows$method_a,
+      `Method B` = rows$method_b,
+      Difference = rows$difference,
+      Status = rows$pair_status
+    ))
+  }
+  piece <- if ("display_name" %in% names(rows)) as.character(rows$display_name) else as.character(rows$item_id)
+  artist <- if ("artist" %in% names(rows)) as.character(rows$artist) else rep(NA_character_, nrow(rows))
+  group <- if ("group_label" %in% names(rows)) as.character(rows$group_label) else rep(NA_character_, nrow(rows))
+  measure <- if ("value" %in% names(rows)) rows$value else if ("score" %in% names(rows)) rows$score else if ("rel_y" %in% names(rows)) rows$rel_y else rep(NA_real_, nrow(rows))
+  out <- tibble::tibble(
+    Piece = piece,
+    Artist = artist,
+    Group = group,
+    Measurement = measure,
+    History = history_availability_label(rows, trajectory_ids)
+  )
+  if ("longest_confirmed_run" %in% names(rows)) {
+    out[["Longest unchanged dominant label, in windows"]] <- rows$longest_confirmed_run
+    out[["Occupy membership changes"]] <- rows$membership_changes
+    out[["Active proportion"]] <- rows$active_proportion
+  }
+  out
+}
+
 preset_selector_ids <- function(result) {
   rows <- preset_export_frame(result)
   if (is.null(rows) || !nrow(rows)) return(character())

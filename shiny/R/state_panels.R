@@ -163,17 +163,10 @@ state_tab_ui <- function(analysis) {
   default_id <- if ("preservation_aaaa" %in% v$states$song_id) "preservation_aaaa" else v$states$song_id[1]
   default_wins <- window_choice_values(v$states$window_index[v$states$song_id == default_id])
   tagList(
-    div(
-      class = "ms-hero mb-3",
-      div(class = "ms-kicker", "Module 1 · Local Symmetry Explorer"),
-      h1("What mathematical structure is present here?"),
-      p(class = "mb-0", "Symmetry state · one built-in timeline or one uploaded MIDI, one window")
-    ),
-    bslib::card(
-      class = "mb-3",
-      bslib::card_body(
-        class = "ms-prose",
-        p("Each window carries an interpretable vector. The plot splits ",
+    tags$details(
+      tags$summary("How to read this timeline"),
+      p("Module 1. What mathematical structure is present here?"),
+      p("Each window carries an interpretable vector. The plot splits ",
           span(class = "ms-chip ms-chip-occ", "occupy"),
           " (rotation / reflection necklace inside the bar) from ",
           span(class = "ms-chip ms-chip-cont", "continuation"),
@@ -182,7 +175,6 @@ state_tab_ui <- function(analysis) {
           "S_transposition and S_inversion compare melodic and chroma candidates; Policy B activates the strongest candidate with sufficient source-specific support."),
         p("Compare ", tags$code("preservation_aaaa"), " (continuation = repetition) with ",
           tags$code("transform_sequence"), " (continuation = transposition, occupy still saturated).")
-      )
     ),
     bslib::layout_sidebar(
       sidebar = sidebar(
@@ -209,18 +201,20 @@ state_tab_ui <- function(analysis) {
           "The classifier uses documented defaults, not cuts fitted to labels: ACTIVE_MIN=0.70, WEAK_DROP=0.12, AMBIGUITY_GAP=0.10, and a runner-up floor of 0.65. BROKEN_MAX=0.45 is recorded and is not read by that classifier.")
       ),
       tagList(
+        bslib::card(
+          class = "mt-3",
+          full_screen = TRUE,
+          bslib::card_header("S_t — five scores; dotted line marks the selected window"),
+          bslib::card_body(plotly::plotlyOutput("state_s_plot", height = "360px"))
+        ),
+        tags$details(
+          tags$summary("More of this timeline"),
         bslib::layout_column_wrap(
           width = 1 / 4,
           kpi_card("n windows", textOutput("state_nwin", inline = TRUE)),
           kpi_card("n active (mean)", textOutput("state_nact", inline = TRUE)),
           kpi_card("dominant g", textOutput("state_dom", inline = TRUE)),
           kpi_card("ambiguous windows", textOutput("state_amb", inline = TRUE))
-        ),
-        bslib::card(
-          class = "mt-3",
-          full_screen = TRUE,
-          bslib::card_header("S_t — five scores; dotted line marks the selected window"),
-          bslib::card_body(plotly::plotlyOutput("state_s_plot", height = "360px"))
         ),
         bslib::card(
           class = "mt-3",
@@ -257,8 +251,70 @@ state_tab_ui <- function(analysis) {
             )
           )
         )
+        )
       )
     )
+  )
+}
+
+song_history_ui <- function(analysis) {
+  tagList(
+    h2("Occupation analysis"),
+    p("Occupy-side scores for the selected song. The window you pick stays selected on Continuation analysis."),
+    uiOutput("history_banner"),
+    uiOutput("window_detail_reading"),
+    conditionalPanel(
+      condition = "output.history_focus == 'trajectory'",
+      plotly::plotlyOutput("trajectory_plot", height = "320px"),
+      uiOutput("trajectory_note")
+    ),
+    conditionalPanel(
+      condition = "output.history_focus != 'trajectory'",
+      state_tab_ui(analysis)
+    ),
+    actionButton("go_continuation", "Continuation analysis")
+  )
+}
+
+continuation_ui <- function(analysis) {
+  tagList(
+    h2("Continuation analysis"),
+    p("Continuation is unobserved at the first window. The selected window matches Occupation analysis."),
+    transitions_tab_ui(analysis)
+  )
+}
+
+transform_results_ui <- function() {
+  tagList(
+    h2("Transform results"),
+    p("Per-group B_g,t = C·D is the factorized occupy or continuation series. It is not the legacy transition label and not the generic whole-song B_t baseline."),
+    tags$h3("Analyzer kit"),
+    p("Choose the question on Song list & import. The chart and the song table there use that question. Distribution, contrasting pairs, distinct histories, same-recording transcriptions, relationships, and listening proxies are the questions."),
+    p(class = "text-muted", "A separate per-song transform subplot is not yet its own screen. The stored transition plots are on Continuation analysis.")
+  )
+}
+
+combined_viewer_ui <- function() {
+  tagList(
+    h2("Combined data viewer"),
+    p("The song table and Export are on Song list & import. Export saves the current question table, and adds a collection ZIP when songs are selected."),
+    p(class = "text-muted", "A column picker on this screen is not yet available.")
+  )
+}
+
+user_guide_ui <- function() {
+  tagList(
+    h2("User guide"),
+    tags$ol(
+      tags$li("Open Song list & import. The reference corpus is already loaded."),
+      tags$li("For the demo collection, choose Saved analyses, then Grouped demo."),
+      tags$li("Select one song and choose Open occupation."),
+      tags$li("Pick a window. Open Continuation analysis for the same song and window."),
+      tags$li("Return to Song list & import, select several songs, and change the question to compare them."),
+      tags$li("Export writes the question table. Selected songs with stored analysis files are added as a collection ZIP.")
+    ),
+    p("Saved analyses are bundled collections. A prepared ZIP is an import. One-file MIDI or audio processing runs only in a local engine and is unavailable on the hosted app. Live audio transcription is off."),
+    p("An assumed tempo is not a recovered tempo. Beat and bar scores are withheld when a selected song uses an assumed default grid.")
   )
 }
 
