@@ -161,7 +161,7 @@ measurement_catalog <- local({
 
 measurement_info <- function(key) {
   catalog <- measurement_catalog()
-  hit <- catalog[catalog$key == key, , drop = FALSE]
+  hit <- catalog[rows_where(catalog$key == key), , drop = FALSE]
   if (nrow(hit) == 0) {
     return(list(
       key = key,
@@ -229,7 +229,24 @@ apply_text_filter <- function(df, text) {
     values[is.na(values)] <- ""
     hit <- hit | grepl(needle, values, fixed = TRUE)
   }
-  df[hit, , drop = FALSE]
+  df[rows_where(hit), , drop = FALSE]
+}
+
+named_item_choices <- function(ids, labels = NULL) {
+  ids <- as.character(ids %||% character())
+  ok <- !is.na(ids) & nzchar(ids)
+  ids <- ids[ok]
+  if (!length(ids)) return(stats::setNames(character(), character()))
+  if (is.null(labels)) {
+    labels <- ids
+  } else {
+    labels <- as.character(labels)
+    if (length(labels) != length(ok)) labels <- ids else labels <- labels[ok]
+  }
+  if (length(labels) != length(ids)) labels <- ids
+  blank <- is.na(labels) | !nzchar(labels)
+  labels[blank] <- ids[blank]
+  stats::setNames(ids, labels)
 }
 
 comparison_view <- function(df, measurement, group_a, group_b,
@@ -273,8 +290,8 @@ comparison_view <- function(df, measurement, group_a, group_b,
   group_a <- as.character(group_a %||% "")
   group_b <- as.character(group_b %||% "")
   single_group <- nzchar(group_a) && identical(group_a, group_b)
-  in_groups <- if (single_group) groups == group_a else groups %in% c(group_a, group_b)
-  grouped <- filtered[in_groups, , drop = FALSE]
+  in_groups <- if (single_group) !is.na(groups) & groups == group_a else groups %in% c(group_a, group_b)
+  grouped <- filtered[rows_where(in_groups), , drop = FALSE]
   values <- suppressWarnings(as.numeric(grouped[[measurement]]))
   finite <- is.finite(values)
   records <- grouped[finite, , drop = FALSE]
@@ -298,7 +315,7 @@ comparison_view <- function(df, measurement, group_a, group_b,
     "Beat or bar comparison restricted because timing is an assumed default."
   }
   stats_for <- function(label) {
-    vals <- records$value[as.character(records[[group_col]]) == label]
+    vals <- records$value[rows_where(as.character(records[[group_col]]) == label)]
     list(n = length(vals), median = if (length(vals)) stats::median(vals) else NA_real_)
   }
   part_a <- stats_for(group_a)
@@ -1104,11 +1121,16 @@ collection_comparison_ui <- function(analysis) {
           )
         ),
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
-        selectInput("cmp_genre", "Genre (Tagtraum)", choices = c("All genres" = "")),
-        checkboxInput("cmp_has_listening", "Has Taste Profile listening data", value = FALSE),
-        checkboxInput("cmp_has_hotttnesss", "Has MSD song_hotttnesss", value = FALSE),
-        numericInput("cmp_year_min", "Year from (MSD, blank skips)", value = NA),
-        numericInput("cmp_year_max", "Year to (MSD, blank skips)", value = NA),
+        tags$div(style = "display:none;", shiny::textOutput("source_filters_enabled")),
+        uiOutput("source_filter_status"),
+        conditionalPanel(
+          condition = "output.source_filters_enabled == 'yes'",
+          selectInput("cmp_genre", "Genre (Tagtraum)", choices = c("All genres" = "")),
+          checkboxInput("cmp_has_listening", "Has Taste Profile listening data", value = FALSE),
+          checkboxInput("cmp_has_hotttnesss", "Has MSD song_hotttnesss", value = FALSE),
+          numericInput("cmp_year_min", "Year from (MSD, blank skips)", value = NA),
+          numericInput("cmp_year_max", "Year to (MSD, blank skips)", value = NA)
+        ),
         uiOutput("reference_sources"),
         selectizeInput(
           "cmp_inspect",
@@ -1333,6 +1355,46 @@ register_collection <- function(input, output, session, analysis) {
   dataset_choice <- reactiveVal("reference")
   saved_menu <- reactiveVal("")
   last_dataset <- reactiveVal(NULL)
+  dataset_note_hold <- reactiveVal(FALSE)
+  source_filter_state <- reactiveValues(
+    genre = "",
+    has_listening = FALSE,
+    has_hotttnesss = FALSE,
+    year_min = NA_real_,
+    year_max = NA_real_
+  )
+
+  reset_source_filters <- function() {
+    source_filter_state$genre <- ""
+    source_filter_state$has_listening <- FALSE
+    source_filter_state$has_hotttnesss <- FALSE
+    source_filter_state$year_min <- NA_real_
+    source_filter_state$year_max <- NA_real_
+    updateSelectInput(session, "cmp_genre", selected = "")
+    updateCheckboxInput(session, "cmp_has_listening", value = FALSE)
+    updateCheckboxInput(session, "cmp_has_hotttnesss", value = FALSE)
+    updateNumericInput(session, "cmp_year_min", value = NA)
+    updateNumericInput(session, "cmp_year_max", value = NA)
+  }
+
+  copy_source_filters_from_input <- function() {
+    if (!identical(dataset_choice(), "reference")) return()
+    source_filter_state$genre <- as.character(input$cmp_genre %||% "")
+    source_filter_state$has_listening <- isTRUE(input$cmp_has_listening)
+    source_filter_state$has_hotttnesss <- isTRUE(input$cmp_has_hotttnesss)
+    source_filter_state$year_min <- input$cmp_year_min
+    source_filter_state$year_max <- input$cmp_year_max
+  }
+
+  observeEvent(dataset_choice(), {
+    reset_source_filters()
+  }, ignoreInit = TRUE, priority = 100)
+
+  observeEvent(input$cmp_genre, copy_source_filters_from_input(), ignoreInit = TRUE)
+  observeEvent(input$cmp_has_listening, copy_source_filters_from_input(), ignoreInit = TRUE)
+  observeEvent(input$cmp_has_hotttnesss, copy_source_filters_from_input(), ignoreInit = TRUE)
+  observeEvent(input$cmp_year_min, copy_source_filters_from_input(), ignoreInit = TRUE)
+  observeEvent(input$cmp_year_max, copy_source_filters_from_input(), ignoreInit = TRUE)
 
   observeEvent(input$data_source, {
     if (identical(input$data_source, "collection")) {
@@ -1475,7 +1537,9 @@ register_collection <- function(input, output, session, analysis) {
   catalogue_ids <- reactive({
     rows <- filtered_rows()
     if (is.null(rows) || !nrow(rows) || !"item_id" %in% names(rows)) return(character())
-    as.character(rows$item_id)
+    ids <- as.character(rows$item_id)
+    ids <- ids[!is.na(ids) & nzchar(ids)]
+    ids
   })
   catalogue_signature <- reactive(paste(catalogue_ids(), collapse = "\n"))
   piece_frame <- reactive({
@@ -1494,28 +1558,30 @@ register_collection <- function(input, output, session, analysis) {
     ids <- catalogue_ids()
     frame <- filtered_rows()
     labels <- ids
-    if (!is.null(frame) && nrow(frame) && "display_name" %in% names(frame)) {
+    if (!is.null(frame) && nrow(frame) && "display_name" %in% names(frame) && "item_id" %in% names(frame)) {
       named <- stats::setNames(as.character(frame$display_name), as.character(frame$item_id))
-      hit <- as.character(named[ids])
-      missing <- is.na(hit) | !nzchar(hit)
-      hit[missing] <- ids[missing]
-      labels <- hit
+      labels <- as.character(named[ids])
     }
+    choices <- named_item_choices(ids, labels)
+    ids <- unname(choices)
     inspect_choices(ids)
     previous <- pinned_selection()
+    previous <- previous[!is.na(previous) & nzchar(previous)]
     keep <- intersect(previous, ids)
     dataset_now <- dataset_choice()
     switched <- !is.null(last_dataset()) && !identical(last_dataset(), dataset_now)
     if (switched && length(previous) > 0 && length(keep) == 0) {
       collection_state$selection_note <- "Selection cleared because the dataset changed."
+      dataset_note_hold(TRUE)
     } else if (switched) {
       collection_state$selection_note <- NULL
+      dataset_note_hold(FALSE)
     }
     last_dataset(dataset_now)
     if (!identical(keep, previous)) pinned_selection(keep)
     updateSelectizeInput(
       session, "cmp_inspect",
-      choices = stats::setNames(ids, labels),
+      choices = choices,
       selected = keep,
       server = TRUE
     )
@@ -1809,8 +1875,11 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   catalogue_choice_labels <- function(ids, rows) {
-    labels <- vapply(ids, function(id) item_display_name(rows, id), character(1))
-    stats::setNames(ids, labels)
+    labels <- vapply(ids, function(id) {
+      if (length(id) != 1 || is.na(id) || !nzchar(id)) return("")
+      item_display_name(rows, id)
+    }, character(1))
+    named_item_choices(ids, labels)
   }
 
   sync_open_chooser <- function(ids) {
@@ -1842,6 +1911,9 @@ register_collection <- function(input, output, session, analysis) {
     index <- input$question_table_rows_selected
     rows <- isolate(filtered_rows())
     if (is.null(index) || !length(index) || all(is.na(index))) {
+      # A dataset change rebuilds the table and the browser reports no rows.
+      # That report is not a user clear, so the note above the table stays.
+      if (isTRUE(dataset_note_hold())) return()
       collection_state$selection_note <- NULL
       if (length(pinned_selection())) pinned_selection(character())
       sync_open_chooser(character())
@@ -1852,7 +1924,10 @@ register_collection <- function(input, output, session, analysis) {
     if (!length(index)) return()
     ids <- unique(as.character(rows$item_id[index]))
     ids <- ids[!is.na(ids) & nzchar(ids)]
-    if (length(ids)) collection_state$selection_note <- NULL
+    if (length(ids)) {
+      collection_state$selection_note <- NULL
+      dataset_note_hold(FALSE)
+    }
     if (!identical(sort(ids), sort(pinned_selection()))) {
       pinned_selection(ids)
       choices <- unique(c(isolate(inspect_choices()), ids))
@@ -1870,7 +1945,10 @@ register_collection <- function(input, output, session, analysis) {
     ids <- as.character(input$cmp_inspect %||% character())
     ids <- unique(ids[!is.na(ids) & nzchar(ids)])
     ids <- intersect(ids, catalogue_ids())
-    if (length(ids)) collection_state$selection_note <- NULL
+    if (length(ids)) {
+      collection_state$selection_note <- NULL
+      dataset_note_hold(FALSE)
+    }
     if (!identical(sort(ids), sort(pinned_selection()))) pinned_selection(ids)
     rows <- isolate(filtered_rows())
     index <- integer()
@@ -1884,18 +1962,21 @@ register_collection <- function(input, output, session, analysis) {
 
   observeEvent(input$cmp_clear_selection, {
     collection_state$selection_note <- NULL
+    dataset_note_hold(FALSE)
     pinned_selection(character())
     ids <- catalogue_ids()
     frame <- filtered_rows()
     labels <- ids
-    if (!is.null(frame) && nrow(frame) && "display_name" %in% names(frame)) {
+    if (!is.null(frame) && nrow(frame) && "display_name" %in% names(frame) && "item_id" %in% names(frame)) {
       named <- stats::setNames(as.character(frame$display_name), as.character(frame$item_id))
-      hit <- as.character(named[ids])
-      missing <- is.na(hit) | !nzchar(hit)
-      hit[missing] <- ids[missing]
-      labels <- hit
+      labels <- as.character(named[ids])
     }
-    updateSelectizeInput(session, "cmp_inspect", choices = stats::setNames(ids, labels), selected = character(), server = TRUE)
+    updateSelectizeInput(
+      session, "cmp_inspect",
+      choices = named_item_choices(ids, labels),
+      selected = character(),
+      server = TRUE
+    )
     DT::selectRows(DT::dataTableProxy("question_table"), NULL)
   }, ignoreInit = TRUE)
 
@@ -2009,7 +2090,22 @@ register_collection <- function(input, output, session, analysis) {
   output$selection_dataset_note <- renderUI({
     note <- collection_state$selection_note
     if (is.null(note) || !nzchar(note %||% "")) return(NULL)
-    p(class = "caveat", note)
+    div(id = "selection-dataset-note", class = "caveat", p(note))
+  })
+  outputOptions(output, "selection_dataset_note", suspendWhenHidden = FALSE)
+
+  output$source_filters_enabled <- renderText({
+    if (identical(dataset_choice(), "reference")) "yes" else "no"
+  })
+  outputOptions(output, "source_filters_enabled", suspendWhenHidden = FALSE)
+
+  output$source_filter_status <- renderUI({
+    if (identical(dataset_choice(), "reference")) return(NULL)
+    p(
+      id = "source-filters-unavailable",
+      class = "upload-note",
+      "Genre, listening, popularity, and year filters are not available for this dataset."
+    )
   })
 
   output$catalogue_import_note <- renderUI({
@@ -2046,7 +2142,7 @@ register_collection <- function(input, output, session, analysis) {
     chosen <- as.character(input$cmp_open_which %||% "")
     if (length(chosen) != 1 || !nzchar(chosen) || !chosen %in% ids) chosen <- ids[[length(ids)]]
     frame <- piece_frame()
-    row <- frame[as.character(frame$item_id) == chosen, , drop = FALSE]
+    row <- frame[rows_where(as.character(frame$item_id) == chosen), , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
     name <- if (nrow(row) && "display_name" %in% names(row) && nzchar(as.character(row$display_name[[1]]) %||% "")) {
       as.character(row$display_name[[1]])
@@ -2120,7 +2216,7 @@ register_collection <- function(input, output, session, analysis) {
     shared <- names(counts)[counts > 1]
     if (!length(shared)) return(NULL)
     notes <- lapply(shared, function(source_id) {
-      rows <- view$records[view$records$source_id == source_id, , drop = FALSE]
+      rows <- view$records[rows_where(as.character(view$records$source_id) == source_id), , drop = FALSE]
       names <- paste(unique(rows$display_name), collapse = ", ")
       alignment <- version_alignment_text(rows)
       eligible <- !startsWith(alignment, "Alignment is not claimed")
@@ -2264,11 +2360,11 @@ register_collection <- function(input, output, session, analysis) {
   filtered_rows <- reactive({
     apply_source_filters(
       apply_text_filter(active_frame(), input$cmp_query %||% ""),
-      genre = input$cmp_genre %||% "",
-      has_listening = isTRUE(input$cmp_has_listening),
-      has_hotttnesss = isTRUE(input$cmp_has_hotttnesss),
-      year_min = input$cmp_year_min,
-      year_max = input$cmp_year_max
+      genre = source_filter_state$genre %||% "",
+      has_listening = isTRUE(source_filter_state$has_listening),
+      has_hotttnesss = isTRUE(source_filter_state$has_hotttnesss),
+      year_min = source_filter_state$year_min,
+      year_max = source_filter_state$year_max
     )
   })
   preset_name <- reactive(input$cmp_preset %||% "distribution")
@@ -2620,7 +2716,7 @@ register_collection <- function(input, output, session, analysis) {
       collection_state$open_message <- "That piece is not in the current filtered set."
       return()
     }
-    row <- frame[as.character(frame$item_id) == id, , drop = FALSE]
+    row <- frame[rows_where(as.character(frame$item_id) == id), , drop = FALSE]
     if (!nrow(row)) {
       collection_state$open_message <- "That piece is not in the current filtered set."
       return()
@@ -2673,7 +2769,7 @@ register_collection <- function(input, output, session, analysis) {
     if (length(chosen) != 1 || !nzchar(chosen) || !chosen %in% ids) chosen <- ids[[length(ids)]]
     ids <- chosen
     frame <- piece_frame()
-    row <- frame[as.character(frame$item_id) == ids, , drop = FALSE]
+    row <- frame[rows_where(as.character(frame$item_id) == ids), , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
     if (identical(label, "No history stored")) {
       collection_state$trajectory <- NULL
@@ -2731,6 +2827,7 @@ register_collection <- function(input, output, session, analysis) {
     question_table_data = question_table_data,
     pinned_selection = pinned_selection,
     saved_menu = saved_menu,
-    dataset_choice = dataset_choice
+    dataset_choice = dataset_choice,
+    source_filter_state = source_filter_state
   )
 }

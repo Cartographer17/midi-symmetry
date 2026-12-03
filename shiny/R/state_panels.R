@@ -180,7 +180,7 @@ state_tab_ui <- function(analysis) {
   }
   choices <- timeline_select_choices(v$states)
   default_id <- if ("preservation_aaaa" %in% v$states$song_id) "preservation_aaaa" else v$states$song_id[1]
-  default_wins <- window_choice_values(v$states$window_index[v$states$song_id == default_id])
+  default_wins <- window_choice_values(v$states$window_index[rows_where(v$states$song_id == default_id)])
   tagList(
     tags$details(
       tags$summary("How to read this timeline"),
@@ -372,7 +372,7 @@ transitions_tab_ui <- function(analysis) {
     default_id <- as.character(v$states$song_id[1])
   }
   default_wins <- if (!is.null(v$states) && nrow(v$states) > 0) {
-    window_choice_values(v$states$window_index[v$states$song_id == default_id])
+    window_choice_values(v$states$window_index[rows_where(v$states$song_id == default_id)])
   } else {
     character()
   }

@@ -458,7 +458,7 @@ transcription_context <- function(df, measurement, text = "") {
   qual <- timing_qualification(filtered, measurement)
   sources <- unique(as.character(filtered$source_id))
   pair_rows <- lapply(sources, function(source_id) {
-    block <- filtered[!is.na(filtered$source_id) & as.character(filtered$source_id) == source_id, , drop = FALSE]
+    block <- filtered[rows_where(!is.na(filtered$source_id) & as.character(filtered$source_id) == source_id), , drop = FALSE]
     methods <- unique(block$pair_method)
     if (nrow(block) < 2 || length(methods) < 2) {
       return(tibble::tibble(
@@ -481,8 +481,8 @@ transcription_context <- function(df, measurement, text = "") {
     for (i in seq_along(methods)) {
       for (j in seq_along(methods)) {
         if (j <= i) next
-        a_rows <- block[block$pair_method == methods[[i]], , drop = FALSE]
-        b_rows <- block[block$pair_method == methods[[j]], , drop = FALSE]
+        a_rows <- block[rows_where(!is.na(block$pair_method) & block$pair_method == methods[[i]]), , drop = FALSE]
+        b_rows <- block[rows_where(!is.na(block$pair_method) & block$pair_method == methods[[j]]), , drop = FALSE]
         ambiguous <- nrow(a_rows) != 1L || nrow(b_rows) != 1L
         diff <- NA_real_
         if (!ambiguous && isTRUE(qual$interpret)) {
@@ -557,7 +557,7 @@ relationship_context <- function(df, x, y, text = "") {
   rows$rel_y <- suppressWarnings(as.numeric(rows[[y]]))
   rows$pair_status <- ifelse(is.finite(rows$rel_x) & is.finite(rows$rel_y), "both recorded", "unavailable")
   ids <- preset_ids(rows)
-  finite <- rows[rows$pair_status == "both recorded", , drop = FALSE]
+  finite <- rows[rows_where(!is.na(rows$pair_status) & rows$pair_status == "both recorded"), , drop = FALSE]
   qual <- timing_qualification(filtered, c(x, y))
   assoc <- if (isTRUE(qual$interpret)) {
     structural_association(tibble::tibble(x = finite$rel_x, y = finite$rel_y), "x", "y")

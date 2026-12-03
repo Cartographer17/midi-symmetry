@@ -49,30 +49,43 @@ source_inventory <- function(df) {
 
 SOURCE_NOT_AVAILABLE <- "not available for this dataset"
 
+# which() drops NA, so a missing comparison cannot insert an all-NA row.
+rows_where <- function(keep) {
+  if (is.null(keep) || !length(keep)) return(integer())
+  which(keep)
+}
+
 apply_source_filters <- function(df, genre = "", has_listening = FALSE, has_hotttnesss = FALSE,
                                  year_min = NULL, year_max = NULL) {
-  if (is.null(df) || !nrow(df) || !is_reference_corpus(df)) return(df)
-  genre <- as.character(genre %||% "")
-  if (length(genre) == 1 && nzchar(genre) && !identical(genre, "all") && "genre" %in% names(df)) {
-    df <- df[as.character(df$genre) == genre, , drop = FALSE]
+  if (is.null(df) || !nrow(df)) return(df)
+  if (is_reference_corpus(df)) {
+    genre <- as.character(genre %||% "")
+    if (length(genre) == 1 && nzchar(genre) && !identical(genre, "all") && "genre" %in% names(df)) {
+      vals <- as.character(df$genre)
+      df <- df[rows_where(!is.na(vals) & vals == genre), , drop = FALSE]
+    }
+    if (nrow(df) && isTRUE(has_listening) && "play_count" %in% names(df)) {
+      vals <- safe_numeric_column(df$play_count, nrow(df))
+      df <- df[rows_where(is.finite(vals)), , drop = FALSE]
+    }
+    if (nrow(df) && isTRUE(has_hotttnesss) && "song_hotttnesss" %in% names(df)) {
+      vals <- safe_numeric_column(df$song_hotttnesss, nrow(df))
+      df <- df[rows_where(is.finite(vals)), , drop = FALSE]
+    }
+    ymin <- suppressWarnings(as.numeric(year_min %||% NA_real_))
+    ymax <- suppressWarnings(as.numeric(year_max %||% NA_real_))
+    bounds <- (length(ymin) == 1 && is.finite(ymin)) || (length(ymax) == 1 && is.finite(ymax))
+    if ("year" %in% names(df) && nrow(df) && bounds) {
+      vals <- safe_numeric_column(df$year, nrow(df))
+      keep <- is.finite(vals) & vals > 0
+      if (length(ymin) == 1 && is.finite(ymin)) keep <- keep & vals >= ymin
+      if (length(ymax) == 1 && is.finite(ymax)) keep <- keep & vals <= ymax
+      df <- df[rows_where(keep), , drop = FALSE]
+    }
   }
-  if (isTRUE(has_listening) && "play_count" %in% names(df)) {
-    vals <- safe_numeric_column(df$play_count, nrow(df))
-    df <- df[is.finite(vals), , drop = FALSE]
-  }
-  if (isTRUE(has_hotttnesss) && "song_hotttnesss" %in% names(df)) {
-    vals <- safe_numeric_column(df$song_hotttnesss, nrow(df))
-    df <- df[is.finite(vals), , drop = FALSE]
-  }
-  ymin <- suppressWarnings(as.numeric(year_min %||% NA_real_))
-  ymax <- suppressWarnings(as.numeric(year_max %||% NA_real_))
-  bounds <- (length(ymin) == 1 && is.finite(ymin)) || (length(ymax) == 1 && is.finite(ymax))
-  if ("year" %in% names(df) && nrow(df) && bounds) {
-    vals <- safe_numeric_column(df$year, nrow(df))
-    keep <- is.finite(vals) & vals > 0
-    if (length(ymin) == 1 && is.finite(ymin)) keep <- keep & vals >= ymin
-    if (length(ymax) == 1 && is.finite(ymax)) keep <- keep & vals <= ymax
-    df <- df[keep, , drop = FALSE]
+  if (!is.null(df) && nrow(df) && "item_id" %in% names(df)) {
+    ids <- as.character(df$item_id)
+    df <- df[rows_where(!is.na(ids) & nzchar(ids)), , drop = FALSE]
   }
   df
 }
