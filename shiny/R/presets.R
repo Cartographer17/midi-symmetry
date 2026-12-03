@@ -275,14 +275,15 @@ transform_peak_scores <- function(states) {
   peaks
 }
 
-history_for_row <- function(row) {
-  item_id <- as.character(row$item_id[[1]])
-  display <- row$display_name[[1]]
-  if (is.null(display) || length(display) == 0 || is.na(display) || !nzchar(display)) display <- item_id
+history_rows_template <- function(rows) {
+  ids <- as.character(rows$item_id)
+  display <- as.character(rows$display_name)
+  unnamed <- is.na(display) | !nzchar(display)
+  display[unnamed] <- ids[unnamed]
   base <- tibble::tibble(
-    item_id = item_id,
-    display_name = as.character(display),
-    source_id = as.character(row$source_id[[1]] %||% NA_character_),
+    item_id = ids,
+    display_name = display,
+    source_id = as.character(rows$source_id),
     history_status = "No state history is stored for this piece.",
     n_windows = NA_integer_,
     coverage = NA_real_,
@@ -293,9 +294,13 @@ history_for_row <- function(row) {
     longest_confirmed_run = NA_integer_,
     membership_changes = NA_integer_,
     membership_note = "unknown",
-    timing_source = if ("timing_source" %in% names(row)) as.character(row$timing_source[[1]]) else NA_character_
+    timing_source = if ("timing_source" %in% names(rows)) as.character(rows$timing_source) else NA_character_
   )
-  base <- bind_cols(base, as_tibble_row(transform_peak_scores(NULL)))
+  bind_cols(base, as_tibble_row(transform_peak_scores(NULL)))
+}
+
+history_for_row <- function(row) {
+  base <- history_rows_template(row)
   dir <- row$bundle_dir[[1]] %||% NA_character_
   if (length(dir) != 1 || is.na(dir) || !nzchar(dir) || !dir.exists(dir)) return(base)
   states <- tryCatch(
@@ -339,7 +344,9 @@ history_context <- function(df, text = "") {
   if (!"source_id" %in% names(filtered)) filtered$source_id <- NA_character_
   if (!"display_name" %in% names(filtered)) filtered$display_name <- filtered$item_id
   if (!"bundle_dir" %in% names(filtered)) filtered$bundle_dir <- NA_character_
-  rows <- dplyr::bind_rows(lapply(seq_len(nrow(filtered)), function(i) history_for_row(filtered[i, , drop = FALSE])))
+  rows <- history_rows_template(filtered)
+  has_bundle <- which(!is.na(filtered$bundle_dir) & nzchar(filtered$bundle_dir))
+  for (i in has_bundle) rows[i, ] <- history_for_row(filtered[i, , drop = FALSE])
   ids <- preset_ids(rows)
   list(
     ok = TRUE,
@@ -390,26 +397,31 @@ transcription_context <- function(df, measurement, text = "") {
   filtered$pair_method <- method_label(if ("transcription_method" %in% names(filtered)) filtered$transcription_method else NA)
   filtered$pair_score <- suppressWarnings(as.numeric(filtered[[measurement]]))
   qual <- timing_qualification(filtered, measurement)
-  sources <- unique(as.character(filtered$source_id))
-  pair_rows <- lapply(sources, function(source_id) {
-    block <- filtered[!is.na(filtered$source_id) & as.character(filtered$source_id) == source_id, , drop = FALSE]
-    methods <- unique(block$pair_method)
-    if (nrow(block) < 2 || length(methods) < 2) {
-      return(tibble::tibble(
-        item_id = paste0("pair-", source_id),
-        source_id = source_id,
-        piece_a = paste(block$display_name, collapse = "; "),
-        piece_b = NA_character_,
-        method_a = paste(unique(block$pair_method), collapse = "; "),
-        method_b = NA_character_,
-        difference = NA_real_,
-        pair_status = "No second transcription method is available for this recording.",
-        item_id_a = paste(as.character(block$item_id), collapse = "; "),
-        item_id_b = NA_character_,
-        open_a = NA_character_,
-        open_b = NA_character_
-      ))
-    }
+  source_ids <- as.character(filtered$source_id)
+  sources <- unique(source_ids)
+  source_rows <- split(seq_len(nrow(filtered)), match(source_ids, sources))
+  source_rows <- unname(source_rows[as.character(seq_along(sources))])
+  source_rows[is.na(sources)] <- list(integer())
+  methods_by_source <- lapply(source_rows, function(indices) unique(filtered$pair_method[indices]))
+  solo <- lengths(methods_by_source) < 2L
+  rows_without_pair <- if (any(solo)) tibble::tibble(
+    item_id = paste0("pair-", sources[solo]),
+    source_id = sources[solo],
+    piece_a = vapply(source_rows[solo], function(indices) paste(filtered$display_name[indices], collapse = "; "), character(1)),
+    piece_b = NA_character_,
+    method_a = vapply(methods_by_source[solo], paste, character(1), collapse = "; "),
+    method_b = NA_character_,
+    difference = NA_real_,
+    pair_status = "No second transcription method is available for this recording.",
+    item_id_a = vapply(source_rows[solo], function(indices) paste(filtered$item_id[indices], collapse = "; "), character(1)),
+    item_id_b = NA_character_,
+    open_a = NA_character_,
+    open_b = NA_character_
+  ) else NULL
+  pair_rows <- lapply(which(!solo), function(source_index) {
+    source_id <- sources[[source_index]]
+    block <- filtered[source_rows[[source_index]], , drop = FALSE]
+    methods <- methods_by_source[[source_index]]
     methods <- sort(methods)
     pairs <- list()
     for (i in seq_along(methods)) {
@@ -450,7 +462,8 @@ transcription_context <- function(df, measurement, text = "") {
     }
     dplyr::bind_rows(pairs)
   })
-  rows <- dplyr::bind_rows(pair_rows)
+  rows <- dplyr::bind_rows(rows_without_pair, pair_rows)
+  rows <- rows[order(match(rows$source_id, sources)), , drop = FALSE]
   ids <- preset_ids(rows)
   list(
     ok = TRUE,
