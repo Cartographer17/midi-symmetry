@@ -36,13 +36,26 @@ Live audio transcription inside the app is off. Installing a transcription packa
 
 On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
 
+## Questions on Across songs
+
+The Across songs tab asks one question at a time. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, the table, and the download for a question are the same set of rows. A missing value stays missing.
+
+1. **How are the scores spread across groups?** Boxes and a cumulative curve, with counts, medians, and the interquartile range. One group is a summary, not a comparison of a group with itself.
+2. **Which pieces sit at opposite ends of length and density?** You set the length cutoff, the density cutoff, and how many extremes to keep. Pieces without a length or a density are counted and left off both lists.
+3. **What local histories are actually stored?** Coverage, the share of windows with a recorded active count, the longest run of a recorded active label, and membership changes come from that piece's own state and transition files. A piece with no files is marked as having no history. Unsupported counts stay unknown. Window numbers are not compared across pieces. Eight windows divide each piece's own note span. Membership changes are the factorized occupy field. They are not the legacy transition label and not the generic whole-song `B_t` baseline. The per-group `B_g,t = C·D` series is a separate construction from that baseline.
+4. **Where do transcriptions of one recording disagree?** Pairs need a shared source id and two method labels. A recording with only one method is listed as unavailable. The difference is a song-level score, not a window-number comparison. Disagreement is not ground truth.
+5. **How do two measurements move together?** Pearson r and Spearman rho are supporting summaries of the pieces that have both values. They are not a headline result. The full reference scatter remains the 2,481-row association.
+6. **What do the listening proxies show?** Hotttnesss and play count are historical proxies, not individual preference. Missing proxies stay unknown. Imported pieces are not joined to those fields.
+
+The scored reference extract is 2,481 track rows and 2,307 distinct MIDI hashes.
+
 ## What the app compares
 
 Across songs has two layers.
 
 The structural scatter is the full reference table. An uploaded MIDI is drawn as an overlay and is not included in the pair count, Pearson r, or Spearman rho.
 
-The comparison below it is the active dataset. Choose the reference corpus or an imported collection, a measurement, two groups, and an optional text filter. The distribution, the usable observation counts, the two medians, their difference (group B minus group A), the piece table, and the measurement download all use that filtered set. Sorting the table does not change the set. The table's own search box is off so it cannot drift from the filter.
+The comparison below it follows the question chosen at the top of the tab. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. For the spread question, the boxes, the cumulative curve, the usable observation counts, the medians, the interquartile range, the piece table, and the measurement download all use that filtered set. Sorting the table does not change the set. The table's own search box is off so it cannot drift from the filter. Side-by-side rows and analysis files stay unavailable until pieces that can supply them are selected. A download does not write an empty file.
 
 Selecting pieces for a side-by-side comparison, or opening one piece in Symmetry state and Transitions, does not change the two groups. Reference-corpus rows are summaries. They do not have per-piece state files. A ready collection item loads through the same bundle reader as a one-file analysis, and the screen labels it newly processed, imported, cached, or reference.
 
