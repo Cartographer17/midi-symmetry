@@ -4,6 +4,7 @@ test_that("the app opens on Song list and keeps a window selected across section
   expect_match(html, "Occupation analysis", fixed = TRUE)
   expect_match(html, "Continuation analysis", fixed = TRUE)
   expect_match(html, "Transform results", fixed = TRUE)
+  expect_match(html, "Analyzer kit", fixed = TRUE)
   expect_match(html, "Combined data viewer", fixed = TRUE)
   expect_match(html, "User guide", fixed = TRUE)
   expect_match(html, "Open occupation", fixed = TRUE)
@@ -110,6 +111,77 @@ test_that("selecting a song does not rebuild the piece table", {
     expect_identical(collection_api$question_table_data(), before)
     expect_equal(length(collection_api$pinned_selection()), 1L)
     expect_true(nzchar(collection_api$pinned_selection()))
+    held <- collection_api$pinned_selection()
+    catalogue <- collection_api$question_table_data()
+    for (question in c("contrasts", "histories", "transcriptions", "relationships", "listening", "distribution")) {
+      session$setInputs(cmp_preset = question)
+      session$flushReact()
+      expect_identical(collection_api$pinned_selection(), held)
+      expect_identical(collection_api$question_table_data(), catalogue)
+    }
+    session$setInputs(cmp_clear_selection = 1L)
+    session$flushReact()
+    expect_equal(length(collection_api$pinned_selection()), 0L)
+    session$setInputs(cmp_preset = "histories")
+    session$flushReact()
+    expect_equal(length(collection_api$pinned_selection()), 0L)
+    expect_identical(collection_api$question_table_data(), catalogue)
+  })
+})
+
+test_that("grouped demo walks from the song list through export without losing the selection", {
+  zip <- file.path(shiny_dir, "data", "collections", "grouped-demo.zip")
+  skip_if(!file.exists(zip), "grouped demo is not bundled")
+  testServer(server, {
+    session$setInputs(
+      saved_analysis = normalizePath(zip, mustWork = TRUE),
+      data_source = "collection",
+      cmp_dataset = "collection",
+      cmp_preset = "distribution",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_query = ""
+    )
+    session$flushReact()
+    session$setInputs(saved_analysis = normalizePath(zip, mustWork = TRUE))
+    session$flushReact()
+    session$flushReact()
+    ids <- collection_api$inspect_choices()
+    expect_true(any(grepl("sample-|maestro", ids)))
+    session$setInputs(question_table_rows_selected = 1L)
+    session$flushReact()
+    session$flushReact()
+    one <- collection_api$pinned_selection()
+    expect_equal(length(one), 1L)
+    session$setInputs(cmp_open_history = 1L)
+    session$flushReact()
+    session$flushReact()
+    expect_true(isTRUE(collection_api$using_item()) || identical(collection_api$collection_state$history_focus, "states"))
+    session$setInputs(window_index = "3", main_nav = "Continuation analysis")
+    session$flushReact()
+    expect_equal(selected_window_index(), 3L)
+    transform_html <- paste(as.character(output$transform_song), collapse = "\n")
+    expect_true(grepl("Per-group|Not available|B rotation", transform_html))
+    several <- ids[seq_len(min(2L, length(ids)))]
+    session$setInputs(cmp_inspect = several)
+    session$flushReact()
+    session$flushReact()
+    expect_true(all(several %in% collection_api$pinned_selection()))
+    catalogue <- collection_api$question_table_data()
+    compared <- paste(as.character(output$selected_vs_dataset), collapse = "\n")
+    expect_match(compared, "Selected songs compared with the active dataset", fixed = TRUE)
+    expect_true(all(vapply(several, function(id) grepl(id, compared, fixed = TRUE), logical(1))))
+    for (question in c("contrasts", "histories", "transcriptions", "relationships", "listening", "distribution")) {
+      session$setInputs(cmp_preset = question)
+      session$flushReact()
+      expect_true(all(several %in% collection_api$pinned_selection()))
+      expect_identical(collection_api$question_table_data(), catalogue)
+    }
+    viewer <- paste(as.character(output$viewer_table), collapse = "\n")
+    expect_true(nzchar(viewer))
+    exported <- output$cmp_export
+    expect_true(file.exists(exported))
+    names <- utils::unzip(exported, list = TRUE)$Name
+    expect_true("collection_manifest.json" %in% names || "question.csv" %in% names)
   })
 })
 

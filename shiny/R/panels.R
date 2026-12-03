@@ -353,9 +353,9 @@ analysis_tab_ui <- function() {
     ),
     p(
       class = "ms-prose",
-      "This page is score × popularity. Structural comparisons across songs are on the ",
-      strong("Across songs"),
-      " tab (Module 3 — Across-Song Relationship Explorer)."
+      "This page is score × popularity. Structural comparisons across songs are on ",
+      strong("Analyzer kit"),
+      " (Module 3 — Across-Song Relationship Explorer)."
     ),
     bslib::card(
       class = "mb-3",

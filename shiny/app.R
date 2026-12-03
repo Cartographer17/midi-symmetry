@@ -57,6 +57,7 @@ ui <- page_navbar(
   nav_panel("Occupation analysis", song_history_ui(analysis)),
   nav_panel("Continuation analysis", continuation_ui(analysis)),
   nav_panel("Transform results", transform_results_ui(analysis)),
+  nav_panel("Analyzer kit", analyzer_section_ui(analysis)),
   nav_panel("Combined data viewer", combined_viewer_ui()),
   nav_menu(
     "User guide",
@@ -431,7 +432,7 @@ server <- function(input, output, session) {
     if (!is.null(collection_api$collection_state$open_message) && nzchar(collection_api$collection_state$open_message)) {
       return(collection_api$collection_state$open_message)
     }
-    "Open one ready item from Across songs."
+    "Open one ready item from Song list & import."
   })
 
   states_sel <- reactive({
@@ -535,7 +536,7 @@ server <- function(input, output, session) {
       ))
     }
     if (identical(input$data_source, "collection")) {
-      return(p("Open one ready item from Across songs."))
+      return(p("Open one ready item from Song list & import."))
     }
     NULL
   })
@@ -562,7 +563,7 @@ server <- function(input, output, session) {
       ))
     }
     if (identical(input$data_source, "collection")) {
-      return(p("Open one ready item from Across songs."))
+      return(p("Open one ready item from Song list & import."))
     }
     NULL
   })

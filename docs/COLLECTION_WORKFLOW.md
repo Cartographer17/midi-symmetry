@@ -38,19 +38,20 @@ On shinyapps.io the one-file MIDI control is hidden. That host does not run the 
 
 ## Working views
 
-The app opens on Across songs. The reference corpus is already loaded. Three views do the work:
+The app opens on Song list & import. The reference corpus is already loaded. Saved analyses load a bundled demo collection without an upload. The song list and the Open candidates follow the active dataset and the text filter. They do not follow the Analyzer kit question. Changing the question keeps the selected songs. Clear selection removes them.
 
-- **Across songs** chooses one question about the comparison dataset. The piece you open is separate from that dataset.
-- **Song history** shows the selected piece. A prepared item uses its state and transition files. A reference song uses its older stored window trajectory. That trajectory is quarter-note beats along the song's own windows. It is not the state and transition history. A symmetry value with no note onsets is marked.
-- **Window details** keeps the window selected in Song history and gives a short reading of it.
+- **Song list & import** is the catalogue: dataset, saved analyses, import, text filter, and a table that reports whether each song has a state history, an older window trajectory, or no history. Select songs there. Open occupation opens one song.
+- **Occupation analysis** shows that song. A prepared item uses its state and transition files. A reference song uses its older stored window trajectory. That trajectory is quarter-note beats along the song's own windows. It is not the state and transition history. A symmetry value with no note onsets is marked.
+- **Continuation analysis** keeps the window selected in Occupation analysis. Continuation is unobserved at the first window. A trajectory-only song says continuation is unavailable.
+- **Transform results** shows that song's stored per-group `B_g,t = C·D` series. A missing series is marked not available. It is not the legacy transition label and not the generic whole-song `B_t` baseline.
+- **Analyzer kit** asks one question at a time about the active dataset and compares the selected songs with that dataset. Plots, counts, and the question download are the same set of rows. A missing value stays missing.
+- **Combined data viewer** shows structural measurements, transform fields, and metadata for the selected songs. A missing field reads "not stored for this piece". Export follows that selection. When the songs have stored files, the ZIP is a collection you can reopen with Prepared collection import.
 
-Overview, algorithms, scores, validation, and the older popularity studies are under Methods & data.
+Overview, algorithms, scores, validation, and the older popularity studies are under User guide.
 
-Export saves the question's table. When pieces are selected, it also writes a collection ZIP. Reopen that ZIP with Prepared collection import. The ZIP keeps each item's id, source, group, and any state and transition files that were stored.
+## Questions in Analyzer kit
 
-## Questions on Across songs
-
-The Across songs tab asks one question at a time. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, the table, and the download for a question are the same set of rows. A missing value stays missing.
+Analyzer kit asks one question at a time. The dataset and the text filter live on Song list & import. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, and the question download are the same set of rows. A missing value stays missing. The selected songs stay selected when the question changes.
 
 1. **How are the scores spread across groups?** Boxes and a cumulative curve, with counts, medians, and the interquartile range. One group is a summary, not a comparison of a group with itself.
 2. **Which pieces sit at opposite ends of length and density?** You set the length cutoff, the density cutoff, and how many extremes to keep. Pieces without a length or a density are counted and left off both lists.
@@ -63,13 +64,13 @@ The scored reference extract is 2,481 track rows and 2,307 distinct MIDI hashes.
 
 ## What the app compares
 
-Across songs has two layers.
+Analyzer kit has two layers.
 
-The structural scatter is the full reference table. An uploaded MIDI is drawn as an overlay and is not included in the pair count, Pearson r, or Spearman rho.
+The structural scatter is the full reference table for the relationship question. An uploaded MIDI is drawn as an overlay and is not included in the pair count, Pearson r, or Spearman rho.
 
-The comparison below it follows the question chosen at the top of the tab. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. The piece selector, the measurement download, the side-by-side rows, the analysis files, and Open in Modules 1 and 2 use the pieces in the question that is on screen. For the spread question, the boxes and the cumulative curve use the same rows, and both stay blank when a beat or bar score meets an assumed default grid. Sorting a table does not change its row set. The table's own search box is off so it cannot drift from the filter. Side-by-side rows and analysis files stay unavailable until pieces that can supply them are selected. A download does not write an empty file. A transcription pair with more than one item for a method is marked ambiguous and keeps every compared item id.
+The question on screen uses the active dataset after the text filter. Group A and group B apply to the spread question. For that question, the boxes and the cumulative curve use the same rows, and both stay blank when a beat or bar score meets an assumed default grid. The song list does not follow the question. Open occupation uses the song selected in the catalogue. A download does not write an empty file. Export on Combined data viewer writes the selected songs. A transcription pair with more than one item for a method is marked ambiguous and keeps every compared item id.
 
-Selecting pieces for a side-by-side comparison, or opening one piece in Symmetry state and Transitions, does not change the two groups. Reference-corpus rows are summaries. They do not have per-piece state files. A ready collection item loads through the same bundle reader as a one-file analysis, and the screen labels it newly processed, imported, cached, or reference.
+Selecting songs, or opening one song in Occupation analysis and Continuation analysis, does not change the two groups. Reference-corpus rows are summaries. They do not have per-piece state files. A ready collection item loads through the same bundle reader as a one-file analysis, and the screen labels it newly processed, imported, cached, or reference.
 
 On the reference corpus the useful group contrast is genre. Rock and Pop are the default. Blank genre is not a group. Counts below are usable finite observations for the selected measurement, not a claim about every row in the extract.
 
@@ -133,8 +134,8 @@ The directory is about 8 MB, most of it the song table and the existing validati
 
 ## Presenter path
 
-1. Import a prepared collection ZIP from the data-source control, or stay on the reference corpus.
-2. On Across songs, read the measurement definition, then compare two groups. For the corpus, start with Rock and Pop.
-3. Read the observation counts, the two medians, and the median difference. Open the piece table under the plot and confirm it is the same set.
-4. Select one ready collection item and open it. Symmetry state and Transitions show that item's own windows. The group medians stay put.
-5. Select several items and download the measurement table. For collection items, also download their analysis files.
+1. Open Song list & import. Stay on the reference corpus, or choose Grouped demo under Saved analyses.
+2. Select one song and click Open occupation. Occupation analysis and Continuation analysis show that song. A reference song opens its stored window trajectory. A Grouped demo song opens its state and transition files.
+3. Open Transform results for that song's per-group `B_g,t`, or the not-available notice when the song has no state files.
+4. Return to the song list, select several songs, and open Analyzer kit. Read the comparison with the dataset, then change the question. The selection stays. For the corpus, start the spread question with Rock and Pop.
+5. Open Combined data viewer, choose columns, and export. The file follows the selected songs.

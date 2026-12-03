@@ -84,12 +84,14 @@ removed when the session ends. They are not a second committed corpus.
 
 ## Tabs
 
-**Symmetry state**
+The app opens on **Song list & import**. **Occupation analysis** and **Continuation analysis** show the opened song. **Transform results** shows that song's stored per-group `B_g,t = C·D` series. **Analyzer kit** asks one question about the active dataset and compares the selected songs with it. **Combined data viewer** exports the selection. The song list follows the dataset and the text filter, not the question.
+
+**User guide**
 
 1. **Overview** — occupy vs continuation, the three explorers, classification at a glance
-2. **Symmetry state** — Module 1, Local Symmetry Explorer (“What mathematical structure is present here?”). One timeline and one `window_index`.
-3. **Transitions** — Module 2, Symmetry Dynamics Explorer (“How does structure evolve through the song?”). Factorized occupy/continuation transitions, plus legacy `transition_type` labeled as compatibility.
-4. **Across songs** — Module 3, Across-Song Relationship Explorer (“What patterns and relationships appear across many songs?”). Structural scatter, separate from score × popularity.
+2. **Occupation analysis** — Module 1, Local Symmetry Explorer (“What mathematical structure is present here?”). One timeline and one `window_index`.
+3. **Continuation analysis** — Module 2, Symmetry Dynamics Explorer (“How does structure evolve through the song?”). Factorized occupy/continuation transitions, plus legacy `transition_type` labeled as compatibility.
+4. **Analyzer kit** — Module 3, Across-Song Relationship Explorer (“What patterns and relationships appear across many songs?”). Structural scatter, separate from score × popularity.
 5. **Validation** — CORE / USEFUL WITH CONDITIONS / EXPLORATORY / DROP-COMPAT from the findings excerpt
 6. **Algorithms** — necklace occupy, sequential T/I, renamed distributional PC metrics, `B_g,t = C·D`
 7. **Scores** — sequential 16–17 plus the 15 song-level scores with verdicts (`R_s`/`P_s` demoted)
@@ -97,7 +99,7 @@ removed when the session ends. They are not a second committed corpus.
 **Earlier corpus studies** (menu, with banners)
 
 8. **Data / popularity** — LMD × MSD join, sample N, popularity fields
-9. **Popularity analysis** — Pearson/Spearman, FDR, OLS; score × popularity only, separate from the Across songs scatter
+9. **Popularity analysis** — Pearson/Spearman, FDR, OLS; score × popularity only, separate from the Analyzer kit scatter
 10. **Windows (generic B_t)** — production mean-of-priors baseline, not a section detector
 11. **Studies A–I** — saved descriptive/correlation/genre/PCA tables
 

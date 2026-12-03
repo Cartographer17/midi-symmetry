@@ -496,7 +496,7 @@ test_that("side-by-side and analysis downloads stay closed until a selection exi
   html <- paste(as.character(collection_comparison_ui(analysis)), collapse = "\n")
   viewer <- paste(as.character(combined_viewer_ui()), collapse = "\n")
   expect_match(viewer, "output.export_ready", fixed = TRUE)
-  expect_match(viewer, "This question has no rows to export.", fixed = TRUE)
+  expect_match(viewer, "Select one or more songs before exporting.", fixed = TRUE)
   expect_match(html, "Open occupation", fixed = TRUE)
   expect_match(viewer, "Prepared collection import", fixed = TRUE)
   empty <- side_export_ready(list(ok = TRUE, side = tibble::tibble()))
@@ -586,12 +586,12 @@ test_that("an unopened collection halts Modules 1 and 2, and a ready item downlo
     expect_false(isTRUE(collection_api$using_item()))
     expect_error(
       states_sel(),
-      "Open one ready item from Across songs.",
+      "Open one ready item from Song list & import.",
       class = "shiny.silent.error"
     )
     expect_error(
       trans_sel(),
-      "Open one ready item from Across songs.",
+      "Open one ready item from Song list & import.",
       class = "shiny.silent.error"
     )
 

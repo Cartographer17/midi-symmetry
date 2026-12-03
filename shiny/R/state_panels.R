@@ -58,7 +58,7 @@ overview_tab_ui <- function(analysis) {
           tags$li(
             strong("Module 3 — Across-Song Relationship Explorer."),
             " What patterns and relationships appear across many songs?",
-            " Tab: ", strong("Across songs"),
+            " Tab: ", strong("Analyzer kit"),
             " (structural scatter). Legacy Part 1 → Popularity analysis is the separate score × popularity view."
           )
         )
@@ -291,7 +291,14 @@ continuation_ui <- function(analysis) {
 transform_results_ui <- function(analysis) {
   tagList(
     h2("Transform results"),
-    p("Per-group B_g,t = C·D is the factorized occupy or continuation series. It is not the legacy transition label and not the generic whole-song B_t baseline."),
+    p("Per-group B_g,t = C·D is the factorized series for one group. It is not the legacy transition label and not the generic whole-song B_t baseline."),
+    uiOutput("transform_song")
+  )
+}
+
+analyzer_section_ui <- function(analysis) {
+  tagList(
+    h2("Analyzer kit"),
     analyzer_kit_ui(analysis)
   )
 }
@@ -299,7 +306,7 @@ transform_results_ui <- function(analysis) {
 combined_viewer_ui <- function() {
   tagList(
     h2("Combined data viewer"),
-    p("This table is the active question. Pick columns, then export. A collection ZIP of the selected songs can be reopened with Prepared collection import."),
+    p("This table is the songs selected in Song list & import. A missing value is marked not stored for this piece. Export follows that selection."),
     selectInput("viewer_cols", "Columns", choices = NULL, multiple = TRUE),
     DT::DTOutput("viewer_table"),
     conditionalPanel(
@@ -308,9 +315,9 @@ combined_viewer_ui <- function() {
     ),
     conditionalPanel(
       condition = "output.export_ready != 'TRUE'",
-      p(class = "upload-note", "This question has no rows to export.")
+      p(class = "upload-note", "Select one or more songs before exporting.")
     ),
-    p(class = "upload-note", "Export saves this question's table. Selected pieces are added as a collection ZIP. Reopen that ZIP with Prepared collection import.")
+    p(class = "upload-note", "Export writes the selected songs. When those songs have stored files, the ZIP is a collection you can reopen with Prepared collection import.")
   )
 }
 
@@ -324,8 +331,10 @@ user_guide_ui <- function() {
       tags$li("Select one song in Selected pieces. The line under Open occupation says whether that song has a state history, a stored window trajectory, or no history."),
       tags$li("Click Open occupation. Pick a window in the Window menu."),
       tags$li("Click Continuation analysis. The same window stays selected. If the song has only a stored trajectory, continuation says it is unavailable."),
-      tags$li("Open Transform results. Leave Question on the spread question, or choose another. The chart uses the songs in the active dataset."),
-      tags$li("Open Combined data viewer. Choose columns if you want a narrower table, then click Export.")
+      tags$li("Open Transform results to see that song's per-group B_g,t. If the song has no state files, the screen says not available."),
+      tags$li("Return to Song list & import and select several songs."),
+      tags$li("Open Analyzer kit. Change Question. The songs selected on Song list stay selected."),
+      tags$li("Open Combined data viewer. Choose columns, then click Export.")
     ),
     p("Saved analyses are bundled collections. A prepared ZIP is an import. One-file MIDI or audio processing runs only in a local engine and is unavailable on the hosted app. Live audio transcription is off."),
     p("An assumed tempo is not a recovered tempo. Beat and bar scores are withheld when a song in the question uses an assumed default grid."),

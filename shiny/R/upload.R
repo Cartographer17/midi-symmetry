@@ -60,7 +60,7 @@ researcher_source_ui <- function() {
       p(
         class = "upload-note mb-2",
         "Built-in examples are the committed timelines and the 2,481-row corpus. ",
-        "Uploaded MIDI applies to Symmetry state, Transitions, and Across songs."
+        "Uploaded MIDI applies to Occupation analysis, Continuation analysis, and the song list."
       ),
       conditionalPanel(
         condition = "input.data_source == 'upload' && !output.on_shinyapps",

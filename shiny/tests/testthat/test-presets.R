@@ -178,7 +178,7 @@ test_that("presets render for the reference corpus and a demo collection", {
   })
 })
 
-test_that("the selector and the measurement download follow the active question", {
+test_that("the song list stays the catalogue while the measurement download follows the question", {
   testServer(server, {
     session$setInputs(
       data_source = "builtin",
@@ -194,23 +194,19 @@ test_that("the selector and the measurement download follow the active question"
     )
     session$flushReact()
     session$flushReact()
+    catalogue <- sort(collection_api$inspect_choices())
     dist <- collection_api$preset_state()
     dist_ids <- sort(dist$table_ids)
-    expect_equal(sort(collection_api$inspect_choices()), dist_ids)
+    expect_gt(length(catalogue), length(dist_ids))
     dist_file <- readr::read_csv(output$cmp_dl_measurements, show_col_types = FALSE, guess_max = Inf)
     expect_equal(sort(dist_file$item_id), dist_ids)
     expect_equal(nrow(dist_file), 491L)
 
-    session$setInputs(cmp_preset = "relationships")
+    session$setInputs(cmp_preset = "histories")
     session$flushReact()
     session$flushReact()
-    rel <- collection_api$preset_state()
-    rel_ids <- sort(rel$table_ids)
-    expect_gt(length(rel_ids), length(dist_ids))
-    expect_equal(sort(collection_api$inspect_choices()), rel_ids)
-    rel_file <- readr::read_csv(output$cmp_dl_measurements, show_col_types = FALSE, guess_max = Inf)
-    expect_equal(sort(rel_file$item_id), rel_ids)
-    expect_equal(sort(preset_export_frame(rel)$item_id), rel_ids)
+    expect_identical(sort(collection_api$inspect_choices()), catalogue)
+    expect_true(isTRUE(collection_api$preset_state()$no_stored_history))
   })
 })
 
