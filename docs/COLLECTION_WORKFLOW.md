@@ -36,9 +36,23 @@ Live audio transcription inside the app is off. Installing a transcription packa
 
 On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
 
+## What this app can say
+
+The reference corpus supports song-level structural comparisons, Tagtraum genre comparisons for groups that are large enough, and descriptive Pearson and Spearman summaries of MSD song_hotttnesss and Taste Profile play counts against a structural score. Those listening and genre comparisons were added after the midterm. The midterm relationship view was the structural pair and its Pearson and Spearman summaries. Missing values stay missing. Listening counts are not preference and not a cause. Rows that share a MIDI hash are not independent.
+
+A reference song opens an older stored window trajectory only. The newer state and transition history is the 104-row example bundle, plus any prepared collection that stored those files. Controlled checks of the state rules are not a claim of human perceptual validity. Regression and PCA are not part of the Analyzer kit.
+
+Prepared example collections demonstrate occupation, continuation, per-group transform results, and transcription comparisons. They are not the four-source corpus.
+
+Studies A–I, the older score-by-popularity page, and the generic whole-song B_t window page stay in the user-guide menu. They are not required to ask the questions above.
+
 ## Working views
 
-The app opens on Song list & import. The reference corpus is already loaded. Saved analyses load a bundled demo collection without an upload. The song list and the Open candidates follow the active dataset and the text filter. They do not follow the Analyzer kit question. Changing the question keeps the selected songs. Clear selection removes them.
+The app opens on Song list & import with the reference corpus loaded. That corpus joins LMD-matched MIDI to MSD track and song identifiers, then to optional Taste Profile listening data and Tagtraum genre annotations. Structural scores are derived from the MIDI. The presentation describes an LMD-matched subset of 45,129 files. This app does not process that subset. The bundled sample is 2,481 scored MSD track assignments and 2,307 distinct MIDI hashes. Older stored window trajectories are 29,748 windows on those songs, in quarter-note beats. Genre (Tagtraum CD2) is present for 762 tracks. Taste Profile play_count and n_listeners are present for 951 tracks. song_hotttnesss is present for 1,306 tracks. A recorded year (year > 0) is present for 1,348 tracks. A repeated MIDI hash shares the MIDI-derived features and can carry different recording metadata. A missing source field reads “not matched in” that source.
+
+Prepared example collections, including Grouped demo and Ungrouped demo, are a separate workflow for occupation, continuation, transform results, and transcription comparisons. They are not part of the four-source corpus, and their group labels are not Tagtraum genres. MSD, Tagtraum, and Taste Profile questions say they are not available for those collections.
+
+The reference corpus is already loaded. Saved analyses load a bundled demo collection without an upload. The song list and the Open candidates follow the active dataset and the text filter. They do not follow the Analyzer kit question. Changing the question keeps the selected songs. Clear selection removes them.
 
 - **Song list & import** is the catalogue: dataset, saved analyses, import, text filter, and a table that reports whether each song has a state history, an older window trajectory, or no history. Select songs there. Open occupation opens one song.
 - **Occupation analysis** shows that song. A prepared item uses its state and transition files. A reference song uses its older stored window trajectory. That trajectory is quarter-note beats along the song's own windows. It is not the state and transition history. A symmetry value with no note onsets is marked.

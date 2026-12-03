@@ -674,3 +674,89 @@ test_that("a saved collection ZIP imports in a fresh session with the same ids a
     expect_equal(unname(groups[c("take_a", "alt_c")]), c("Takes", "Alts"))
   })
 })
+
+zip_file_input <- function(path) {
+  info <- file.info(path)
+  data.frame(
+    name = basename(path),
+    size = info$size,
+    type = "application/zip",
+    datapath = path,
+    stringsAsFactors = FALSE
+  )
+}
+
+ready_id_group <- function(report) {
+  ready <- Filter(function(item) isTRUE(item$ready), report$items)
+  ids <- vapply(ready, function(item) as.character(item$item_id), character(1))
+  groups <- vapply(ready, function(item) as.character(item$group), character(1))
+  names(groups) <- ids
+  list(ids = ids, groups = groups)
+}
+
+test_that("grouped and ungrouped ZIPs import, an invalid ZIP stays readable, and an export reimports", {
+  grouped <- file.path(shiny_dir, "data", "collections", "grouped-demo.zip")
+  ungrouped <- file.path(shiny_dir, "data", "collections", "ungrouped-demo.zip")
+  invalid <- file.path(shiny_dir, "..", "examples", "collections", "invalid-import.zip")
+  skip_if(!file.exists(grouped) || !file.exists(ungrouped) || !file.exists(invalid), "demo ZIPs are outside this checkout")
+  grouped <- normalizePath(grouped, mustWork = TRUE)
+  ungrouped <- normalizePath(ungrouped, mustWork = TRUE)
+  invalid <- normalizePath(invalid, mustWork = TRUE)
+
+  import_zip <- function(path) {
+    report <- NULL
+    status <- NULL
+    first <- zip_file_input(path)
+    second <- first
+    second$name <- paste0("again-", first$name)
+    testServer(server, {
+      session$flushReact()
+      session$setInputs(collection_zip = first, data_source = "collection", cmp_dataset = "collection")
+      session$flushReact()
+      session$setInputs(collection_zip = second)
+      session$flushReact()
+      session$flushReact()
+      report <<- collection_api$collection_state$report
+      status <<- paste(as.character(output$collection_import_status), collapse = "\n")
+    })
+    list(report = report, status = status)
+  }
+
+  grouped_in <- import_zip(grouped)
+  grouped_ready <- ready_id_group(grouped_in$report)
+  expect_true(any(grepl("^sample-", grouped_ready$ids)))
+  expect_true(any(grepl("^maestro-", grouped_ready$ids)))
+  expect_true("Example" %in% unname(grouped_ready$groups))
+  expect_true("Piano" %in% unname(grouped_ready$groups))
+  expect_false(any(grepl("^not-midi", grouped_ready$ids)))
+
+  ungrouped_in <- import_zip(ungrouped)
+  ungrouped_ready <- ready_id_group(ungrouped_in$report)
+  expect_true(length(ungrouped_ready$ids) >= 1L)
+  expect_false(any(ungrouped_ready$groups %in% c("Example", "Piano"), na.rm = TRUE))
+
+  invalid_in <- import_zip(invalid)
+  expect_false(isTRUE(invalid_in$report$ok))
+  expect_match(invalid_in$status, "must not contain", fixed = TRUE)
+  expect_false(grepl("Error in", invalid_in$status, fixed = TRUE))
+
+  exported <- NULL
+  testServer(server, {
+    session$setInputs(saved_analysis = grouped, data_source = "collection", cmp_dataset = "collection", cmp_query = "")
+    session$flushReact()
+    session$setInputs(saved_analysis = grouped)
+    session$flushReact()
+    session$flushReact()
+    ids <- collection_api$inspect_choices()
+    session$setInputs(cmp_inspect = ids)
+    session$flushReact()
+    stable <- file.path(tempdir(), "grouped-export-keep.zip")
+    file.copy(output$cmp_export, stable, overwrite = TRUE)
+    exported <<- stable
+  })
+  expect_true(file.exists(exported))
+  again <- import_zip(exported)
+  again_ready <- ready_id_group(again$report)
+  expect_equal(sort(again_ready$ids), sort(grouped_ready$ids))
+  expect_equal(again_ready$groups[sort(names(again_ready$groups))], grouped_ready$groups[sort(names(grouped_ready$groups))])
+})

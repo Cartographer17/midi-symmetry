@@ -7,7 +7,10 @@ PRESET_CHOICES <- c(
   "What local histories are actually stored?" = "histories",
   "Where do transcriptions of one recording disagree?" = "transcriptions",
   "How do two measurements move together?" = "relationships",
-  "What do the listening proxies show?" = "listening"
+  "What do the listening proxies show?" = "listening",
+  "How do Tagtraum genres differ on a structural score?" = "tagtraum",
+  "How does MSD hotttnesss sit with a structural score?" = "msd_hot",
+  "How do Taste Profile counts sit with a structural score?" = "taste"
 )
 
 preset_ids <- function(rows) {

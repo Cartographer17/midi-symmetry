@@ -29,6 +29,25 @@ overview_tab_ui <- function(analysis) {
       div(class = "ms-kicker", "Schema 0.8 · seed 20260915 · no LMD download"),
       h1("Which symmetry is active locally — and how it continues")
     ),
+    p(
+      class = "ms-prose",
+      "Research path: local structure, then temporal transformation, then corpus relationships. ",
+      "Local Symmetry Explorer asks which symmetries are present in a passage, with scores, support, and transformation parameters. ",
+      "Symmetry Dynamics Explorer asks how those structures persist, weaken, break, recover, or transform. ",
+      "Across-Song Relationship Explorer compares structural measurements across songs and describes relationships with other variables. ",
+      "Occupation and continuation are distinct measurements. A high raw score is not an active transformation without support. ",
+      "Ordered melodic transformation is not a whole-song pitch-class distribution. ",
+      "Activation thresholds are documented choices, not an optimized perceptual standard. Controlled algorithm checks are not human perceptual validity."
+    ),
+    p(
+      class = "ms-prose",
+      "Three data products stay separate. songs.csv is 2,481 MSD track records with song-level structural measurements and available metadata (2,307 distinct MIDI hashes). ",
+      "windows.csv is 29,748 older production-window observations in quarter-note beats. It is not the newer state and transition history. ",
+      "symmetry_states.csv and symmetry_transitions.csv are that newer history: 104 records each, 13 example timelines, three of them from real MIDI. ",
+      "The 2,481-track corpus does not have that newer history. A reference song opens an older stored window trajectory only; no state/transition history. ",
+      "The presentation describes an LMD-matched subset of 45,129 files. This app does not process that subset. ",
+      "Prepared example collections demonstrate local analysis and transcription comparison. They do not carry MSD, Tagtraum, or Taste Profile metadata."
+    ),
     bslib::layout_column_wrap(
       width = 1 / 4,
       kpi_card("S_t windows", n_states, sprintf("%s example timelines", n_songs)),
@@ -261,6 +280,7 @@ song_history_ui <- function(analysis) {
   tagList(
     h2("Occupation analysis"),
     p("Occupy-side scores for the selected song. The window you pick stays selected on Continuation analysis."),
+    uiOutput("opened_song_announcement"),
     uiOutput("history_banner"),
     uiOutput("window_detail_reading"),
     conditionalPanel(
@@ -307,6 +327,10 @@ combined_viewer_ui <- function() {
   tagList(
     h2("Combined data viewer"),
     p("This table is every song selected in Song list & import. Columns are grouped into metadata, structural measurements, transform results, and provenance. A missing value is marked not stored for this piece."),
+    checkboxGroupInput("viewer_lmd", "LMD structural", choices = character(0)),
+    checkboxGroupInput("viewer_msd", "MSD metadata", choices = character(0)),
+    checkboxGroupInput("viewer_tagtraum", "Tagtraum genre", choices = character(0)),
+    checkboxGroupInput("viewer_taste", "Taste Profile listening", choices = character(0)),
     checkboxGroupInput("viewer_meta", "Metadata", choices = character(0)),
     checkboxGroupInput("viewer_struct", "Structural measurements", choices = character(0)),
     checkboxGroupInput("viewer_transform", "Transform results", choices = character(0)),

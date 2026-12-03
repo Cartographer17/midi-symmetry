@@ -777,7 +777,20 @@ saved_analysis_is_none <- function(value) {
   !is.character(value) || length(value) != 1 || !nzchar(value) || identical(value, "none")
 }
 
+item_display_name <- function(frame, id) {
+  id <- as.character(id %||% "")
+  if (length(id) != 1 || is.na(id) || !nzchar(id)) return("")
+  if (is.null(frame) || !nrow(frame) || !"item_id" %in% names(frame)) return(id)
+  hit <- which(as.character(frame$item_id) == id)
+  if (length(hit) != 1) return(id)
+  name <- if ("display_name" %in% names(frame)) as.character(frame$display_name[[hit]]) else id
+  if (length(name) != 1 || is.na(name) || !nzchar(name)) id else name
+}
+
+exact_song_label_score <- I("function(search){var score=this.getScoreFunction(search);return function(item){var label=String(item.label==null?'':item.label);var q=String(search==null?'':search);if(q&&label===q)return 1;if(q&&label.indexOf(q)===0&&label.length>q.length)return 0;return score(item);};}")
+
 viewer_column_groups <- function(frame) {
+  if (is_reference_corpus(frame)) return(reference_viewer_groups(frame))
   if (is.null(frame) || !ncol(frame)) {
     return(list(Metadata = character(), "Structural measurements" = character(), "Transform results" = character(), Provenance = character()))
   }
@@ -1075,7 +1088,10 @@ collection_comparison_ui <- function(analysis) {
         selectInput(
           "saved_analysis",
           "Saved analyses",
-          choices = c("None (reference corpus)" = "none", saved_analysis_choices()),
+          choices = list(
+            "Reference corpus: LMD + MSD + Tagtraum CD2 + Echo Nest Taste Profile (2,481 track assignments, 2,307 unique MIDI hashes)" = c("None (reference corpus)" = "none"),
+            "Demonstration collections (not part of the four-source corpus)" = saved_analysis_choices()
+          ),
           selected = "none"
         ),
         tags$div(
@@ -1088,13 +1104,25 @@ collection_comparison_ui <- function(analysis) {
           )
         ),
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
+        selectInput("cmp_genre", "Genre (Tagtraum)", choices = c("All genres" = "")),
+        checkboxInput("cmp_has_listening", "Has Taste Profile listening data", value = FALSE),
+        checkboxInput("cmp_has_hotttnesss", "Has MSD song_hotttnesss", value = FALSE),
+        numericInput("cmp_year_min", "Year from (MSD, blank skips)", value = NA),
+        numericInput("cmp_year_max", "Year to (MSD, blank skips)", value = NA),
+        uiOutput("reference_sources"),
         selectizeInput(
           "cmp_inspect",
           "Selected pieces",
           choices = NULL,
-          multiple = TRUE
+          multiple = TRUE,
+          options = list(score = exact_song_label_score)
         ),
-        selectInput("cmp_open_which", "Open this song", choices = c("No song selected" = "")),
+        selectizeInput(
+          "cmp_open_which",
+          "Open this song",
+          choices = c("No song selected" = ""),
+          options = list(score = exact_song_label_score)
+        ),
         actionButton("cmp_open_history", "Open occupation"),
         actionButton("cmp_clear_selection", "Clear selection"),
         uiOutput("history_availability"),
@@ -1133,7 +1161,7 @@ analyzer_kit_ui <- function(analysis) {
     uiOutput("selected_vs_dataset"),
     radioButtons("cmp_preset", "Question", choices = PRESET_CHOICES, selected = "distribution"),
     conditionalPanel(
-      condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
+      condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions' || input.cmp_preset == 'tagtraum' || input.cmp_preset == 'msd_hot' || input.cmp_preset == 'taste'",
       selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)
     ),
     conditionalPanel(
@@ -1208,6 +1236,21 @@ analyzer_kit_ui <- function(analysis) {
       condition = "input.cmp_preset == 'listening'",
       plotly::plotlyOutput("preset_listening_plot", height = "320px"),
       tags$details(tags$summary("How to read this result"), uiOutput("preset_listening"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'tagtraum'",
+      plotly::plotlyOutput("preset_tagtraum_plot", height = "360px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_tagtraum"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'msd_hot'",
+      plotly::plotlyOutput("preset_msd_plot", height = "360px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_msd"))
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'taste'",
+      plotly::plotlyOutput("preset_taste_plot", height = "360px"),
+      tags$details(tags$summary("How to read this result"), uiOutput("preset_taste"))
     )
   )
 }
@@ -1249,6 +1292,7 @@ register_collection <- function(input, output, session, analysis) {
     collection_state$states <- NULL
     collection_state$transitions <- NULL
     collection_state$manifest <- NULL
+    collection_state$opened_item_id <- NULL
     collection_state$display_name <- NULL
     collection_state$song_id <- NULL
     collection_state$dir <- NULL
@@ -1387,6 +1431,20 @@ register_collection <- function(input, output, session, analysis) {
       updateSelectInput(session, "struct_x", choices = structural_choice_labels(pool), selected = x)
       updateSelectInput(session, "struct_y", choices = structural_choice_labels(pool), selected = y)
     }
+    genres <- if (!is.null(frame) && "genre" %in% names(frame)) {
+      vals <- sort(unique(as.character(frame$genre)))
+      vals <- vals[!is.na(vals) & nzchar(vals)]
+      vals
+    } else {
+      character()
+    }
+    current_genre <- input$cmp_genre %||% ""
+    if (!current_genre %in% c("", genres)) current_genre <- ""
+    updateSelectInput(
+      session, "cmp_genre",
+      choices = c("All genres" = "", stats::setNames(genres, genres)),
+      selected = current_genre
+    )
   }, ignoreInit = FALSE)
 
   current_view <- reactive({
@@ -1447,8 +1505,11 @@ register_collection <- function(input, output, session, analysis) {
     previous <- pinned_selection()
     keep <- intersect(previous, ids)
     dataset_now <- dataset_choice()
-    if (!is.null(last_dataset()) && !identical(last_dataset(), dataset_now) && length(previous) > 0 && length(keep) == 0) {
+    switched <- !is.null(last_dataset()) && !identical(last_dataset(), dataset_now)
+    if (switched && length(previous) > 0 && length(keep) == 0) {
       collection_state$selection_note <- "Selection cleared because the dataset changed."
+    } else if (switched) {
+      collection_state$selection_note <- NULL
     }
     last_dataset(dataset_now)
     if (!identical(keep, previous)) pinned_selection(keep)
@@ -1561,7 +1622,8 @@ register_collection <- function(input, output, session, analysis) {
       ),
       tags$ul(c(count_lines, spread_lines)),
       if (!is.null(view$restriction)) div(class = "caveat", p(view$restriction)),
-      p(class = "text-muted", "The boxes, the cumulative curve, the piece table, and the measurement download use these same rows. A missing score is left out of the count. It is not filled in.")
+      p(class = "text-muted", "The boxes, the cumulative curve, the piece table, and the measurement download use these same rows. A missing score is left out of the count. It is not filled in."),
+      if (is_reference_corpus(active_frame())) p("These structural scores come from the Lakh MIDI Dataset. On this extract the groups are Tagtraum CD2 genres.")
     )
   })
 
@@ -1594,13 +1656,16 @@ register_collection <- function(input, output, session, analysis) {
     cols <- cols[cols %in% names(picked)]
     if (!length(cols)) return(tibble::tibble())
     show <- picked[, cols, drop = FALSE]
+    reference <- is_reference_corpus(picked)
     for (col in names(show)) {
-      if (is.numeric(show[[col]])) {
-        vals <- suppressWarnings(as.numeric(show[[col]]))
-        show[[col]] <- ifelse(is.finite(vals), format(vals, digits = 4, trim = TRUE), "not stored for this piece")
+      missing <- source_missing_label(col, reference)
+      if (is.numeric(show[[col]]) || col == "year") {
+        vals <- safe_numeric_column(show[[col]], nrow(show))
+        ok <- is.finite(vals) & if (identical(col, "year")) vals > 0 else TRUE
+        show[[col]] <- ifelse(ok, format(vals, digits = 4, trim = TRUE), missing)
       } else {
         vals <- as.character(show[[col]])
-        vals[is.na(vals) | !nzchar(vals)] <- "not stored for this piece"
+        vals[is.na(vals) | !nzchar(vals)] <- missing
         show[[col]] <- vals
       }
     }
@@ -1617,6 +1682,10 @@ register_collection <- function(input, output, session, analysis) {
 
   viewer_checked <- reactive({
     c(
+      as.character(input$viewer_lmd %||% character()),
+      as.character(input$viewer_msd %||% character()),
+      as.character(input$viewer_tagtraum %||% character()),
+      as.character(input$viewer_taste %||% character()),
       as.character(input$viewer_meta %||% character()),
       as.character(input$viewer_struct %||% character()),
       as.character(input$viewer_transform %||% character()),
@@ -1638,6 +1707,10 @@ register_collection <- function(input, output, session, analysis) {
         selected = if (length(current)) current else unname(group)
       )
     }
+    update_group("viewer_lmd", groups[["LMD structural"]])
+    update_group("viewer_msd", groups[["MSD metadata"]])
+    update_group("viewer_tagtraum", groups[["Tagtraum genre"]])
+    update_group("viewer_taste", groups[["Taste Profile listening"]])
     update_group("viewer_meta", groups$Metadata)
     update_group("viewer_struct", groups[["Structural measurements"]])
     update_group("viewer_transform", groups[["Transform results"]])
@@ -1709,7 +1782,15 @@ register_collection <- function(input, output, session, analysis) {
   question_table_data <- reactive({
     rows <- filtered_rows()
     if (is.null(rows) || !nrow(rows)) return(tibble::tibble())
-    compact_question_table(list(ok = TRUE, rows = rows))
+    base <- compact_question_table(list(ok = TRUE, rows = rows))
+    tagged <- catalogue_source_columns(rows)
+    if (!is.null(tagged) && nrow(tagged) == nrow(base)) {
+      base[["Genre (Tagtraum)"]] <- tagged$genre_tagtraum
+      base[["song hotttnesss (MSD)"]] <- tagged$hotttnesss_msd
+      base[["play count (Taste Profile)"]] <- tagged$play_taste
+      base[["listeners (Taste Profile)"]] <- tagged$listeners_taste
+    }
+    base
   })
 
   output$question_table <- DT::renderDT({
@@ -1728,14 +1809,7 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   catalogue_choice_labels <- function(ids, rows) {
-    labels <- ids
-    if (!is.null(rows) && nrow(rows) && "display_name" %in% names(rows) && "item_id" %in% names(rows)) {
-      named <- stats::setNames(as.character(rows$display_name), as.character(rows$item_id))
-      hit <- as.character(named[ids])
-      missing <- is.na(hit) | !nzchar(hit)
-      hit[missing] <- ids[missing]
-      labels <- hit
-    }
+    labels <- vapply(ids, function(id) item_display_name(rows, id), character(1))
     stats::setNames(ids, labels)
   }
 
@@ -1768,6 +1842,7 @@ register_collection <- function(input, output, session, analysis) {
     index <- input$question_table_rows_selected
     rows <- isolate(filtered_rows())
     if (is.null(index) || !length(index) || all(is.na(index))) {
+      collection_state$selection_note <- NULL
       if (length(pinned_selection())) pinned_selection(character())
       sync_open_chooser(character())
       return()
@@ -1808,6 +1883,7 @@ register_collection <- function(input, output, session, analysis) {
   }, ignoreInit = FALSE, ignoreNULL = FALSE)
 
   observeEvent(input$cmp_clear_selection, {
+    collection_state$selection_note <- NULL
     pinned_selection(character())
     ids <- catalogue_ids()
     frame <- filtered_rows()
@@ -1844,11 +1920,18 @@ register_collection <- function(input, output, session, analysis) {
     p("Example timeline. Open a song from Song list & import to inspect that song instead.")
   })
 
+  output$opened_song_announcement <- renderUI({
+    name <- collection_state$trajectory_name %||% ""
+    if (!nzchar(name)) name <- collection_state$display_name %||% ""
+    if (!nzchar(name)) return(NULL)
+    tags$p(class = "visually-hidden", role = "status", name)
+  })
+
   output$history_banner <- renderUI({
     if (identical(collection_state$history_focus, "trajectory")) {
       return(tagList(
         p(strong(collection_state$trajectory_name)),
-        p("Older stored window trajectory. Time is quarter-note beats. This is not the state and transition history.")
+        p("Older stored window trajectory only; no state/transition history. Time is quarter-note beats.")
       ))
     }
     if (isTRUE(collection_state$opened)) {
@@ -2179,7 +2262,14 @@ register_collection <- function(input, output, session, analysis) {
   )
 
   filtered_rows <- reactive({
-    apply_text_filter(active_frame(), input$cmp_query %||% "")
+    apply_source_filters(
+      apply_text_filter(active_frame(), input$cmp_query %||% ""),
+      genre = input$cmp_genre %||% "",
+      has_listening = isTRUE(input$cmp_has_listening),
+      has_hotttnesss = isTRUE(input$cmp_has_hotttnesss),
+      year_min = input$cmp_year_min,
+      year_max = input$cmp_year_max
+    )
   })
   preset_name <- reactive(input$cmp_preset %||% "distribution")
   contrast_state <- reactive({
@@ -2211,6 +2301,9 @@ register_collection <- function(input, output, session, analysis) {
     )
   })
   listening_state <- reactive(listening_context(active_frame(), input$cmp_query %||% ""))
+  tagtraum_state <- reactive(tagtraum_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
+  msd_hot_state <- reactive(msd_hot_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
+  taste_state <- reactive(taste_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
   preset_state <- reactive({
     switch(
       preset_name(),
@@ -2219,6 +2312,9 @@ register_collection <- function(input, output, session, analysis) {
       transcriptions = transcription_state(),
       relationships = relationship_state(),
       listening = listening_state(),
+      tagtraum = tagtraum_state(),
+      msd_hot = msd_hot_state(),
+      taste = taste_state(),
       distribution_context(
         active_frame(),
         input$cmp_measurement,
@@ -2424,6 +2520,72 @@ register_collection <- function(input, output, session, analysis) {
       error = function(e) div(class = "caveat", p("No listening metadata stored for this saved analysis."))
     )
   })
+
+  output$reference_sources <- renderUI({
+    frame <- active_frame()
+    if (!is_reference_corpus(frame)) {
+      return(p(
+        class = "upload-note",
+        "Prepared example collection. This workflow is occupation, continuation, transform results, and transcription comparisons. MSD metadata, Tagtraum genres, and Taste Profile listening are not available for this dataset. Group labels such as Example or Piano are collection groups, not Tagtraum genres."
+      ))
+    }
+    inv <- source_inventory(frame)
+    tags$div(
+      class = "upload-note",
+      p(tags$strong("Data sources")),
+      p("Reference corpus. LMD-matched MIDI is the base. Structural scores are derived from those MIDI files. MSD supplies track identity, recording metadata, and available popularity measures. Taste Profile listening and Tagtraum genre are optional joins on MSD identifiers. They are not required for every analysis."),
+      p("The presentation describes an LMD-matched subset of 45,129 files. This app does not process that subset."),
+      p(sprintf(
+        "songs.csv: %s MSD track records and %s distinct MIDI hashes. A repeated hash shares the MIDI-derived features and can carry different MSD metadata. windows.csv: 29,748 older window observations on these songs, in quarter-note beats. Those windows are not symmetry_states.csv or symmetry_transitions.csv. The newer state and transition files in this app are 104 records each across 13 example timelines. A reference song has an older stored window trajectory only; no state/transition history.",
+        format(inv$n_tracks, big.mark = ","), format(inv$n_midi, big.mark = ",")
+      )),
+      tags$ul(
+        tags$li(sprintf("Lakh MIDI Dataset (LMD): MIDI files and structural scores such as pitch_transpositional_symmetry and rhythmic_rotational_symmetry. %s of %s rows.", inv$n_tracks, inv$n_tracks)),
+        tags$li(sprintf("Million Song Dataset (MSD): artist, title, year, msd_track_id, and song_hotttnesss. Hotttnesss is present for %s of %s. Recorded year (year > 0) for %s of %s. A missing value reads not matched in MSD.", inv$n_hotttnesss, inv$n_tracks, inv$n_year, inv$n_tracks)),
+        tags$li(sprintf("Tagtraum CD2: genre and genre_source. %s of %s rows have a genre match. A missing genre reads not matched in Tagtraum.", inv$n_genre, inv$n_tracks)),
+        tags$li(sprintf("Echo Nest Taste Profile: play_count, n_listeners, and log_play_count. %s of %s rows have a listening match. A missing count reads not matched in Taste Profile.", inv$n_taste, inv$n_tracks))
+      )
+    )
+  })
+
+  source_plot <- function(result, plot_fun, read_ui) {
+    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% SOURCE_NOT_AVAILABLE))
+    plotted <- tryCatch(plotly::ggplotly(plot_fun(result)), error = function(e) NULL)
+    shiny::validate(shiny::need(!is.null(plotted), "This question could not be drawn."))
+    plotted
+  }
+  output$preset_tagtraum_plot <- plotly::renderPlotly(source_plot(tryCatch(tagtraum_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE)), tagtraum_plot))
+  output$preset_msd_plot <- plotly::renderPlotly(source_plot(tryCatch(msd_hot_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE)), msd_hot_plot))
+  output$preset_taste_plot <- plotly::renderPlotly(source_plot(tryCatch(taste_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE)), taste_plot))
+  output$preset_tagtraum <- renderUI({
+    result <- tryCatch(tagtraum_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
+    if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
+    tagList(
+      p(sprintf(
+        "Tagtraum CD2 genres and an LMD structural score. %d of %d track assignments have a genre match. Groups with fewer than %d songs stay out of the boxes. This is a description of the matched rows, not a claim about every track.",
+        result$n_matched, result$n_tracks, result$min_n
+      )),
+      if (length(result$small_genres)) p(paste("Small genres left off the boxes:", paste(result$small_genres, collapse = ", ")))
+    )
+  })
+  output$preset_msd <- renderUI({
+    result <- tryCatch(msd_hot_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
+    if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
+    p(sprintf(
+      "MSD song_hotttnesss against an LMD score. %d of %d tracks have hotttnesss. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Missing hotttnesss is not zero. Rows that share a MIDI hash are not independent. These summaries are not a cause and not a preference.",
+      result$n_hot, result$n_tracks, fmt_num(result$pearson), fmt_num(result$spearman), result$n_both,
+      if (is.na(result$n_hashes)) "an unknown number of" else as.character(result$n_hashes)
+    ))
+  })
+  output$preset_taste <- renderUI({
+    result <- tryCatch(taste_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
+    if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
+    p(sprintf(
+      "Echo Nest Taste Profile play_count, on a log10 scale, against an LMD score. %d of %d tracks have a play count. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Listener counts use the same match. Missing counts are not zero. Play count is historical listening activity, not preference, and not a cause. Rows that share a MIDI hash are not independent.",
+      result$n_play, result$n_tracks, fmt_num(result$pearson), fmt_num(result$spearman), result$n_both,
+      if (is.na(result$n_hashes)) "an unknown number of" else as.character(result$n_hashes)
+    ))
+  })
   output$cmp_open_buttons <- renderUI({
     view <- current_view()
     if (!isTRUE(view$ok) || !nrow(view$side)) {
@@ -2483,7 +2645,12 @@ register_collection <- function(input, output, session, analysis) {
     collection_state$states <- bundle$states
     collection_state$transitions <- bundle$transitions
     collection_state$manifest <- bundle$manifest
-    collection_state$display_name <- bundle$display_name
+    collection_state$opened_item_id <- id
+    collection_state$display_name <- item_display_name(frame, id)
+    if (!nzchar(collection_state$display_name) || identical(collection_state$display_name, id)) {
+      collection_state$display_name <- bundle$display_name
+    }
+    collection_state$trajectory_name <- NULL
     collection_state$song_id <- bundle$song_id
     collection_state$dir <- dir
     collection_state$origin <- if ("result_origin" %in% names(row)) as.character(row$result_origin[[1]]) else NA_character_
@@ -2516,8 +2683,9 @@ register_collection <- function(input, output, session, analysis) {
     }
     if (identical(label, "Stored window trajectory")) {
       clear_opened_piece()
+      collection_state$opened_item_id <- ids
       collection_state$trajectory <- trajectory_flags(trajectory_for_song(reference_windows(), ids))
-      collection_state$trajectory_name <- if (nrow(row) && "display_name" %in% names(row)) as.character(row$display_name[[1]]) else ids
+      collection_state$trajectory_name <- item_display_name(frame, ids)
       collection_state$history_focus <- "trajectory"
       collection_state$open_message <- NULL
       updateNavbarPage(session, "main_nav", selected = "Occupation analysis")
