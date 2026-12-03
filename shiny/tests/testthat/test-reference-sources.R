@@ -35,3 +35,21 @@ test_that("Combined Data preserves recorded zero and labels missing metadata", {
   expect_identical(listening$Value, rep(NA_character_, 2L))
   expect_identical(listening$Availability, rep("Unavailable", 2L))
 })
+
+test_that("reference comparisons count the usable observations for each source", {
+  songs <- reference_comparison_frame(analysis$songs)
+  key <- "pitch_transpositional_symmetry"
+  genres <- comparison_view(songs, key, "Rock", "Pop")
+  expect_identical(genres$stats$n_a, 264L)
+  expect_identical(genres$stats$n_b, 227L)
+  expect_equal(genres$missing_groups, 1719L)
+
+  popularity <- relationship_context(songs, key, "song_hotttnesss")
+  expect_equal(popularity$n_both, 1306L)
+  expect_equal(sum(popularity$rows$rel_y == 0, na.rm = TRUE), 216L)
+  for (measure in c("play_count", "n_listeners")) {
+    listening <- relationship_context(songs, key, measure)
+    expect_equal(listening$n_both, 951L)
+    expect_equal(sum(listening$rows$pair_status == "unavailable"), 1530L)
+  }
+})

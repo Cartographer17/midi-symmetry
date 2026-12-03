@@ -192,7 +192,7 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
   )
   expect_equal(structural_numeric_columns(toy), "rhythmic_rotational_symmetry")
 
-  html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
+  html <- paste(as.character(structural_tab_ui(analysis, include_comparison = FALSE)), collapse = "\n")
   expect_match(html, "Module 3")
   expect_match(html, "What patterns and relationships appear across many songs?", fixed = TRUE)
   expect_match(html, "struct_x", fixed = TRUE)

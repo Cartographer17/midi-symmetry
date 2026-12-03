@@ -400,13 +400,19 @@ register_backup <- function(input, output, session, analysis, collection, upload
     )
   })
 
-  seen_selection <- reactiveVal(0L)
-  observeEvent(list(catalog(), collection$backup_selection()$serial), {
+  piece_choices <- reactive({
     rows <- catalog()
     ids <- rows[["item_id"]] %||% character()
     labels <- rows[["display_name"]] %||% character()
     duplicates <- duplicated(labels) | duplicated(labels, fromLast = TRUE)
     labels[duplicates] <- paste(labels[duplicates], ids[duplicates], sep = " · ")
+    stats::setNames(ids, labels)
+  })
+
+  seen_selection <- reactiveVal(0L)
+  observeEvent(list(piece_choices(), collection$backup_selection()$serial), {
+    choices <- piece_choices()
+    ids <- unname(choices)
     requested <- collection$backup_selection()
     matches <- requested$serial > seen_selection() && identical(requested$source, source()) && length(requested$id) && requested$id %in% ids
     picked <- if (matches) {
@@ -417,15 +423,19 @@ register_backup <- function(input, output, session, analysis, collection, upload
     } else {
       head(ids, 1)
     }
-    updateSelectizeInput(session, "backup_piece", choices = stats::setNames(ids, labels), selected = picked, server = TRUE)
+    updateSelectizeInput(session, "backup_piece", choices = choices, selected = picked, server = TRUE)
     DT::selectRows(DT::dataTableProxy("backup_songs", session = session), NULL)
   }, ignoreNULL = FALSE)
 
   observeEvent(input$backup_songs_rows_selected, {
     index <- input$backup_songs_rows_selected
     rows <- catalog()
-    if (length(index) == 1 && index <= nrow(rows)) {
-      updateSelectizeInput(session, "backup_piece", selected = rows$item_id[[index]])
+    if (length(index) == 1 && index %in% seq_len(NROW(rows))) {
+      id <- rows$item_id[[index]]
+      if (!identical(id, input$backup_piece)) {
+        # The server must include the selected ID in the options sent to the browser.
+        updateSelectizeInput(session, "backup_piece", choices = piece_choices(), selected = id, server = TRUE)
+      }
     }
   })
 
