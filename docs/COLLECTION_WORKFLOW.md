@@ -11,13 +11,13 @@ Two identifiers are kept apart:
 - `source_id` is the recording. Several transcriptions of one recording share it.
 - `item_id` is one analysis version. It is stable for the same source, method, and input bytes, and it is different when the method differs.
 
-A failed item is recorded with an error and does not remove items that succeeded.
+A failed item is recorded with an error and does not remove items that succeeded. A ZIP that cannot be read, or that contains no ready item, does not replace a collection already on screen. The message is shown next to the import control. A successful import replaces the collection and closes the piece that was open. An Open action that cannot load a piece shows its message next to that button.
 
 ## Prepare it locally
 
 Jobs are a CSV with at least `path` and `source_id`. Optional columns include `kind` (`midi`, `audio`, or `saved_midi`), `transcription_method`, `transcription_version`, `model_id`, `decoding_json`, `result_origin`, `group`, `attribution`, `timing_source`, and `velocity_policy`.
 
-`result_origin` is one of `newly_processed`, `imported`, `cached`, or `reference`. Group labels are optional.
+`result_origin` is one of `newly_processed`, `imported`, `cached`, or `reference`. Group labels are optional. An imported piece with no group is shown as Ungrouped, so it stays in the comparison instead of disappearing behind a previous Rock or Pop selection. A collection with only one group, including a collection that is entirely Ungrouped, can still be inspected and downloaded. That view is a summary of the group, not a comparison of a group with itself.
 
 ```bash
 midi-symmetry collection-batch \
@@ -33,6 +33,8 @@ Basic Pitch is Spotify software under the Apache License 2.0. The adapter is `sr
 The app imports the ZIP. It checks that each ready item's `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` refer to the same item. Ready items can be compared and opened. Failed items stay visible.
 
 Live audio transcription inside the app is off. Installing a transcription package does not turn it on. A hosted worker would have to complete transcription and the symmetry analysis on a real input before that control could be enabled. That has not been done.
+
+On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
 
 ## What the app compares
 
@@ -68,9 +70,11 @@ Timing source is one of:
 
 Where the grid is assumed, beat-class scores and the aggregates that include them are not interpreted as verified beat or bar contrasts. The piece table can still show the stored numbers, with that restriction written on the row. Pitch-class distributions, sequential melodic scores, and equal-time form scores stay available. The reference extract is labeled `supplied` because those scores were computed from each file's stored MIDI timing. This view does not re-estimate that tempo.
 
+A file with more than one tempo event is not eligible for a cross-version alignment claim. The shared-seconds calculation uses one tempo, so it does not describe a tempo change, and it does not show that two versions are the same excerpt of a recording. Same source id means the versions were labeled as one recording. It is not evidence that the excerpts match.
+
 ## Versions of one recording
 
-Window numbers are not a shared clock. The state analyzer divides each item's own span from its first note to its last note into eight equal parts. The same window number on two transcriptions is the same audio interval only when the boundaries agree in seconds. Seconds are `beats × (60 / tempo_bpm)` using the tempo recorded for that file. If that tempo is an assumed default, the match is under that assumption.
+Window numbers are not a shared clock. The state analyzer divides each item's own span from its first note to its last note into eight equal parts. The same window number on two transcriptions is the same audio interval only when both files have a single tempo and the boundaries agree in seconds under those tempos. Seconds are `beats × (60 / tempo_bpm)` using that one tempo. If the tempo is an assumed default, the match is under that assumption. A tempo change, or two different excerpts of one recording, is not covered by that calculation.
 
 Method disagreement on a matched window is disagreement. It is not automatically an error, and it is not ground truth. Versions of one recording stay distinct from independent pieces.
 

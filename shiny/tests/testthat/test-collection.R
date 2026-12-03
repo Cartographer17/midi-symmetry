@@ -207,6 +207,43 @@ build_prepared_collection <- function(root) {
   invisible(root)
 }
 
+test_that("blank imported groups stay visible and one group is not a comparison", {
+  root <- file.path(tempdir(), "ungrouped-collection")
+  unlink(root, recursive = TRUE)
+  dir.create(root, recursive = TRUE)
+  items <- list(
+    write_collection_item(root, "plain_a", "src-a", group = NA, 0.2, "supplied", "imported", display = "Plain A"),
+    write_collection_item(root, "plain_b", "src-b", group = NA, 0.8, "supplied", "imported", display = "Plain B")
+  )
+  items[[1]]$group <- NULL
+  items[[2]]$group <- NULL
+  jsonlite::write_json(
+    list(format_version = 1L, collection_id = "c_ungrouped", items = items),
+    file.path(root, "collection_manifest.json"),
+    auto_unbox = TRUE, null = "null"
+  )
+  table <- collection_song_table(validate_collection_dir(root))
+  expect_equal(unique(table$group_label), "Ungrouped")
+  picked <- comparison_group_selection(table$group_label, "collection", "Rock", "Pop")
+  expect_equal(picked$group_a, "Ungrouped")
+  expect_equal(picked$group_b, "Ungrouped")
+  expect_true(picked$single)
+  view <- comparison_view(
+    table, "pitch_transpositional_symmetry", picked$group_a, picked$group_b, "", "plain_a"
+  )
+  expect_true(view$ok)
+  expect_true(view$stats$single_group)
+  expect_equal(view$stats$n_a, 2L)
+  expect_true(is.na(view$stats$difference))
+  expect_equal(nrow(view$records), 2L)
+  expect_equal(nrow(view$download), 2L)
+  expect_equal(view$side$item_id, "plain_a")
+  stale <- comparison_view(
+    table, "pitch_transpositional_symmetry", "Rock", "Pop", "", character()
+  )
+  expect_equal(stale$stats$n_a, 0L)
+})
+
 test_that("a prepared collection keeps failures and rejects a mismatched item", {
   root <- file.path(tempdir(), "prepared-collection-fixture")
   unlink(root, recursive = TRUE)
@@ -262,6 +299,117 @@ test_that("a prepared collection keeps failures and rejects a mismatched item", 
     table, "rhythmic_rotational_symmetry", "Takes", "Alts", "", character()
   )
   expect_false(beat$interpret)
+})
+
+test_that("a failed import leaves the previous collection and a successful one clears the open piece", {
+  current <- list(report = list(ok = TRUE, items = list()), opened = TRUE, generation = 2L, song_id = "take_a")
+  failed <- apply_collection_report(current, list(ok = FALSE, message = "The ZIP could not be opened.", items = list()))
+  expect_false(failed$replaced)
+  expect_true(failed$opened)
+  expect_equal(failed$generation, 2L)
+  expect_equal(failed$song_id, "take_a")
+  expect_match(failed$import_message, "unchanged", fixed = TRUE)
+  ok_report <- list(ok = TRUE, message = NULL, items = list(list(ready = TRUE)))
+  replaced <- apply_collection_report(current, ok_report)
+  expect_true(replaced$replaced)
+  expect_false(replaced$opened)
+  expect_equal(replaced$generation, 3L)
+  expect_null(replaced$song_id)
+})
+
+test_that("unsafe paths and bad song ids fail one item and keep its neighbor", {
+  root <- file.path(tempdir(), "path-collection")
+  unlink(root, recursive = TRUE)
+  build_prepared_collection(root)
+  outside <- file.path(tempdir(), "outside-collection-target")
+  dir.create(outside, recursive = TRUE, showWarnings = FALSE)
+  file.symlink(outside, file.path(root, "linked-out"))
+  manifest <- jsonlite::fromJSON(file.path(root, "collection_manifest.json"), simplifyVector = FALSE)
+  good <- manifest$items[[1]]
+  manifest$items[[length(manifest$items) + 1]] <- good
+  manifest$items[[length(manifest$items)]]$item_id <- "escape"
+  manifest$items[[length(manifest$items)]]$directory <- "../outside-collection-target"
+  manifest$items[[length(manifest$items)]]$status <- "ok"
+  manifest$items[[length(manifest$items)]]$display_name <- "Escapes"
+  manifest$items[[length(manifest$items) + 1]] <- good
+  manifest$items[[length(manifest$items)]]$item_id <- "absolute"
+  manifest$items[[length(manifest$items)]]$directory <- "/tmp"
+  manifest$items[[length(manifest$items)]]$status <- "ok"
+  manifest$items[[length(manifest$items)]]$display_name <- "Absolute"
+  manifest$items[[length(manifest$items) + 1]] <- good
+  manifest$items[[length(manifest$items)]]$item_id <- "linked"
+  manifest$items[[length(manifest$items)]]$directory <- "linked-out"
+  manifest$items[[length(manifest$items)]]$status <- "ok"
+  manifest$items[[length(manifest$items)]]$display_name <- "Linked"
+  jsonlite::write_json(manifest, file.path(root, "collection_manifest.json"), auto_unbox = TRUE, null = "null")
+  states_path <- file.path(root, "items", "take_b", "states.csv")
+  states <- readr::read_csv(states_path, show_col_types = FALSE)
+  states$song_id[[1]] <- NA
+  readr::write_csv(states, states_path)
+  report <- validate_collection_dir(root)
+  by_id <- stats::setNames(report$items, vapply(report$items, function(item) item$item_id, character(1)))
+  expect_false(by_id$escape$ready)
+  expect_match(by_id$escape$problem, "..", fixed = TRUE)
+  expect_false(by_id$absolute$ready)
+  expect_match(by_id$absolute$problem, "relative", ignore.case = TRUE)
+  expect_false(by_id$linked$ready)
+  expect_match(by_id$linked$problem, "link", ignore.case = TRUE)
+  expect_false(by_id$take_b$ready)
+  expect_match(by_id$take_b$problem, "song_id", fixed = TRUE)
+  expect_true(by_id$take_a$ready)
+  expect_true(by_id$alt_c$ready)
+  stage <- tempfile("stage-")
+  dir.create(stage)
+  expect_null(stage_export_dir(stage, "../outside"))
+  kept <- stage_export_dir(stage, "take_a")
+  expect_true(startsWith(normalizePath(dirname(kept), mustWork = FALSE), normalizePath(stage)))
+})
+
+test_that("boxplot layers stay grouped when every piece has its own tooltip", {
+  records <- tibble::tibble(
+    group_label = rep(c("Rock", "Pop"), each = 4),
+    value = c(1, 2, 3, 4, 10, 12, 14, 16),
+    hover = paste("piece", 1:8),
+    display_name = paste("piece", 1:8)
+  )
+  chart <- comparison_boxplot(records, "Score")
+  expect_false("text" %in% names(chart$layers[[1]]$mapping))
+  expect_true("group" %in% names(chart$layers[[1]]$mapping))
+  expect_true("text" %in% names(chart$layers[[2]]$mapping))
+  boxes <- ggplot2::ggplot_build(chart)$data[[1]]
+  expect_equal(nrow(boxes), 2)
+  expect_equal(sort(boxes$middle), sort(c(stats::median(c(1, 2, 3, 4)), stats::median(c(10, 12, 14, 16)))))
+})
+
+test_that("hosted mode hides one-file MIDI processing and keeps ZIP import", {
+  expect_false(running_on_shinyapps())
+  expect_false(hosted_audio_enabled())
+  options(midi_symmetry.on_shinyapps = TRUE)
+  on.exit(options(midi_symmetry.on_shinyapps = NULL), add = TRUE)
+  expect_true(running_on_shinyapps())
+  expect_false(hosted_audio_enabled())
+  html <- paste(as.character(researcher_source_ui()), collapse = "\n")
+  expect_match(html, "!output.on_shinyapps", fixed = TRUE)
+  expect_match(html, "does not analyze one MIDI file", fixed = TRUE)
+  expect_match(html, "collection_zip", fixed = TRUE)
+  expect_match(html, "Live audio transcription: off.", fixed = TRUE)
+})
+
+test_that("tempo changes and missing eligibility do not claim alignment", {
+  blocked <- version_alignment_text(tibble::tibble(
+    source_id = c("rec", "rec"),
+    alignment_eligible = c(TRUE, FALSE)
+  ))
+  expect_match(blocked, "Alignment is not claimed", fixed = TRUE)
+  expect_match(blocked, "same excerpt", fixed = TRUE)
+  missing <- version_alignment_text(tibble::tibble(source_id = c("rec", "rec")))
+  expect_match(missing, "Alignment is not claimed", fixed = TRUE)
+  allowed <- version_alignment_text(tibble::tibble(
+    source_id = c("rec", "rec"),
+    alignment_eligible = c(TRUE, TRUE)
+  ))
+  expect_false(startsWith(allowed, "Alignment is not claimed"))
+  expect_match(allowed, "same excerpt", fixed = TRUE)
 })
 
 test_that("the active collection comparison agrees across summary, records, and inspection", {

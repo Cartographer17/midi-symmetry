@@ -387,8 +387,8 @@ server <- function(input, output, session) {
   })
 
   prepared_waiting_message <- reactive({
-    if (!is.null(collection_api$collection_state$message) && nzchar(collection_api$collection_state$message)) {
-      return(collection_api$collection_state$message)
+    if (!is.null(collection_api$collection_state$open_message) && nzchar(collection_api$collection_state$open_message)) {
+      return(collection_api$collection_state$open_message)
     }
     "Open one ready item from Across songs."
   })

@@ -241,7 +241,8 @@ comparison_view <- function(df, measurement, group_a, group_b,
   groups[is.na(groups)] <- ""
   group_a <- as.character(group_a %||% "")
   group_b <- as.character(group_b %||% "")
-  in_groups <- groups %in% c(group_a, group_b)
+  single_group <- nzchar(group_a) && identical(group_a, group_b)
+  in_groups <- if (single_group) groups == group_a else groups %in% c(group_a, group_b)
   grouped <- filtered[in_groups, , drop = FALSE]
   values <- suppressWarnings(as.numeric(grouped[[measurement]]))
   finite <- is.finite(values)
@@ -270,8 +271,8 @@ comparison_view <- function(df, measurement, group_a, group_b,
     list(n = length(vals), median = if (length(vals)) stats::median(vals) else NA_real_)
   }
   part_a <- stats_for(group_a)
-  part_b <- stats_for(group_b)
-  difference <- if (is.finite(part_a$median) && is.finite(part_b$median)) {
+  part_b <- if (single_group) list(n = 0L, median = NA_real_) else stats_for(group_b)
+  difference <- if (!single_group && is.finite(part_a$median) && is.finite(part_b$median)) {
     part_b$median - part_a$median
   } else {
     NA_real_
@@ -293,7 +294,8 @@ comparison_view <- function(df, measurement, group_a, group_b,
       median_a = part_a$median,
       median_b = part_b$median,
       difference = difference,
-      interpret = interpret
+      interpret = interpret,
+      single_group = single_group
     ),
     records = records,
     download = records,
@@ -376,38 +378,116 @@ null_chr <- function(x) {
   text
 }
 
+safe_item_id <- function(item_id) {
+  if (is.null(item_id) || length(item_id) != 1 || is.na(item_id)) return(FALSE)
+  grepl("^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$", as.character(item_id))
+}
+
+scalar_manifest_value <- function(value) {
+  if (is.null(value)) return(list(ok = TRUE, value = NA))
+  if (is.list(value) && !is.data.frame(value)) {
+    if (length(value) != 1) return(list(ok = FALSE, value = NA))
+    value <- value[[1]]
+  }
+  if (length(value) != 1) return(list(ok = FALSE, value = NA))
+  list(ok = TRUE, value = value)
+}
+
+path_is_inside <- function(root, candidate) {
+  root <- normalizePath(root, mustWork = TRUE)
+  candidate <- normalizePath(candidate, mustWork = FALSE)
+  if (identical(candidate, root)) return(FALSE)
+  startsWith(paste0(candidate, .Platform$file.sep), paste0(root, .Platform$file.sep))
+}
+
+resolve_collection_item_dir <- function(root, directory) {
+  if (is.null(directory) || length(directory) != 1 || is.na(directory) || !nzchar(as.character(directory))) {
+    return(list(ok = FALSE, message = "The item directory is missing from the manifest."))
+  }
+  raw <- as.character(directory)
+  if (grepl("^[/\\\\]", raw) || grepl("^[A-Za-z]:", raw)) {
+    return(list(ok = FALSE, message = "The item directory must be a relative path inside the collection."))
+  }
+  if (grepl("(^|[\\\\/])\\.\\.(?:[\\\\/]|$)", raw)) {
+    return(list(ok = FALSE, message = "The item directory must not contain '..'."))
+  }
+  root <- normalizePath(root, mustWork = TRUE)
+  parts <- strsplit(raw, "[/\\\\]")[[1]]
+  parts <- parts[nzchar(parts) & parts != "."]
+  current <- root
+  for (part in parts) {
+    current <- file.path(current, part)
+    link <- tryCatch(Sys.readlink(current), error = function(e) "")
+    if (!is.na(link) && nzchar(link)) {
+      target <- if (grepl("^[/\\\\]", link) || grepl("^[A-Za-z]:", link)) {
+        link
+      } else {
+        file.path(dirname(current), link)
+      }
+      target <- normalizePath(target, mustWork = FALSE)
+      if (!path_is_inside(root, target)) {
+        return(list(ok = FALSE, message = "The item directory uses a link that leaves the collection."))
+      }
+      current <- target
+    }
+  }
+  resolved <- normalizePath(current, mustWork = FALSE)
+  if (!path_is_inside(root, resolved)) {
+    return(list(ok = FALSE, message = "The item directory leaves the collection."))
+  }
+  list(ok = TRUE, path = resolved)
+}
+
+stage_export_dir <- function(stage, item_id) {
+  if (!safe_item_id(item_id)) return(NULL)
+  stage <- normalizePath(stage, mustWork = TRUE)
+  target <- file.path(stage, as.character(item_id))
+  parent <- normalizePath(dirname(target), mustWork = FALSE)
+  if (!identical(parent, stage)) return(NULL)
+  target
+}
+
 item_song_ids <- function(dir) {
-  read_ids <- function(path, column_required = TRUE) {
+  read_ids <- function(path, min_rows) {
     frame <- tryCatch(
       readr::read_csv(path, show_col_types = FALSE, na = c("", "NA", "NaN", "None"), guess_max = Inf),
       error = function(e) NULL
     )
     if (is.null(frame)) return(list(ok = FALSE, message = paste("Could not read", basename(path))))
     if (!"song_id" %in% names(frame)) {
-      if (column_required) return(list(ok = FALSE, message = paste(basename(path), "has no song_id.")))
-      return(list(ok = TRUE, ids = character()))
+      return(list(ok = FALSE, message = paste(basename(path), "has no song_id.")))
+    }
+    if (nrow(frame) < min_rows) {
+      return(list(ok = FALSE, message = paste(basename(path), "does not have the required rows.")))
     }
     ids <- as.character(frame$song_id)
-    ids <- ids[!is.na(ids) & nzchar(ids)]
+    if (any(is.na(ids) | !nzchar(ids))) {
+      return(list(ok = FALSE, message = paste(basename(path), "has a row without song_id.")))
+    }
+    if (length(unique(ids)) != 1) {
+      return(list(ok = FALSE, message = paste(basename(path), "has conflicting song_id values.")))
+    }
     list(ok = TRUE, ids = unique(ids), nrow = nrow(frame))
   }
-  song <- read_ids(file.path(dir, "song.csv"))
+  song <- read_ids(file.path(dir, "song.csv"), 1L)
   if (!isTRUE(song$ok)) return(song)
   if (!identical(song$nrow, 1L)) {
     return(list(ok = FALSE, message = "song.csv must contain exactly one row."))
   }
-  states <- read_ids(file.path(dir, "states.csv"))
+  states <- read_ids(file.path(dir, "states.csv"), 1L)
   if (!isTRUE(states$ok)) return(states)
-  transitions <- read_ids(file.path(dir, "transitions.csv"))
+  transitions <- read_ids(file.path(dir, "transitions.csv"), 1L)
   if (!isTRUE(transitions$ok)) return(transitions)
   manifest <- tryCatch(
     jsonlite::fromJSON(file.path(dir, "manifest.json"), simplifyVector = TRUE),
     error = function(e) NULL
   )
-  if (is.null(manifest) || is.null(manifest$song_id) || !nzchar(as.character(manifest$song_id))) {
+  manifest_id <- scalar_manifest_value(if (is.null(manifest)) NULL else manifest$song_id)
+  if (!isTRUE(manifest_id$ok) || is.null(manifest_id$value) || length(manifest_id$value) != 1 ||
+      is.na(manifest_id$value) || !nzchar(as.character(manifest_id$value))) {
     return(list(ok = FALSE, message = "manifest.json has no song_id."))
   }
-  ids <- unique(c(song$ids, states$ids, transitions$ids, as.character(manifest$song_id)))
+  ids <- unique(c(song$ids, states$ids, transitions$ids, as.character(manifest_id$value)))
   if (length(ids) != 1) {
     return(list(
       ok = FALSE,
@@ -441,14 +521,16 @@ validate_collection_dir <- function(root) {
   }
   parsed <- lapply(seq_len(nrow(items_df)), function(i) {
     row <- items_df[i, , drop = FALSE]
-    item_id <- null_chr(row$item_id)
+    id_value <- scalar_manifest_value(row$item_id)
+    item_id <- if (isTRUE(id_value$ok)) null_chr(id_value$value) else NA_character_
     directory <- null_chr(row$directory)
     status <- null_chr(row$status)
+    located <- resolve_collection_item_dir(root, directory)
     entry <- list(
       item_id = item_id,
       source_id = null_chr(row$source_id),
       directory = directory,
-      dir = if (is.na(directory)) NA_character_ else file.path(root, directory),
+      dir = if (isTRUE(located$ok)) located$path else NA_character_,
       status = status,
       error = null_chr(row$error),
       display_name = null_chr(row$display_name),
@@ -463,12 +545,22 @@ validate_collection_dir <- function(root) {
       attribution = null_chr(row$attribution),
       velocity_policy = null_chr(row$velocity_policy),
       input_sha256 = null_chr(row$input_sha256),
+      alignment_eligible = if ("alignment_eligible" %in% names(row)) isTRUE(row$alignment_eligible[[1]]) else FALSE,
+      alignment_note = if ("alignment_note" %in% names(row)) null_chr(row$alignment_note) else NA_character_,
       ready = FALSE,
       problem = NA_character_,
       song_id = NA_character_
     )
+    if (!isTRUE(id_value$ok) || !safe_item_id(item_id)) {
+      entry$problem <- "The item id must be one safe value with no path characters."
+      return(entry)
+    }
     if (!identical(status, "ok")) {
       entry$problem <- if (!is.na(entry$error)) entry$error else "This item failed during processing."
+      return(entry)
+    }
+    if (!isTRUE(located$ok)) {
+      entry$problem <- located$message
       return(entry)
     }
     if (is.na(entry$dir) || !dir.exists(entry$dir)) {
@@ -494,6 +586,20 @@ validate_collection_dir <- function(root) {
     entry$song_id <- ids$song_id
     entry
   })
+  ids <- vapply(parsed, function(item) {
+    value <- item$item_id
+    if (is.null(value) || length(value) != 1 || is.na(value)) "" else as.character(value)
+  }, character(1))
+  dupes <- unique(ids[nzchar(ids) & duplicated(ids)])
+  if (length(dupes)) {
+    parsed <- lapply(parsed, function(item) {
+      if (!is.na(item$item_id) && item$item_id %in% dupes) {
+        item$ready <- FALSE
+        item$problem <- "The item id is not unique in this collection."
+      }
+      item
+    })
+  }
   list(
     ok = any(vapply(parsed, function(item) isTRUE(item$ready), logical(1))),
     message = NULL,
@@ -538,7 +644,9 @@ collection_song_table <- function(report) {
     )
     song$item_id <- item$item_id
     song$source_id <- item$source_id
-    song$group_label <- if (is.na(item$group)) "" else item$group
+    label <- item$group
+    if (is.na(label) || !nzchar(trimws(as.character(label)))) label <- "Ungrouped"
+    song$group_label <- label
     song$result_origin <- item$result_origin
     song$timing_source <- item$timing_source
     song$timing_note <- item$timing_note
@@ -551,9 +659,112 @@ collection_song_table <- function(report) {
     song$attribution <- item$attribution
     song$velocity_policy <- item$velocity_policy
     song$input_sha256 <- item$input_sha256
+    song$alignment_eligible <- if (is.null(item$alignment_eligible)) FALSE else isTRUE(item$alignment_eligible)
+    song$alignment_note <- item$alignment_note
     song
   })
   dplyr::bind_rows(rows)
+}
+
+comparison_group_selection <- function(labels, dataset = "reference", current_a = NULL, current_b = NULL) {
+  labels <- unique(as.character(labels))
+  labels <- labels[!is.na(labels) & nzchar(labels)]
+  labels <- sort(labels)
+  if (!length(labels)) {
+    return(list(choices = character(), group_a = NULL, group_b = NULL, single = TRUE))
+  }
+  if (identical(dataset, "collection")) {
+    group_a <- labels[[1]]
+    group_b <- if (length(labels) >= 2) labels[[2]] else labels[[1]]
+  } else {
+    group_a <- if ("Rock" %in% labels) "Rock" else labels[[1]]
+    group_b <- if ("Pop" %in% labels) "Pop" else labels[[min(2L, length(labels))]]
+  }
+  if (!is.null(current_a) && length(current_a) == 1 && current_a %in% labels) group_a <- current_a
+  if (!is.null(current_b) && length(current_b) == 1 && current_b %in% labels) group_b <- current_b
+  list(
+    choices = labels,
+    group_a = group_a,
+    group_b = group_b,
+    single = length(labels) == 1 || identical(group_a, group_b)
+  )
+}
+
+apply_collection_report <- function(current, report) {
+  unchanged <- "The collection already on screen is unchanged."
+  if (!isTRUE(report$ok)) {
+    message <- report$message
+    if (is.null(message) || !nzchar(message %||% "")) {
+      message <- "This import could not be used."
+    }
+    if (!grepl("unchanged", message, fixed = TRUE)) {
+      message <- paste(message, unchanged)
+    }
+    return(list(
+      replaced = FALSE,
+      report = current$report,
+      opened = isTRUE(current$opened),
+      generation = current$generation %||% 0L,
+      song_id = current$song_id,
+      import_message = message,
+      rejected_lines = collection_status_lines(report)
+    ))
+  }
+  list(
+    replaced = TRUE,
+    report = report,
+    opened = FALSE,
+    generation = (current$generation %||% 0L) + 1L,
+    song_id = NULL,
+    import_message = report$message,
+    rejected_lines = character()
+  )
+}
+
+comparison_boxplot <- function(records, y_title = "Value") {
+  plot_df <- tibble::tibble(
+    group_label = as.character(records$group_label),
+    value = as.numeric(records$value),
+    hover = if ("hover" %in% names(records)) as.character(records$hover) else as.character(records$display_name)
+  )
+  ggplot2::ggplot(plot_df, ggplot2::aes(x = group_label, y = value)) +
+    ggplot2::geom_boxplot(
+      ggplot2::aes(group = group_label),
+      outlier.shape = NA,
+      width = 0.55,
+      fill = "#d4e6f1"
+    ) +
+    ggplot2::geom_jitter(
+      ggplot2::aes(text = hover),
+      width = 0.12,
+      height = 0,
+      alpha = 0.45,
+      size = 1.3,
+      color = "#1b4f72"
+    ) +
+    ggplot2::labs(x = "Group", y = y_title) +
+    ggplot2::theme_minimal(base_size = 13)
+}
+
+version_alignment_text <- function(rows) {
+  eligible <- FALSE
+  if ("alignment_eligible" %in% names(rows)) {
+    vals <- rows$alignment_eligible
+    if (is.character(vals)) vals <- tolower(vals) %in% c("true", "yes", "1")
+    eligible <- length(vals) > 0 && all(vals %in% TRUE) && !any(is.na(rows$alignment_eligible))
+  }
+  if (!isTRUE(eligible)) {
+    return(paste(
+      "Alignment is not claimed.",
+      "A shared source id is not evidence that the versions are the same excerpt,",
+      "and a file that changes tempo is not placed on one seconds-per-beat line."
+    ))
+  }
+  paste(
+    "Each file has one recorded tempo, so boundaries can be compared in seconds under that tempo.",
+    "That comparison does not show the versions are the same excerpt.",
+    "Disagreement between methods is not an error."
+  )
 }
 
 collection_status_lines <- function(report) {
@@ -626,6 +837,7 @@ collection_comparison_ui <- function(analysis) {
           multiple = TRUE
         ),
         actionButton("cmp_open", "Open one selected piece in Symmetry state and Transitions"),
+        uiOutput("cmp_open_message"),
         hr(),
         downloadButton("cmp_dl_measurements", "Download measurement table"),
         downloadButton("cmp_dl_side", "Download side-by-side rows"),
@@ -670,7 +882,9 @@ register_collection <- function(input, output, session, analysis) {
     dir = NULL,
     origin = NULL,
     timing_source = NULL,
-    message = NULL,
+    import_message = NULL,
+    rejected_lines = character(),
+    open_message = NULL,
     generation = 0L,
     loaded_token = 0L,
     fixture_loaded = FALSE
@@ -681,12 +895,39 @@ register_collection <- function(input, output, session, analysis) {
     unlink(session_dir, recursive = TRUE, force = TRUE)
   })
 
+  clear_opened_piece <- function() {
+    collection_state$opened <- FALSE
+    collection_state$song <- NULL
+    collection_state$states <- NULL
+    collection_state$transitions <- NULL
+    collection_state$manifest <- NULL
+    collection_state$display_name <- NULL
+    collection_state$song_id <- NULL
+    collection_state$dir <- NULL
+    collection_state$origin <- NULL
+    collection_state$timing_source <- NULL
+  }
+
   apply_report <- function(report) {
-    collection_state$report <- report
+    decision <- apply_collection_report(
+      list(
+        report = collection_state$report,
+        opened = collection_state$opened,
+        generation = collection_state$generation,
+        song_id = collection_state$song_id
+      ),
+      report
+    )
+    collection_state$import_message <- decision$import_message
+    collection_state$rejected_lines <- decision$rejected_lines
+    if (!isTRUE(decision$replaced)) return()
+    clear_opened_piece()
+    collection_state$report <- decision$report
     collection_state$root <- report$root
-    collection_state$table <- if (isTRUE(report$ok)) collection_song_table(report) else tibble::tibble()
+    collection_state$table <- collection_song_table(report)
+    collection_state$generation <- decision$generation
     collection_state$loaded_token <- collection_state$loaded_token + 1L
-    collection_state$message <- NULL
+    collection_state$open_message <- NULL
   }
 
   observe({
@@ -729,23 +970,16 @@ register_collection <- function(input, output, session, analysis) {
       }
       updateSelectInput(session, "cmp_measurement", choices = measurement_choice_labels(keys), selected = selected)
     }
-    labels <- character()
-    if (!is.null(frame) && "group_label" %in% names(frame)) {
-      labels <- sort(unique(as.character(frame$group_label)))
-      labels <- labels[!is.na(labels) & nzchar(labels)]
-    }
-    if (!length(labels)) return()
-    if (identical(input$cmp_dataset, "collection")) {
-      group_a <- labels[[1]]
-      group_b <- labels[[min(2L, length(labels))]]
-    } else {
-      group_a <- if ("Rock" %in% labels) "Rock" else labels[[1]]
-      group_b <- if ("Pop" %in% labels) "Pop" else labels[[min(2L, length(labels))]]
-    }
-    if (!is.null(input$cmp_group_a) && input$cmp_group_a %in% labels) group_a <- input$cmp_group_a
-    if (!is.null(input$cmp_group_b) && input$cmp_group_b %in% labels) group_b <- input$cmp_group_b
-    updateSelectInput(session, "cmp_group_a", choices = labels, selected = group_a)
-    updateSelectInput(session, "cmp_group_b", choices = labels, selected = group_b)
+    labels <- if (!is.null(frame) && "group_label" %in% names(frame)) frame$group_label else character()
+    picked <- comparison_group_selection(
+      labels,
+      input$cmp_dataset %||% "reference",
+      input$cmp_group_a,
+      input$cmp_group_b
+    )
+    if (!length(picked$choices)) return()
+    updateSelectInput(session, "cmp_group_a", choices = picked$choices, selected = picked$group_a)
+    updateSelectInput(session, "cmp_group_b", choices = picked$choices, selected = picked$group_b)
   }, ignoreInit = FALSE)
 
   current_view <- reactive({
@@ -790,16 +1024,27 @@ register_collection <- function(input, output, session, analysis) {
   output$collection_import_status <- renderUI({
     if (!identical(input$data_source, "collection")) return(NULL)
     lines <- collection_status_lines(collection_state$report)
-    if (!length(lines) && is.null(collection_state$report)) {
+    rejected <- collection_state$rejected_lines
+    notice <- collection_state$import_message
+    if (!length(lines) && !length(rejected) && (is.null(notice) || !nzchar(notice %||% "")) && is.null(collection_state$report)) {
       return(p(class = "upload-note", "No collection is imported yet."))
     }
     tagList(
-      p(class = "upload-note", "Each line is one item. A failed item stays listed. Ready items can be compared and opened."),
-      tags$ul(class = "upload-note", lapply(lines, tags$li)),
-      if (!is.null(collection_state$message) && nzchar(collection_state$message)) {
-        p(class = "caveat", collection_state$message)
+      if (!is.null(notice) && nzchar(notice %||% "")) p(class = "caveat", notice),
+      if (length(rejected)) tags$ul(class = "upload-note", lapply(rejected, tags$li)),
+      if (length(lines)) {
+        tagList(
+          p(class = "upload-note", "Each line is one item in the collection on screen. A failed item stays listed. Ready items can be compared and opened."),
+          tags$ul(class = "upload-note", lapply(lines, tags$li))
+        )
       }
     )
+  })
+
+  output$cmp_open_message <- renderUI({
+    note <- collection_state$open_message
+    if (is.null(note) || !nzchar(note %||% "")) return(NULL)
+    p(class = "caveat", note)
   })
 
   output$cmp_definition <- renderUI({
@@ -841,20 +1086,30 @@ register_collection <- function(input, output, session, analysis) {
         ". Text filter: ", filter_label,
         ". Groups: ", stats$group_a, " and ", stats$group_b, "."
       ),
-      tags$ul(
-        tags$li(sprintf(
-          "Usable observations in %s: %d. Median: %s.",
-          stats$group_a, stats$n_a, fmt_num(stats$median_a)
-        )),
-        tags$li(sprintf(
-          "Usable observations in %s: %d. Median: %s.",
-          stats$group_b, stats$n_b, fmt_num(stats$median_b)
-        )),
-        tags$li(sprintf(
-          "Median difference (group B minus group A): %s.",
-          fmt_num(stats$difference)
-        ))
-      ),
+      if (isTRUE(stats$single_group)) {
+        tags$ul(
+          tags$li(sprintf(
+            "One group (%s): %d usable observations. Median: %s.",
+            stats$group_a, stats$n_a, fmt_num(stats$median_a)
+          )),
+          tags$li("This is a summary of that group, not a comparison of two groups.")
+        )
+      } else {
+        tags$ul(
+          tags$li(sprintf(
+            "Usable observations in %s: %d. Median: %s.",
+            stats$group_a, stats$n_a, fmt_num(stats$median_a)
+          )),
+          tags$li(sprintf(
+            "Usable observations in %s: %d. Median: %s.",
+            stats$group_b, stats$n_b, fmt_num(stats$median_b)
+          )),
+          tags$li(sprintf(
+            "Median difference (group B minus group A): %s.",
+            fmt_num(stats$difference)
+          ))
+        )
+      },
       if (!is.null(view$restriction)) div(class = "caveat", p(view$restriction)),
       p(class = "text-muted", "The piece table and the measurement download use these same rows.")
     )
@@ -868,27 +1123,13 @@ register_collection <- function(input, output, session, analysis) {
     }
     records <- view$records
     if (!nrow(records)) return(empty_plot("No finite values in the selected groups."))
-    hover <- paste0(
+    records$hover <- paste0(
       records$display_name, "<br>",
       "group ", records$group_label, "<br>",
       fmt_num(records$value), "<br>",
       records$result_origin
     )
-    plot_df <- tibble::tibble(
-      group_label = as.character(records$group_label),
-      value = records$value,
-      hover = hover
-    )
-    chart <- ggplot2::ggplot(plot_df, ggplot2::aes(x = group_label, y = value, text = hover)) +
-      ggplot2::geom_boxplot(outlier.shape = NA, width = 0.55, fill = "#d4e6f1") +
-      ggplot2::geom_jitter(width = 0.12, height = 0, alpha = 0.45, size = 1.3, color = "#1b4f72") +
-      ggplot2::labs(
-        x = "Group",
-        y = view$info$title,
-        title = NULL
-      ) +
-      ggplot2::theme_minimal(base_size = 13)
-    plotly::ggplotly(chart, tooltip = "text")
+    plotly::ggplotly(comparison_boxplot(records, view$info$title), tooltip = "text")
   })
 
   output$cmp_table <- DT::renderDT({
@@ -948,8 +1189,9 @@ register_collection <- function(input, output, session, analysis) {
     notes <- lapply(shared, function(source_id) {
       rows <- view$records[view$records$source_id == source_id, , drop = FALSE]
       names <- paste(unique(rows$display_name), collapse = ", ")
-      alignment <- NULL
-      if (nrow(rows) >= 2 && all(!is.na(rows$bundle_dir)) && all(nzchar(rows$bundle_dir))) {
+      alignment <- version_alignment_text(rows)
+      eligible <- !startsWith(alignment, "Alignment is not claimed")
+      if (isTRUE(eligible) && nrow(rows) >= 2 && all(!is.na(rows$bundle_dir)) && all(nzchar(rows$bundle_dir))) {
         tempo_a <- suppressWarnings(as.numeric(rows$tempo_bpm[[1]]))
         tempo_b <- suppressWarnings(as.numeric(rows$tempo_bpm[[2]]))
         states_a <- tryCatch(
@@ -964,18 +1206,18 @@ register_collection <- function(input, output, session, analysis) {
           matched <- match_window_bounds(states_a, states_b, 60 / tempo_a, 60 / tempo_b)
           assumed <- any(rows$timing_source == "assumed-default", na.rm = TRUE)
           alignment <- paste0(
-            length(matched$matches), " window pair(s) share boundaries in seconds. ",
+            length(matched$matches), " window pair(s) share boundaries under each file's single tempo. ",
             length(matched$unmatched_a), " and ", length(matched$unmatched_b),
             " windows are unmatched. ",
-            if (assumed) "Those seconds use the tempo recorded on each file, including an assumed default. " else "",
-            "Disagreement between methods is not treated as an error."
+            if (assumed) "An assumed default tempo is not a recovered tempo. " else "",
+            alignment
           )
         }
       }
       tags$li(
         tags$strong(source_id), " has ", nrow(rows), " versions in this comparison (", names, "). ",
         "They stay separate pieces. Window numbers are equal divisions of each version's own note span, not a shared audio interval. ",
-        alignment %||% ""
+        alignment
       )
     })
     tags$div(tags$p(tags$strong("Same-recording versions")), tags$ul(notes))
@@ -1021,8 +1263,9 @@ register_collection <- function(input, output, session, analysis) {
       on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
       for (dir in dirs) {
         item_id <- view$side$item_id[match(dir, view$side$bundle_dir)][[1]]
-        target <- file.path(stage, item_id)
-        dir.create(target, recursive = TRUE)
+        target <- stage_export_dir(stage, item_id)
+        if (is.null(target)) stop("An item id is not safe to export.")
+        dir.create(target, recursive = TRUE, showWarnings = FALSE)
         for (name in c("song.csv", "states.csv", "transitions.csv", "manifest.json", "provenance.json")) {
           src <- file.path(dir, name)
           if (file.exists(src)) file.copy(src, file.path(target, name))
@@ -1040,21 +1283,21 @@ register_collection <- function(input, output, session, analysis) {
     ids <- as.character(input$cmp_inspect %||% character())
     ids <- ids[nzchar(ids)]
     if (length(ids) != 1) {
-      collection_state$message <- "Select exactly one piece to open in Symmetry state and Transitions."
+      collection_state$open_message <- "Select exactly one piece to open in Symmetry state and Transitions."
       return()
     }
     if (!isTRUE(view$ok)) {
-      collection_state$message <- view$message
+      collection_state$open_message <- view$message
       return()
     }
     row <- view$records[as.character(view$records$item_id) == ids, , drop = FALSE]
     if (!nrow(row)) {
-      collection_state$message <- "That piece is not in the current filtered comparison."
+      collection_state$open_message <- "That piece is not in the current filtered comparison."
       return()
     }
     dir <- as.character(row$bundle_dir[[1]])
     if (is.na(dir) || !nzchar(dir) || !dir.exists(dir)) {
-      collection_state$message <- paste(
+      collection_state$open_message <- paste(
         "This row is a summary without state and transition files.",
         "Reference-corpus rows work that way. Open a ready collection item, or use a built-in example."
       )
@@ -1064,7 +1307,7 @@ register_collection <- function(input, output, session, analysis) {
       list(ok = FALSE, message = "The analysis result could not be read.")
     })
     if (!isTRUE(bundle$ok)) {
-      collection_state$message <- bundle$message
+      collection_state$open_message <- bundle$message
       return()
     }
     collection_state$opened <- TRUE
@@ -1078,7 +1321,7 @@ register_collection <- function(input, output, session, analysis) {
     collection_state$origin <- as.character(row$result_origin[[1]])
     collection_state$timing_source <- as.character(row$timing_source[[1]])
     collection_state$generation <- collection_state$generation + 1L
-    collection_state$message <- NULL
+    collection_state$open_message <- NULL
     updateRadioButtons(session, "data_source", selected = "collection")
   }, ignoreInit = TRUE)
 

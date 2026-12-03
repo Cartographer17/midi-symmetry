@@ -7,6 +7,13 @@
 # is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
 # verified locally. Cloud deployment is not claimed.
 
+running_on_shinyapps <- function() {
+  if (isTRUE(getOption("midi_symmetry.on_shinyapps", FALSE))) return(TRUE)
+  if (nzchar(Sys.getenv("SHINY_SERVER_VERSION", ""))) return(TRUE)
+  flag <- Sys.getenv("SHINYAPPS", "")
+  nzchar(flag) && !identical(tolower(flag), "false")
+}
+
 RESEARCHER_EXPORT_FILES <- c(
   "song.csv", "states.csv", "transitions.csv", "manifest.json"
 )
@@ -56,7 +63,7 @@ researcher_source_ui <- function() {
         "Uploaded MIDI applies to Symmetry state, Transitions, and Across songs."
       ),
       conditionalPanel(
-        condition = "input.data_source == 'upload'",
+        condition = "input.data_source == 'upload' && !output.on_shinyapps",
         fileInput(
           "midi_file",
           "One MIDI file (.mid or .midi)",
@@ -70,6 +77,14 @@ researcher_source_ui <- function() {
           class = "upload-limits",
           tags$summary("Upload assumptions and limitations"),
           tags$ul(lapply(researcher_limitations(), tags$li))
+        )
+      ),
+      conditionalPanel(
+        condition = "input.data_source == 'upload' && output.on_shinyapps",
+        p(
+          class = "upload-note",
+          "This hosted app does not analyze one MIDI file on the server. ",
+          "Import a prepared collection ZIP instead. Live audio transcription stays off."
         )
       ),
       conditionalPanel(
@@ -440,6 +455,8 @@ uploaded_summary_card <- function(song, display_name, x = NULL, y = NULL) {
 }
 
 register_researcher_upload <- function(input, output, session) {
+  output$on_shinyapps <- reactive(running_on_shinyapps())
+  outputOptions(output, "on_shinyapps", suspendWhenHidden = FALSE)
   upload_state <- reactiveValues(
     status = "idle",
     message = NULL,
