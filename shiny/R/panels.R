@@ -422,7 +422,7 @@ analysis_tab_ui <- function() {
 # Module 3 — Across-Song Relationship Explorer
 # "What patterns and relationships appear across many songs?"
 # Structural scatter only. The popularity scatter stays on analysis_tab_ui.
-structural_tab_ui <- function(analysis) {
+structural_tab_ui <- function(analysis, include_comparison = TRUE) {
   frame <- structural_song_frame(analysis)
   cols <- structural_numeric_columns(frame)
   choices <- structural_choice_labels(cols)
@@ -522,6 +522,6 @@ structural_tab_ui <- function(analysis) {
         )
       )
     ),
-    collection_comparison_ui(analysis)
+    if (include_comparison) collection_comparison_ui(analysis)
   )
 }

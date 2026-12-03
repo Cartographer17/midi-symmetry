@@ -1,8 +1,12 @@
 # Explore midi-symmetry (Shiny)
 
+The backup opens on **Song List**. Choose **Prepared collection → Load example collection** for four ready analyses and an intentional failure. The downloadable ZIP also works through the import picker. Select **symmetric.mid**, visit **Occupation**, **Continuation**, and **Transform Results**, then use **Analyzer Kit** to compare pieces and **Combined Data** to export the selected piece’s fields. The **User Guide** contains the detailed score and validation material.
+
+For a standalone run or deployment, use this entire `shiny/` directory. The bundled example lives under `www/examples/`. If shinyapps.io credentials are configured, publish under a separate application name with `Rscript scripts/deploy_shinyapps.R ACCOUNT midi-symmetry-usability-backup`.
+
 Local researcher app for the symmetry-state measurements and the legacy 15-score corpus tables.
 
-The app has two data modes:
+The app has three data modes:
 
 1. **Built-in reference.** Committed example timelines, validation tables, and the scored corpus. The deployment copy is `data/songs.csv` and `data/validation/feature_correlations.csv` inside this directory. When the repository is checked out, the app prefers the research extract under `analysis/` and that extract matches the deployment copy.
 2. **One MIDI file,** analyzed for the current session with the local Python engine. Session tables are not written back into the committed corpus. This path needs Python on the machine that runs the app. A standard shinyapps.io process does not provide it.
@@ -42,7 +46,7 @@ Rscript shiny/smoke.R
 
 Or, from RStudio, open `shiny/app.R` and click **Run App**.
 
-The app binds to a local port (default 3838). Open the URL printed in the console.
+The app prints its local address when it starts. Install the system `zip` command for downloadable analysis archives.
 
 ## Data the app loads
 

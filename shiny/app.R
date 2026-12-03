@@ -1,3 +1,9 @@
+# Some R distributions leave the external ZIP command unset.
+zip_program <- Sys.which("zip")
+if (!nzchar(Sys.getenv("R_ZIPCMD")) && nzchar(zip_program)) {
+  Sys.setenv(R_ZIPCMD = unname(zip_program))
+}
+
 analysis <- load_analysis()
 
 theme <- bs_theme(
@@ -36,27 +42,15 @@ dt_bootstrap5_dep <- htmltools::htmlDependency(
   all_files = FALSE
 )
 
-ui <- page_navbar(
-  title = "midi-symmetry",
-  theme = theme,
-  header = tagList(
-    htmltools::attachDependencies(
-      tags$head(
-        tags$link(rel = "icon", type = "image/x-icon", href = "favicon.ico"),
-        tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
-      ),
-      list(global_shim_dep, dt_bootstrap5_dep)
-    ),
-    researcher_source_ui()
-  ),
-  fillable = FALSE,
+technical_guide <- navset_pill(
+  id = "technical_guide",
   nav_panel("Overview", overview_tab_ui(analysis)),
   # Module 1 — Local Symmetry Explorer: "What mathematical structure is present here?"
   nav_panel("Symmetry state", state_tab_ui(analysis)),
   # Module 2 — Symmetry Dynamics Explorer: "How does structure evolve through the song?"
   nav_panel("Transitions", transitions_tab_ui(analysis)),
   # Module 3 — Across-Song Relationship Explorer: "What patterns and relationships appear across many songs?"
-  nav_panel("Across songs", structural_tab_ui(analysis)),
+  nav_panel("Across songs", structural_tab_ui(analysis, include_comparison = FALSE)),
   nav_panel("Validation", verdicts_tab_ui(analysis)),
   nav_panel("Algorithms", algorithms_tab_ui()),
   nav_panel("Scores", scores_tab_ui()),
@@ -90,13 +84,31 @@ ui <- page_navbar(
     )),
     nav_panel("Windows (generic B_t)", context_tab_ui(analysis)),
     nav_panel("Studies A–I", studies_tab_ui(analysis))
+  )
+)
+
+ui <- page_navbar(
+  title = "MIDI Symmetry Backup",
+  id = "backup_nav",
+  selected = "songs",
+  theme = theme,
+  fillable = FALSE,
+  header = tagList(
+    htmltools::attachDependencies(
+      tags$head(
+        tags$link(rel = "icon", type = "image/x-icon", href = "favicon.ico"),
+        tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
+      ),
+      list(global_shim_dep, dt_bootstrap5_dep)
+    )
   ),
-  nav_spacer(),
-  nav_item(tags$a(
-    href = "https://github.com/Cartographer17/midi-symmetry",
-    target = "_blank",
-    "GitHub"
-  ))
+  nav_panel("Song List", value = "songs", backup_songs_ui()),
+  nav_panel("Occupation", value = "occupation", backup_score_ui("occupation")),
+  nav_panel("Continuation", value = "continuation", backup_score_ui("continuation")),
+  nav_panel("Transform Results", value = "transforms", backup_transform_ui()),
+  nav_panel("Analyzer Kit", value = "analyzer", backup_analyzer_ui(analysis)),
+  nav_panel("Combined Data", value = "combined", backup_combined_ui()),
+  nav_panel("User Guide", value = "guide", backup_guide_ui(technical_guide))
 )
 
 empty_plot <- function(msg) {
@@ -111,6 +123,7 @@ server <- function(input, output, session) {
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state
   collection_api <- register_collection(input, output, session, analysis)
+  register_backup(input, output, session, analysis, collection_api, upload_api)
 
   cors_active <- reactive({
     if (identical(input$unit, "midi") && nrow(analysis$correlations_midi) > 0) {

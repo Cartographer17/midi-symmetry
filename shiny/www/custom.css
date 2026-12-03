@@ -128,3 +128,55 @@ code {
 #uploaded-song-summary table td:first-child {
   width: 46%;
 }
+
+/* Backup demo workspace */
+.backup-heading {
+  margin: 1.6rem 0 1.25rem;
+}
+.backup-heading h1 {
+  color: var(--ms-ink);
+  font-size: clamp(1.65rem, 3vw, 2.4rem);
+  letter-spacing: -0.035em;
+  font-weight: 700;
+  margin-bottom: .35rem;
+}
+.backup-heading p, .backup-note {
+  color: #46566e;
+}
+.backup-card {
+  margin-bottom: 1rem;
+  min-width: 0;
+}
+.backup-card .card-header {
+  font-weight: 650;
+  color: var(--ms-ink);
+  background: #f3f7fa;
+}
+.backup-actions, .backup-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  margin-bottom: 1rem;
+}
+.backup-context {
+  padding: .75rem 1rem;
+  background: #ecf5f3;
+  border-left: 4px solid #136b5c;
+  border-radius: .35rem;
+}
+.backup-context span {
+  color: #385955;
+}
+.backup-demo-link {
+  display: block;
+  margin: .5rem 0 1rem;
+}
+.backup-card pre {
+  padding: .8rem;
+  background: #f3f7fa;
+}
+
+#backup_nav > .nav-item > .nav-link.active {
+  color: #83edcf;
+}

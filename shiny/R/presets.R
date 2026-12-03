@@ -263,6 +263,18 @@ history_metrics <- function(states, transitions) {
   out
 }
 
+transform_peak_scores <- function(states) {
+  peaks <- setNames(rep(NA_real_, length(B_G_KEYS)), paste0("peak_", B_G_KEYS))
+  if (is.null(states) || !nrow(states) || !"window_index" %in% names(states)) return(peaks)
+  observed <- which(is.finite(states$window_index) & states$window_index > min(states$window_index, na.rm = TRUE))
+  for (key in intersect(B_G_KEYS, names(states))) {
+    scores <- as.numeric(states[[key]][observed])
+    scores <- scores[is.finite(scores)]
+    if (length(scores)) peaks[[paste0("peak_", key)]] <- max(scores)
+  }
+  peaks
+}
+
 history_for_row <- function(row) {
   item_id <- as.character(row$item_id[[1]])
   display <- row$display_name[[1]]
@@ -280,8 +292,10 @@ history_for_row <- function(row) {
     active_unknown = NA_integer_,
     longest_confirmed_run = NA_integer_,
     membership_changes = NA_integer_,
-    membership_note = "unknown"
+    membership_note = "unknown",
+    timing_source = if ("timing_source" %in% names(row)) as.character(row$timing_source[[1]]) else NA_character_
   )
+  base <- bind_cols(base, as_tibble_row(transform_peak_scores(NULL)))
   dir <- row$bundle_dir[[1]] %||% NA_character_
   if (length(dir) != 1 || is.na(dir) || !nzchar(dir) || !dir.exists(dir)) return(base)
   states <- tryCatch(
@@ -307,6 +321,11 @@ history_for_row <- function(row) {
   base$longest_confirmed_run <- metrics$longest_confirmed_run
   base$membership_changes <- metrics$membership_changes
   base$membership_note <- metrics$membership_note
+  peaks <- transform_peak_scores(states)
+  if (identical(base$timing_source[[1]], "assumed-default")) {
+    peaks[c("peak_B_rotation", "peak_B_reflection")] <- NA_real_
+  }
+  base[names(peaks)] <- as.list(peaks)
   base
 }
 
@@ -333,7 +352,8 @@ history_context <- function(df, text = "") {
       "Longest unchanged dominant label, in windows. That is consecutive window numbers, within this piece only, where the recorded dominant label does not change.",
       "Eight windows divide each piece's own first-to-last-note span. The same window number on two pieces is not the same moment.",
       "Occupy membership changes. They use the factorized occupy membership field. They are not the legacy transition label and not the generic B_t baseline.",
-      "These history counts are not beat or bar scores. An assumed tempo does not rewrite them.",
+      "Peak B uses the largest stored breaking score for each transform after the initial window.",
+      "Beat-dependent peaks are withheld for assumed-default grids.",
       sprintf("%d pieces in this filter have a stored history. %d do not, and the table says so.",
               sum(rows$history_status == "stored"), sum(rows$history_status != "stored"))
     ),

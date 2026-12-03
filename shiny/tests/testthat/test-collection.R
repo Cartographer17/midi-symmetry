@@ -475,6 +475,7 @@ test_that("the active collection comparison agrees across summary, records, and 
     expect_match(collected_html, "imported collection", fixed = TRUE)
     expect_match(collected_html, "Usable observations in Takes: 2", fixed = TRUE)
     expect_identical(collected$download, collected$records)
+    expect_match(paste(as.character(output$cmp_side), collapse = "\n"), "Take A", fixed = TRUE)
 
     session$setInputs(cmp_open = 1L, data_source = "collection")
     session$flushReact()

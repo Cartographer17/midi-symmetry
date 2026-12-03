@@ -710,7 +710,7 @@ structural_source_label <- function(analysis) {
   "analysis/popularity/joined.csv"
 }
 
-structural_numeric_columns <- function(df) {
+structural_numeric_columns <- function(df, min_distinct = 2L) {
   if (is.null(df) || ncol(df) == 0) return(character())
   keep <- character()
   for (col in names(df)) {
@@ -727,7 +727,7 @@ structural_numeric_columns <- function(df) {
     } else {
       next
     }
-    if (length(unique(vals)) >= 2) keep <- c(keep, col)
+    if (length(unique(vals)) >= min_distinct) keep <- c(keep, col)
   }
   keep
 }

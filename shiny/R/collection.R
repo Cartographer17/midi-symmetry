@@ -850,7 +850,7 @@ refuse_empty_download <- function(file) {
   invisible(file)
 }
 
-collection_comparison_ui <- function(analysis) {
+collection_comparison_ui <- function(analysis, compact = FALSE) {
   frame <- reference_comparison_frame(analysis$songs)
   keys <- offered_measurement_keys(frame)
   selected <- if ("pitch_transpositional_symmetry" %in% keys) {
@@ -871,28 +871,12 @@ collection_comparison_ui <- function(analysis) {
     div(
       id = "collection-comparison",
       class = "mt-4",
-      h2("Choose a question"),
-      radioButtons("cmp_preset", NULL, choices = PRESET_CHOICES, selected = "distribution"),
-      h2("Compare a dataset"),
-      p(
-        class = "ms-prose",
-        "Choose the reference corpus or an imported collection, then one question.",
-        " The piece selector, the measurement download, the side-by-side rows, the analysis files,",
-        " and Open in Modules 1 and 2 use that question's own pieces.",
-        " Group A and group B apply only to the spread question."
-      ),
-      p(
-        class = "ms-prose",
-        "Pitch-class distribution scores describe a histogram of pitch classes.",
-        " Sequential melodic transposition and inversion describe an ordered melody.",
-        " They are different measurements. Eight windows is how each item's own note span",
-        " is divided. It is not a claim that eight windows is optimal, and the same window",
-        " number on two transcriptions is not automatically the same audio interval."
-      )
+      if (!compact) h2("Choose a question")
     ),
     bslib::layout_sidebar(
       sidebar = sidebar(
-        width = 320,
+        width = 350,
+        selectInput("cmp_preset", "Question", choices = PRESET_CHOICES, selected = "distribution"),
         radioButtons(
           "cmp_dataset",
           "Active dataset",
@@ -914,6 +898,11 @@ collection_comparison_ui <- function(analysis) {
           numericInput("cmp_density_cut", "Density cutoff (blank uses the median)", value = NA),
           numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
         ),
+        conditionalPanel(
+          condition = "input.cmp_preset == 'relationships'",
+          selectInput("cmp_x", "X measurement", choices = NULL),
+          selectInput("cmp_y", "Y measurement", choices = NULL)
+        ),
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, or id"),
         selectizeInput(
           "cmp_inspect",
@@ -921,11 +910,11 @@ collection_comparison_ui <- function(analysis) {
           choices = NULL,
           multiple = TRUE
         ),
-        actionButton("cmp_open", "Open one selected piece in Symmetry state and Transitions"),
+        actionButton("cmp_open", "Open selected piece"),
         uiOutput("cmp_open_message"),
         hr(),
         downloadButton("cmp_dl_measurements", "Download measurement table"),
-        downloadButton("preset_dl", "Download this question's table"),
+        if (!compact) downloadButton("preset_dl", "Download this question's table"),
         conditionalPanel(
           condition = "output.cmp_side_ready == 'TRUE'",
           downloadButton("cmp_dl_side", "Download side-by-side rows")
@@ -953,7 +942,6 @@ collection_comparison_ui <- function(analysis) {
           full_screen = TRUE,
           bslib::card_header("Group distributions"),
           bslib::card_body(tagList(
-            p("The boxes and the cumulative curve use the same pieces as the table and the measurement download."),
             plotly::plotlyOutput("cmp_plot", height = "360px"),
             plotly::plotlyOutput("cmp_ecdf", height = "280px")
           ))
@@ -1026,6 +1014,7 @@ register_collection <- function(input, output, session, analysis) {
     loaded_token = 0L,
     fixture_loaded = FALSE
   )
+  backup_selection <- reactiveVal(list(serial = 0L))
   session_dir <- tempfile("midi-symmetry-collection-")
   dir.create(session_dir, recursive = TRUE, showWarnings = FALSE)
   session$onSessionEnded(function() {
@@ -1075,16 +1064,26 @@ register_collection <- function(input, output, session, analysis) {
     apply_report(validate_collection_dir(fixture))
   }, priority = 90)
 
-  observeEvent(input$collection_zip, {
-    info <- input$collection_zip
-    if (is.null(info)) return()
-    dest <- file.path(session_dir, paste0("import-", collection_state$loaded_token + 1L))
+  import_zip <- function(path) {
+    dest <- tempfile("import-", tmpdir = session_dir)
     report <- tryCatch(
-      read_collection_zip(info$datapath, dest),
+      read_collection_zip(path, dest),
       error = function(e) list(ok = FALSE, message = "The ZIP could not be read.", items = list(), root = NULL)
     )
     apply_report(report)
+    if (!identical(collection_state$root, report$root) || is.null(report$root)) {
+      unlink(dest, recursive = TRUE, force = TRUE)
+      return()
+    }
     updateRadioButtons(session, "cmp_dataset", selected = "collection")
+  }
+
+  observeEvent(input$collection_zip, {
+    import_zip(input$collection_zip$datapath)
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$backup_demo, {
+    import_zip(file.path("www", "examples", "grouped-demo.zip"))
   }, ignoreInit = TRUE)
 
   active_frame <- reactive({
@@ -1107,6 +1106,12 @@ register_collection <- function(input, output, session, analysis) {
       }
       updateSelectInput(session, "cmp_measurement", choices = measurement_choice_labels(keys), selected = selected)
     }
+    pair_keys <- structural_numeric_columns(frame)
+    pair_labels <- structural_choice_labels(pair_keys)
+    default_x <- if ("rhythmic_rotational_symmetry" %in% pair_keys) "rhythmic_rotational_symmetry" else head(pair_keys, 1)
+    default_y <- if ("pitch_transpositional_symmetry" %in% pair_keys) "pitch_transpositional_symmetry" else head(tail(pair_keys, -1), 1)
+    updateSelectInput(session, "cmp_x", choices = pair_labels, selected = default_x)
+    updateSelectInput(session, "cmp_y", choices = pair_labels, selected = default_y)
     labels <- if (!is.null(frame) && "group_label" %in% names(frame)) frame$group_label else character()
     picked <- comparison_group_selection(
       labels,
@@ -1226,21 +1231,10 @@ register_collection <- function(input, output, session, analysis) {
     key <- input$cmp_measurement
     if (is.null(key) || !nzchar(key)) return(NULL)
     info <- measurement_info(key)
-    div(
-      class = "ms-prose",
-      p(tags$strong(info$title), " ", tags$code(info$key)),
-      p(info$definition),
-      p(
-        "Kind: ", info$kind, ". ",
-        if (nzchar(info$range %||% "")) paste0("Range: ", info$range, ". ") else "",
-        info$direction %||% ""
-      ),
-      if (identical(info$kind, "pitch-class distribution")) {
-        p("This is a distribution of pitch classes, not a sequential melodic transformation.")
-      },
-      if (identical(info$kind, "sequential melody")) {
-        p("This is a sequential melodic transformation, not a pitch-class distribution.")
-      }
+    p(
+      class = "backup-note",
+      tags$strong(info$title),
+      paste(Filter(nzchar, c(info$kind, info$range, info$direction)), collapse = " · ")
     )
   })
 
@@ -1260,22 +1254,21 @@ register_collection <- function(input, output, session, analysis) {
     })
     spread_lines <- lapply(names(spreads), function(label) {
       tags$li(sprintf(
-        "Spread (interquartile range) in %s: %s. That is the width of the middle half of the scores. It stays unknown when a group has fewer than two scores.",
+        "Spread (interquartile range) in %s: %s.",
         label, fmt_num(unname(spreads[[label]]))
       ))
     })
     count_lines <- if (isTRUE(stats$single_group)) {
       list(
         tags$li(sprintf(
-          "One group (%s): %d usable observations. The count is how many pieces have a finite score. Median: %s.",
+          "One group (%s): %d usable observations. Median: %s.",
           stats$group_a, stats$n_a, fmt_num(stats$median_a)
-        )),
-        tags$li("This is a summary of that group, not a comparison of two groups.")
+        ))
       )
     } else {
       list(
         tags$li(sprintf(
-          "Usable observations in %s: %d. The count is how many pieces have a finite score. Median: %s.",
+          "Usable observations in %s: %d. Median: %s.",
           stats$group_a, stats$n_a, fmt_num(stats$median_a)
         )),
         tags$li(sprintf(
@@ -1296,8 +1289,7 @@ register_collection <- function(input, output, session, analysis) {
         ". Groups: ", stats$group_a, " and ", stats$group_b, "."
       ),
       tags$ul(c(count_lines, spread_lines)),
-      if (!is.null(view$restriction)) div(class = "caveat", p(view$restriction)),
-      p(class = "text-muted", "The boxes, the cumulative curve, the piece table, and the measurement download use these same rows. A missing score is left out of the count. It is not filled in.")
+      if (!is.null(view$restriction)) div(class = "caveat", p(view$restriction))
     )
   })
 
@@ -1343,6 +1335,7 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   output$cmp_side <- renderUI({
+    view <- current_view()
     picked <- selected_pieces()
     if (is.null(picked) || !nrow(picked)) {
       return(p("Select pieces from the active question to put them side by side. The question's other rows stay as they are."))
@@ -1514,8 +1507,8 @@ register_collection <- function(input, output, session, analysis) {
   relationship_state <- reactive({
     relationship_context(
       active_frame(),
-      input$struct_x %||% "rhythmic_rotational_symmetry",
-      input$struct_y %||% "pitch_transpositional_symmetry",
+      input$cmp_x %||% input$struct_x %||% "rhythmic_rotational_symmetry",
+      input$cmp_y %||% input$struct_y %||% "pitch_transpositional_symmetry",
       input$cmp_query %||% ""
     )
   })
@@ -1533,8 +1526,7 @@ register_collection <- function(input, output, session, analysis) {
         input$cmp_measurement,
         input$cmp_group_a,
         input$cmp_group_b,
-        input$cmp_query %||% "",
-        input$cmp_inspect %||% character()
+        input$cmp_query %||% ""
       )
     )
   })
@@ -1552,7 +1544,7 @@ register_collection <- function(input, output, session, analysis) {
     }
     tagList(
       h3(result$question),
-      p(result$guidance),
+      if (is.null(input$backup_nav)) p(result$guidance),
       if (!is.null(result$pearson)) {
         tags$ul(
           tags$li(sprintf("Supporting Pearson r, on pieces with both values: %s (N = %s).", fmt_num(result$pearson), result$n_both)),
@@ -1600,7 +1592,6 @@ register_collection <- function(input, output, session, analysis) {
           }
         )
       },
-      p("Each button opens that piece's own stored windows. Window numbers are not lined up across pieces. A piece with no stored history cannot be opened as a local analysis."),
       preset_open_buttons(open_ids, labels)
     )
   }
@@ -1612,6 +1603,7 @@ register_collection <- function(input, output, session, analysis) {
       "item_id", "display_name", "source_id", "group_label", "contrast_side",
       "length_value", "density_value", "score", "history_status", "n_windows",
       "coverage", "active_proportion", "longest_confirmed_run", "membership_changes",
+      paste0("peak_", B_G_KEYS), "timing_source",
       "piece_a", "piece_b", "method_a", "method_b", "difference", "pair_status",
       "item_id_a", "item_id_b",
       "hotttnesss_status", "play_count_status", "hotttnesss_value", "play_count_value",
@@ -1623,7 +1615,7 @@ register_collection <- function(input, output, session, analysis) {
     names(shown)[names(shown) == "membership_changes"] <- "Occupy membership changes."
     names(shown)[names(shown) == "item_id_a"] <- "Compared item A"
     names(shown)[names(shown) == "item_id_b"] <- "Compared item B"
-    DT::datatable(shown, rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE, searching = FALSE))
+    backup_table(shown)
   }
   output$preset_contrast_table <- DT::renderDT(preset_dt(contrast_state()))
   output$preset_history_table <- DT::renderDT(preset_dt(history_state()))
@@ -1691,6 +1683,14 @@ register_collection <- function(input, output, session, analysis) {
     }
     dir <- if ("bundle_dir" %in% names(row)) as.character(row$bundle_dir[[1]]) else NA_character_
     if (length(dir) != 1 || is.na(dir) || !nzchar(dir) || !dir.exists(dir)) {
+      if (!is.null(input$backup_nav) && identical(input$cmp_dataset, "reference")) {
+        backup_selection(list(serial = backup_selection()$serial + 1L, source = "builtin", id = id))
+        updateRadioButtons(session, "data_source", selected = "builtin")
+        updateRadioButtons(session, "backup_catalog", selected = "reference")
+        bslib::nav_select("backup_nav", "combined", session = session)
+        collection_state$open_message <- NULL
+        return()
+      }
       collection_state$open_message <- paste(
         "This piece has no stored state and transition files.",
         "Reference-corpus rows work that way. Open a ready collection item, or use a built-in example."
@@ -1717,6 +1717,10 @@ register_collection <- function(input, output, session, analysis) {
     collection_state$generation <- collection_state$generation + 1L
     collection_state$open_message <- NULL
     updateRadioButtons(session, "data_source", selected = "collection")
+    if (!is.null(input$backup_nav)) {
+      backup_selection(list(serial = backup_selection()$serial + 1L, source = "collection", id = id))
+      bslib::nav_select("backup_nav", "transforms", session = session)
+    }
   }
 
   observeEvent(input$cmp_open, {
@@ -1724,7 +1728,7 @@ register_collection <- function(input, output, session, analysis) {
     ids <- ids[nzchar(ids)]
     ids <- intersect(ids, preset_selector_ids(preset_state()))
     if (length(ids) != 1) {
-      collection_state$open_message <- "Select exactly one piece from the active question to open in Symmetry state and Transitions."
+      collection_state$open_message <- "Select one piece from the active question to open it."
       return()
     }
     open_piece_id(ids, piece_frame())
@@ -1749,6 +1753,7 @@ register_collection <- function(input, output, session, analysis) {
     current_view = current_view,
     preset_state = preset_state,
     filtered_rows = filtered_rows,
-    inspect_choices = inspect_choices
+    inspect_choices = inspect_choices,
+    backup_selection = backup_selection
   )
 }
