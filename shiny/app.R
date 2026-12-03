@@ -52,6 +52,8 @@ ui <- page_navbar(
   ),
   fillable = FALSE,
   nav_panel("Song list & import", structural_tab_ui(analysis)),
+  # Occupation analysis is the Symmetry state timeline for the selected song.
+  # Older corpus studies (Legacy Part 1) stay under the User guide.
   nav_panel("Occupation analysis", song_history_ui(analysis)),
   nav_panel("Continuation analysis", continuation_ui(analysis)),
   nav_panel("Transform results", transform_results_ui()),
