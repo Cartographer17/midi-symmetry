@@ -66,7 +66,7 @@ local({
 
   stopifnot(grepl("system2", paste(deparse(run_state_export), collapse = "\n"), fixed = TRUE))
   stopifnot(grepl("current Shiny session", researcher_privacy_note(), fixed = TRUE))
-  stopifnot(any(grepl("one uploaded MIDI", researcher_limitations(), ignore.case = TRUE)))
+  stopifnot(any(grepl("\\.mid and \\.midi", researcher_limitations(), ignore.case = TRUE)))
   base_stats <- structural_association(
     analysis$songs, "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry"
   )

@@ -264,8 +264,8 @@ test_that("none is a real saved-analysis choice and listening stays a sentence o
   expect_match(html, "None (reference corpus)", fixed = TRUE)
   expect_match(html, "value=\"none\"", fixed = TRUE)
   viewer <- paste(as.character(combined_viewer_ui()), collapse = "\n")
-  expect_match(viewer, "Metadata", fixed = TRUE)
-  expect_match(viewer, "Structural measurements", fixed = TRUE)
+  expect_match(viewer, "LMD structural", fixed = TRUE)
+  expect_match(viewer, "viewer_optional_groups", fixed = TRUE)
   expect_match(viewer, "Transform results", fixed = TRUE)
   expect_match(viewer, "Provenance", fixed = TRUE)
   for (name in c("grouped-demo.zip", "ungrouped-demo.zip")) {
