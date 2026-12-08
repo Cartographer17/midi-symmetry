@@ -1,4 +1,5 @@
-# Installed by shinyapps.io when scripts/deploy_shinyapps.R publishes with Python.
-# The engine code is shiny/engine/midi_symmetry. The app sets PYTHONPATH to shiny/engine.
+# rsconnect 1.12 does not record a Python environment for this R app, so
+# shinyapps.io does not install this file. mido and packaging are vendored in
+# shiny/engine/_vendor and the app puts that folder on PYTHONPATH.
 # Audio transcription packages are intentionally absent.
 mido>=1.3.0

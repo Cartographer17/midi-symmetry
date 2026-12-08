@@ -2,10 +2,10 @@
 # These functions load tables produced by `midi-symmetry state-export`.
 # They do not rescore, re-threshold, or rewrite Step 10 / Step 11 fields.
 #
-# Python assumption: the app runs `python3 -m midi_symmetry` with PYTHONPATH
-# set to shiny/engine, which holds a copy of the engine. shinyapps.io installs
-# shiny/requirements.txt because the deploy script passes python= to deployApp.
-# MIDI_SYMMETRY_BIN overrides the executable.
+# Python assumption: the app runs `python3 -m midi_symmetry` (or `python` if
+# `python3` is absent) with PYTHONPATH set to shiny/engine and
+# shiny/engine/_vendor. The vendor folder holds mido and packaging, so the
+# hosted app does not need pip. MIDI_SYMMETRY_BIN overrides the executable.
 
 HOSTED_MIDI_ENABLED <- TRUE
 
@@ -193,6 +193,14 @@ engine_python <- function() {
   unname(py)
 }
 
+engine_pythonpath <- function(root = vendored_engine_dir()) {
+  if (is.null(root) || !nzchar(root)) return(NULL)
+  vendor <- file.path(root, "_vendor")
+  parts <- c(root)
+  if (dir.exists(vendor)) parts <- c(parts, vendor)
+  paste(normalizePath(parts, mustWork = TRUE), collapse = .Platform$path.sep)
+}
+
 midi_symmetry_command <- function() {
   override <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = "")
   if (nzchar(override)) {
@@ -200,7 +208,7 @@ midi_symmetry_command <- function() {
   }
   py <- engine_python()
   if (is.null(py)) return(NULL)
-  list(cmd = py, prefix = c("-m", "midi_symmetry"), pythonpath = vendored_engine_dir())
+  list(cmd = py, prefix = c("-m", "midi_symmetry"), pythonpath = engine_pythonpath())
 }
 
 engine_status <- new.env(parent = emptyenv())
@@ -211,43 +219,59 @@ engine_unavailable_message <- function(reason) {
   paste0("MIDI processing unavailable on this server: ", reason)
 }
 
+log_engine_status <- function() {
+  if (isTRUE(engine_status$ok) && nzchar(engine_status$startup_line %||% "")) {
+    message(engine_status$startup_line)
+  } else {
+    message("unavailable: ", engine_status$reason %||% "the engine did not start.")
+  }
+  engine_status
+}
+
 check_engine_once <- function() {
   if (isTRUE(engine_status$checked)) return(engine_status)
   engine_status$checked <- TRUE
   engine_status$ok <- FALSE
   engine_status$reason <- NULL
-  spec <- tryCatch(midi_symmetry_command(), error = function(e) NULL)
-  if (is.null(spec) || !nzchar(spec$cmd %||% "")) {
+  engine_status$startup_line <- NULL
+  py <- tryCatch(engine_python(), error = function(e) NULL)
+  pythonpath <- tryCatch(engine_pythonpath(), error = function(e) NULL)
+  if (is.null(py) || !nzchar(py)) {
     engine_status$reason <- "Python was not found."
-    return(engine_status)
+    return(log_engine_status())
   }
-  if (is.null(spec$pythonpath)) {
-    if (!nzchar(Sys.getenv("MIDI_SYMMETRY_BIN", unset = ""))) {
-      engine_status$reason <- "the vendored engine folder is missing."
-      return(engine_status)
-    }
-    engine_status$ok <- TRUE
-    return(engine_status)
+  if (is.null(pythonpath) || !nzchar(pythonpath)) {
+    engine_status$reason <- "the vendored engine folder is missing."
+    return(log_engine_status())
   }
+  probe_code <- paste(
+    "import sys, importlib.metadata as md, midi_symmetry, mido",
+    "print(\"MIDI engine available: python %d.%d, mido %s\" % (sys.version_info[0], sys.version_info[1], md.version(\"mido\")))",
+    sep = "; "
+  )
   probe <- tryCatch(
     system2(
-      spec$cmd,
-      c("-c", shQuote("import midi_symmetry, mido")),
+      py,
+      c("-c", shQuote(probe_code)),
       stdout = TRUE,
       stderr = TRUE,
-      env = paste0("PYTHONPATH=", shQuote(spec$pythonpath))
+      env = paste0("PYTHONPATH=", shQuote(pythonpath))
     ),
     error = function(e) structure(conditionMessage(e), status = 1L)
   )
   code <- attr(probe, "status")
   if (is.null(code)) code <- 0L
-  if (!identical(as.integer(code), 0L)) {
-    detail <- trimws(paste(utils::head(as.character(probe), 3), collapse = " "))
+  lines <- trimws(as.character(probe))
+  lines <- lines[nzchar(lines)]
+  ready <- lines[grepl("^MIDI engine available: python ", lines)]
+  if (!identical(as.integer(code), 0L) || !length(ready)) {
+    detail <- paste(utils::head(lines, 3), collapse = " ")
     engine_status$reason <- if (nzchar(detail)) detail else "the engine failed to import."
-    return(engine_status)
+    return(log_engine_status())
   }
   engine_status$ok <- TRUE
-  engine_status
+  engine_status$startup_line <- ready[[1]]
+  log_engine_status()
 }
 
 # system2() quotes only the executable, then joins args with spaces.

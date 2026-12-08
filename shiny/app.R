@@ -111,6 +111,7 @@ empty_plot <- function(msg) {
 }
 
 server <- function(input, output, session) {
+  tryCatch(check_engine_once(), error = function(e) message("unavailable: ", conditionMessage(e)))
   upload_api <- register_researcher_upload(input, output, session)
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state

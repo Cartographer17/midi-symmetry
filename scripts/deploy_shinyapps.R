@@ -46,19 +46,15 @@ if (!file.exists(file.path(app_dir, "requirements.txt"))) {
   stop("shiny/requirements.txt is missing. shinyapps.io installs Python packages from that file.")
 }
 
+# rsconnect 1.12 records python: null for an R Shiny app and does not install
+# requirements.txt. mido is vendored in shiny/engine/_vendor.
 python <- Sys.which("python3")
 if (!nzchar(python)) python <- Sys.which("python")
-if (!nzchar(python)) {
-  stop(
-    "python3 was not found on PATH. ",
-    "deployApp needs a Python interpreter so shinyapps.io installs shiny/requirements.txt."
-  )
-}
 
 account <- args[[1]]
 app_name <- args[[2]]
 message("Publishing ", app_dir, " to account ", account, " as ", app_name, ".")
-message("Python for shinyapps.io: ", python)
+message("The server uses vendored mido from shiny/engine/_vendor. It does not need pip.")
 message("Placeholder URL: https://", account, ".shinyapps.io/", app_name, "/")
 
 deploy_args <- list(
@@ -66,17 +62,11 @@ deploy_args <- list(
   account = account,
   appName = app_name,
   forceUpdate = TRUE,
-  lint = FALSE,
-  python = python
+  lint = FALSE
 )
 supported <- names(formals(rsconnect::deployApp))
-if (!"python" %in% supported) {
-  stop(
-    "This rsconnect build cannot publish a Python environment. ",
-    "Install a current rsconnect before deploying: install.packages('rsconnect')."
-  )
-}
-if ("forceGeneratePythonEnvironment" %in% supported) {
-  deploy_args$forceGeneratePythonEnvironment <- TRUE
+if (nzchar(python) && "python" %in% supported) {
+  deploy_args$python <- python
+  message("Also passing python= ", python, ". rsconnect 1.12 does not install requirements.txt for this R app.")
 }
 do.call(rsconnect::deployApp, deploy_args)

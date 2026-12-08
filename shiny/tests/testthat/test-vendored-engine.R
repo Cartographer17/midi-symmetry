@@ -4,15 +4,18 @@ test_that("state export runs from the engine inside shiny/ and not from an insta
   expect_true(file.exists(file.path(root, "midi_symmetry", "state_export.py")))
   py <- engine_python()
   skip_if(is.null(py), "Python was not found")
+  py_path <- engine_pythonpath(root)
+  expect_true(grepl("_vendor", py_path, fixed = TRUE))
   located <- system2(
     py,
-    c("-c", shQuote("import midi_symmetry, os; print(os.path.realpath(midi_symmetry.__file__))")),
+    c("-c", shQuote("import midi_symmetry, mido, os; print(os.path.realpath(midi_symmetry.__file__)); print(os.path.realpath(mido.__file__))")),
     stdout = TRUE,
     stderr = TRUE,
-    env = paste0("PYTHONPATH=", shQuote(root))
+    env = paste0("PYTHONPATH=", shQuote(py_path))
   )
   expect_null(attr(located, "status"))
   expect_true(startsWith(normalizePath(located[[1]]), normalizePath(root)))
+  expect_true(startsWith(normalizePath(located[[2]]), normalizePath(file.path(root, "_vendor"))))
 
   sample <- file.path(root, "midi_symmetry", "samples", "symmetric.mid")
   expect_true(file.exists(sample))
@@ -25,6 +28,7 @@ test_that("state export runs from the engine inside shiny/ and not from an insta
   expect_true("S_rotation" %in% names(result$bundle$states))
   status <- check_engine_once()
   expect_true(isTRUE(status$ok))
+  expect_match(status$startup_line, "^MIDI engine available: python [0-9]+[.][0-9]+, mido ", perl = TRUE)
 })
 
 test_that("a missing engine is reported and does not throw", {
