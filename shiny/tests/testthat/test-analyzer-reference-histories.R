@@ -70,7 +70,7 @@ test_that("Analyzer reference history export follows the selected cohort and pre
     expect_equal(sum(export$history_status == "stored"), sum(rock$midi_md5 == ready))
     expect_true(all(c("msd_track_id", "msd_song_id", "midi_md5", "n_transitions") %in% names(export)))
     expect_false(any(c("midi_path", "bundle_dir") %in% names(export)))
-    expect_match(output$preset_histories$html, "Older window trajectories")
+    expect_match(output$preset_histories$html, "Older window results")
     session$setInputs(cmp_query = expected_ids[[1]])
     expect_identical(api$preset_state()$rows$backfill_status, "ready")
     expect_length(calls$hashes, dplyr::n_distinct(rock$midi_md5))

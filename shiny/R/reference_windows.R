@@ -1,7 +1,7 @@
 LEGACY_TRAJECTORY_METRICS <- c(
   rhythm_symmetry = "Rhythm symmetry",
   pitch_symmetry = "Pitch symmetry",
-  contextual_breaking = "Contextual breaking (baseline)"
+  contextual_breaking = "Change from earlier windows"
 )
 
 reference_window_keys <- function(rows) {

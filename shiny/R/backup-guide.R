@@ -1,9 +1,7 @@
+guide_steps <- function(steps) tags$ol(lapply(steps, tags$li))
+
 guide_workflow_panel <- function(title, steps, example) {
-  bslib::accordion_panel(
-    title,
-    tags$ol(lapply(steps, tags$li)),
-    tags$dl(tags$dt("Example"), tags$dd(example))
-  )
+  bslib::accordion_panel(title, guide_steps(steps), p(strong("Try this. "), example))
 }
 
 guide_measurement_group <- function(title, definitions) {
@@ -11,7 +9,7 @@ guide_measurement_group <- function(title, definitions) {
     h3(title, class = "h6 mt-3"),
     div(class = "table-responsive",
       tags$table(class = "table table-sm",
-        tags$thead(tags$tr(tags$th(scope = "col", "Name in the app"), tags$th(scope = "col", "What it tells you"))),
+        tags$thead(tags$tr(tags$th(scope = "col", "Name in the app"), tags$th(scope = "col", "How to read it"))),
         tags$tbody(lapply(names(definitions), function(name) {
           tags$tr(tags$th(scope = "row", name), tags$td(definitions[[name]]))
         }))
@@ -23,154 +21,141 @@ guide_measurement_group <- function(title, definitions) {
 guide_measurement_key <- function() {
   bslib::accordion_panel(
     "Measurement key",
-    p("Start with the number you see. Scores from 0 to 1 measure how closely a specific pattern fits or how strongly it breaks. Each score answers its own question."),
-    guide_measurement_group("Song length, timing, and structure", c(
-      "Note span" = "Time from the first MIDI note start to the last note end. The app counts quarter-note beats and estimates seconds using one tempo for the whole span.",
-      "Analysis tempo and bar length" = "Tempo is the beats per minute used for analysis. A bar is a group of beats. In 4/4 it holds four quarter-note beats. An assumed beat grid means the timing may be unreliable.",
-      "MIDI note count and note density" = "Each note counts once, including each note in a chord. Density is the number of notes divided by the span in beats.",
-      "Pitch-class distribution" = "A pitch class groups the same named note across octaves, such as all the C notes. The score compares the mix of note names after a shift or mirror. Longer and stronger notes count more.",
-      "Sequential and whole-song scores" = "Sequential melodic scores follow the order of the tune’s notes. Whole-song repetition and phrase reflection compare larger regions of the MIDI."
+    guide_measurement_group("Time and notes", c(
+      "Window" = "A slice of the MIDI timeline. The first slice is Window 0. By default the app divides the song’s note span into eight equal windows.",
+      "Beat, bar, and tempo" = "A beat is the unit used to count musical time. Explorer uses quarter-note beats. Bars group them into a repeating cycle. A bar in 4/4 has four beats. Tempo is how many beats pass in a minute.",
+      "Note span and density" = "Note span runs from the first note start to the last note end. The seconds estimate uses one tempo. Density divides the number of notes by the span in beats. Each note in a chord counts separately.",
+      "Pitch-class distribution" = "The mix of note names across all octaves. For example, a low C and a high C both count as C. Sequential melodic scores also use the order of the notes."
     )),
-    guide_measurement_group("Patterns within and between windows", c(
-      "Window" = "A short slice of the song’s MIDI timeline. The default divides the note span into eight equal slices. Window 0 is the first. A window number refers to that particular song.",
-      "Occupation · Rotation and Reflection" = "Look at when notes start within one window. Rotation slides those positions around a bar. Reflection mirrors them within the bar. Higher fit means the result is closer to the original pattern.",
-      "Continuation · Repetition" = "Compares the mix of notes in neighboring windows. A high fit means the two windows use similar notes in similar proportions.",
-      "Continuation · Transposition and Inversion" = "Transposition checks whether moving the notes up or down by the same amount gives a match. Inversion checks for a mirror in pitch, like an upward step becoming a downward step of the same size.",
-      "Raw fit, Supported, and Active" = "Raw fit shows how closely the pattern matches. For transposition and inversion, the app checks the evidence for the melody and the mix of note names separately. For each pattern, the strongest fit with enough evidence qualifies as active when it reaches the cutoff. The first window has no continuation comparison."
+    guide_measurement_group("Patterns and fit", c(
+      "Occupation" = "Checks when notes start within one window. Rotation slides their positions around the bar. Reflection mirrors those positions.",
+      "Continuation" = "Compares a window with the one before it. Repetition compares the mix of note names. Transposition tests an even shift up or down. Inversion tests a mirror, such as an upward step becoming a downward step of the same size.",
+      "Fit, Supported, and Active" = "Fit is how closely a pattern matches, from 0 to 1. Supported means the app found enough evidence to use the fit. Active means a supported fit reached the cutoff. The default cutoff is 0.70.",
+      "Raw-best fit" = "The highest numerical match before checking evidence. For transposition and inversion, it can come from a different comparison than the supported fit. Check the supported fit before interpreting the raw-best shift or mirror."
     )),
-    guide_measurement_group("When a pattern changes", c(
-      "Previous fit (C) and Current mismatch (D)" = "C measures how well the transformation fit in the previous window. D is one minus the current fit. Higher D means the current pattern fits less well.",
-      "Breaking (B) and Peak breaking" = "B multiplies C by D. For example, 0.80 × 0.75 gives 0.60. Look for high B where a strong fit becomes weak. Peak breaking is the largest B for that transformation in the song.",
-      "Transitions" = "Kept, lost, and gained tell you which active patterns stayed, stopped, or started. Fit change is current minus previous. Recovery and regime change are flagged by rules in the analysis.",
-      "Legacy window trajectory" = "The older rhythm and pitch scores summarize patterns within each slice. Older contextual breaking compares the slice with an average of earlier slices. Use Transform Results for the newer, transformation-specific B."
+    guide_measurement_group("Changes between windows", c(
+      "Previous fit (C), Current mismatch (D), and Breaking (B)" = "C is how well the pattern fit before. D is one minus how well it fits now. B multiplies them. For example, 0.80 × 0.75 gives 0.60. Breaking can be high even for an inactive pattern. Window 0 has no earlier window to compare.",
+      "Peak breaking and Transitions" = "Peak breaking is the highest B for that pattern in the song. Transitions lists active patterns that stayed, stopped, or started. A negative fit change means the score fell. Recovery flags point to patterns that returned soon after they stopped.",
+      "Earlier window scores" = "The reference song collection also has older rhythm and pitch scores. Its contextual breaking compares a window with a summary of earlier windows. Transform Results shows the newer, pattern-by-pattern breaking scores."
     )),
-    guide_measurement_group("Recording and listening data", c(
-      "LMD, MSD, and Tagtraum" = "LMD supplies the MIDI used for measurements. MSD supplies recording information, such as artist and year. Tagtraum supplies genre labels.",
-      "Song popularity and listening counts" = "MSD song popularity is a historical index. Taste Profile play count totals recorded plays. Listener count counts distinct listeners in that data.",
-      "Source, Unavailable, and zero" = "Source tells you where the value came from. Unavailable means the app has no usable value for that row. A recorded zero is a value."
-    )),
-    guide_measurement_group("Comparing songs in Analyzer Kit", c(
-      "Usable rows and distinct MIDI files" = "Usable rows have the needed measurements. Several recording entries can use the same MIDI file, so also check the distinct file count.",
-      "Median and middle 50%" = "The median is the middle value after sorting. The middle 50% shows the spread of the central half. Compare both with the group counts.",
-      "Pearson r and Spearman ρ" = "Pearson measures a straight-line relationship. Spearman measures whether the values tend to rank in the same or opposite order. Both run from −1 to 1.",
-      "Regression estimate and R²" = "An estimate tells you how the model’s answer changes when one input goes up by one unit and the other inputs stay fixed. An R² of 0.40 means the fit accounts for 40% of the variation in this sample."
+    guide_measurement_group("Comparisons across songs", c(
+      "Usable rows and distinct MIDI files" = "Usable rows have the required measurements. Several song entries can share the same MIDI, so check how many distinct files are included too.",
+      "Median and middle 50%" = "The median is the middle value after sorting. The middle 50% shows the spread of the central half.",
+      "Pearson and Spearman correlation" = "Both range from −1 to 1. Positive values mean larger results tend to go together. Negative values mean one tends to get smaller as the other gets larger. Pearson looks for a straight-line relationship. Spearman compares the ranks.",
+      "Regression estimate and R²" = "An estimate gives the fitted change when one input goes up by one unit and the others stay fixed. An R² of 0.40 means the model fits 40% of the variation among the songs used. An association alone cannot tell you what caused it."
     ))
   )
 }
 
-backup_guide_ui <- function(analysis) {
+guide_reference_collection <- function(analysis) {
   counts <- backup_reference_counts(analysis)
   coverage <- reference_history_coverage(analysis$reference_history, analysis$songs)
+  bslib::accordion_panel(
+    "Understand the Reference song collection",
+    p(sprintf(
+      "Explorer uses %s recorded song entries linked to %s distinct MIDI files from LMD-matched. The collection has %s earlier window scores. Some recordings share a MIDI file and its measurements.",
+      counts[["tracks"]], counts[["hashes"]], counts[["windows"]]
+    )),
+    div(class = "table-responsive",
+      tags$table(class = "table table-sm",
+        tags$thead(tags$tr(tags$th("Source"), tags$th("What it provides"), tags$th("Entries with data"))),
+        tags$tbody(
+          tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["lmd"]]),
+            tags$td("MIDI note files used for rhythm, pitch, and window measurements."), tags$td(counts[["tracks"]])),
+          tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["msd"]]),
+            tags$td("Recording IDs, artist, title, year, and a historical song popularity score."),
+            tags$td(paste(counts[["popularity"]], "with song popularity"))),
+          tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["tagtraum"]]),
+            tags$td("Genre labels for recordings."), tags$td(counts[["genre"]])),
+          tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["taste"]]),
+            tags$td("Historical total plays and distinct listeners."), tags$td(counts[["listening"]]))
+        )
+      )
+    ),
+    p("Choose Show in Song List to browse the linked fields. Combined Data names the source of each value. The sources cover different songs. Unavailable means a field has no recorded value. A recorded zero is a value."),
+    p("For example, Melanie C · If That Were Me (Acoustic Version) has 46 recorded plays, 14 listeners, and a recorded song popularity score of zero."),
+    if (coverage[["files"]] > 0L) p(sprintf(
+      "Newer window results and transitions are available for %s song entries using %s distinct MIDI files. Combined Data keeps the earlier scores available too.",
+      format(coverage[["tracks"]], big.mark = ","), format(coverage[["files"]], big.mark = ",")
+    )),
+    p("The hand-built MIDI examples and the two saved Bach transcriptions are separate examples. The full source collection has 45,129 distinct MIDI files with existing links to recordings.",
+      tags$a("LMD-matched source and documentation", href = "https://colinraffel.com/projects/lmd/"))
+  )
+}
+
+backup_guide_ui <- function(analysis) {
   tagList(
-    backup_heading("User Guide", "Find a measurement in the key or choose a task to try."),
+    backup_heading("User Guide", "Follow the example first, then open a topic for more help."),
+    h2("Start here", class = "h5"),
+    guide_steps(list(
+      tagList(strong("Song List. "), "Choose Prepared collection, click Load example collection, and pick symmetric.mid under Selected song."),
+      tagList(strong("Occupation. "), "Choose Table under View to see Reflection at 1.00 in every window, meaning the note starts match when mirrored in each slice."),
+      tagList(strong("Continuation. "), "Keep the same song and choose Table to see Repetition at 1.00 from Window 1 onward, meaning neighboring windows use the same mix of notes."),
+      tagList(strong("Transform Results. "), "Choose Repetition under Pattern to follow and see that Breaking stays at zero after the first window. Click Download transform table to save the results."),
+      tagList(strong("Analyzer Kit. "), "Choose Imported collection and How do transcriptions differ? to compare how two models turned the same Bach recording into MIDI notes."),
+      tagList(strong("Combined Data. "), "Choose MIDI measurements under Data to show to see the selected song’s note span, tempo, and note count together.")
+    )),
     bslib::accordion(
       id = "backup_guide_workflows",
-      open = "Find or import songs",
+      open = FALSE,
       multiple = FALSE,
-      guide_measurement_key(),
       guide_workflow_panel(
         "Find or import songs",
         list(
-          "Open Song List. Choose Built-in examples to browse curated analyses with histories or search the Reference corpus.",
-          "Choose Prepared collection, then Load example collection or Import a prepared collection ZIP. Open Import details if an item fails.",
-          "Choose Uploaded MIDI to analyze up to five .mid or .midi files at a time (5 MiB per file). Successful songs stay available throughout the session, including under Uploaded MIDI (session) in Analyzer Kit.",
-          "Click a row or use Selected song. The same selection appears when you open its analysis pages."
+          "In Song List, choose Built-in examples. Choose Examples with detailed results to try a few songs or Reference song collection to search by artist or title.",
+          "Choose Prepared collection to load a saved ZIP under Import a prepared collection ZIP. Open Import details if any item fails.",
+          "Choose Uploaded MIDI to analyze up to five .mid or .midi files at a time, up to 5 MiB each. A MIDI file contains notes and timing instructions. Successful analyses stay in this session.",
+          "Click a row or use Selected song. Occupation and Continuation each offer Table and Download CSV for detailed scores."
         ),
-        "Load the example collection and select symmetric.mid. The bundle contains four ready analyses and one intentionally invalid MIDI."
+        "Find Bread · Make It With You in the Reference song collection. Choose Earlier window scores in Combined Data to see its 12 earlier windows. Its Listening counts are unavailable."
       ),
       guide_workflow_panel(
-        "Inspect one song",
+        "Find where a pattern changes",
         list(
-          "For local symmetry, open Occupation or Continuation for a song with state history. Choose View → Table for exact scores, support, and the stored shifts and axes. Download CSV to keep the details.",
-          "For changes over time, open Transform Results and choose a transformation. Check the previous fit and current mismatch at a breaking peak. Use View → Transitions to see which patterns stayed, stopped, or started.",
-          "In Combined Data, choose Structure, Transform, or Metadata. Reference tracks with older windows offer Legacy window trajectory."
+          "In Transform Results, choose a Pattern to follow and look for a high Breaking score. Switch View to Table to compare Previous fit and Current mismatch at that window.",
+          "Set View to Transitions to see which supported patterns stayed active, stopped, or started. Check this view alongside a breaking peak to tell whether an active pattern dropped out.",
+          "In Combined Data, use MIDI measurements for length, timing, and note counts, Pattern changes for the song’s highest Breaking scores, or Song details for information about the recording and its MIDI."
         ),
-        "Reflection stays at 1 for symmetric.mid. For asymmetric.mid, the Repetition breaking score rises to about 0.92 at window 7. In the built-in Real MIDI TRLLLJH12903CC3D7C example, transposition drops out at window 3 and returns at window 4."
+        "In the bundled collection, pick asymmetric.mid and choose Repetition in Transform Results. Window 7 has a Breaking score of about 0.92. In the built-in example Real MIDI TRLLLJH12903CC3D7C, the Transitions table shows transposition stopping at Window 3 and returning at Window 4."
       ),
       guide_workflow_panel(
         "Compare songs or transcriptions",
         list(
-          "For across-song comparisons, open Analyzer Kit and choose the active dataset and a question. For Group distributions, choose a measurement and groups. On the Reference corpus, use Tagtraum genre A and B. Use Filter pieces to narrow the results.",
-          "Use View to switch among the available displays. Check usable counts before comparing groups. For individual inspection, add entries in Pieces to inspect. Select one entry and click Open selected piece to view its analysis.",
-          "For the Reference corpus, use Measurement relationships to pair an LMD score with a metadata or listening measure. In Listening proxies, use Listening measure to choose between MSD song popularity and the two Taste Profile counts.",
-          "For versions of the same recording, choose Transcription comparisons, a measurement, and Table. Use a pitch-class measure if the transcriptions have assumed timing."
+          "In Analyzer Kit, choose a Song source. Choose How do scores differ between groups? to compare the spread of a score, or Do two measurements move together? to plot one measurement against another.",
+          "Use Filter reference songs to narrow the reference list. Check how many usable rows and different MIDI files the result includes. To look up a result, add entries in Songs to inspect and click Open selected song.",
+          "Choose What do the listening records show? and use Listening measure to switch among song popularity, plays, and listeners.",
+          "To compare versions of one recording, load the example collection and choose Imported collection in Analyzer Kit. Choose How do transcriptions differ?, a measurement, and View → Table.",
+          "Open Start with an example and choose How does song popularity relate to its MIDI pattern and year? Click Use this example and choose Table. Download rows used in the analysis lets you check which songs contributed."
         ),
-        "Compare Rock and Pop in the Reference corpus. In the bundled collection, compare the cached MT3 and Onsets and Frames versions of Bach’s BWV 850 excerpt with Pitch-class distribution transposition."
+        "Compare Rock and Pop using Tagtraum genre A and B. Then try the bundled MT3 and Onsets and Frames versions of Bach’s BWV 850 excerpt with Pitch-class distribution transposition. That comparison uses note names and works without knowing the recording’s beat grid."
       ),
       guide_workflow_panel(
-        "Ask a statistical question",
+        "Analyze your own MIDI or audio",
         list(
-          "In Analyzer Kit, choose a dataset. Use Filter reference cohort to narrow by genre, recorded data coverage, or year. Every result for that dataset uses the same filters.",
-          "Open Start from a research question and choose an example, or select Linear regression or Correlation matrix and choose your own measurements.",
-          "Check the usable row and MIDI hash counts. Use Table for coefficients or correlations. Download cohort rows to inspect which observations entered the result."
+          "For MIDI, use Song List → Uploaded MIDI. For a recording, use Audio recordings if your installation offers live models. Transcription estimates notes from sound so the app can analyze them as MIDI.",
+          "Open Analysis settings before you start. Window layout divides the song into equal sections or uses a fixed number of quarter-note beats per window. Fixed windows start at the first note, and the last may be shorter. Upload or reanalysis allows up to 128 windows per song.",
+          "Rhythm bins per bar groups note starts into 16 positions by default. Choose 48 to distinguish finer timing, including beats split in threes. Minimum fit to activate defaults to 0.70. Minimum melodic exact-match fraction defaults to 0.50, so at least half the aligned melody notes must match for that evidence check.",
+          "Add up to five recordings. Choose MT3 for recordings with several instruments, Onsets and Frames for piano, or both to compare their estimates. Click Transcribe and analyze. Check the beat grid source before interpreting timing scores. Audio results use assumed beats and bars.",
+          "Select a result to see its analysis. The settings apply to newly analyzed windows. Saved results keep their original settings."
         ),
-        "Choose How does MSD song popularity vary with MIDI structure and year? Open Table to see the fitted coefficients, then download the cohort rows to check missing values."
+        "Use Download example MIDI and upload that file with the defaults. Then choose 8-beat windows and 48 rhythm bins and click Reanalyze selected MIDI. In Occupation → Table, compare the original eight windows with the seven fixed windows."
       ),
       guide_workflow_panel(
         "Export results and reopen a collection",
         list(
-          "Use Download transform table or Download transitions CSV in Transform Results, Download CSV in Combined Data, or Download measurement table for the active Analyzer Kit question.",
-          "Select songs in Analyzer Kit to enable side-by-side rows or analysis files where available. Keep the original prepared collection ZIP for reopening.",
-          "For an uploaded MIDI, return to Song List, select the song, and use the analysis ZIP or CSV buttons to keep its results before the session ends.",
-          "Use Song List → Prepared collection → Import a prepared collection ZIP to load that archive in another session."
+          "In Transform Results, choose Download transform table, or switch to Transitions and choose Download transitions CSV. In Combined Data, choose the data you want and click Download CSV.",
+          "In Analyzer Kit, use Download measurement table for the current question or Download side-by-side rows for selected songs. Save files from Uploaded MIDI before ending the session.",
+          "To reopen a collection, keep its original ZIP or use Download prepared collection ZIP after audio analysis. Go to Song List → Prepared collection → Import a prepared collection ZIP."
         ),
-        "Use Download example ZIP, import it again, and export the Repetition table for symmetric.mid."
+        "Click Download example ZIP in Song List, import that ZIP, and export the Repetition table for symmetric.mid."
       ),
-      guide_workflow_panel(
-        "Prepare MIDI or audio analyses",
-        list(
-          "Choose Uploaded MIDI for files that already contain notes. For audio, choose Audio recordings and add up to five whole recordings on an installation with a transcription model configured.",
-          "Open Song List → Analysis settings before running a new analysis. Choose the number of equal windows or a fixed length in quarter-note beats. Fixed-length windows start at the first note, and the final window can be shorter.",
-          "Rhythm bins group note starts by position in the bar. Choose 16 bins per bar (default) or 48. The default activation cutoff is 0.70. The default melodic exact-match share is 0.50, meaning half the aligned note pairs must match. These settings apply to the newer histories you generate. Stored reference and prepared analyses keep their recorded settings.",
-          "Choose MT3 for recordings with several instruments, or Onsets and Frames for piano. Choose both to compare their estimates for the same recording, then click Transcribe and analyze.",
-          "Select a result for the usual analysis tabs. The models estimate the notes and their timing. The analysis uses an assumed beat grid, so some beat and bar comparisons are limited.",
-          "Download the prepared collection ZIP to keep the generated MIDI and its analysis. Import that ZIP into another session or an installation without live audio models."
-        ),
-        "Analyze the same MIDI with the defaults, then with 8-beat windows and 48 bins. Open Occupation → Table and compare the window boundaries and fits."
-      ),
-      bslib::accordion_panel(
-        "Understand the Reference corpus",
-        p(tags$a("LMD-matched", href = "https://colinraffel.com/projects/lmd/"),
-          "contains 45,129 distinct MIDI files with existing links to Million Song Dataset recordings.",
-          sprintf("Explorer uses a scored sample of those links with %s MSD track assignments, %s distinct MIDI file hashes, and %s older window observations.",
-            counts[["tracks"]], counts[["hashes"]], counts[["windows"]]),
-          "Assignments that share a MIDI hash reuse the same MIDI note events."),
-        div(class = "table-responsive",
-          tags$table(class = "table table-sm",
-            tags$thead(tags$tr(tags$th("Source"), tags$th("What it supplies"), tags$th("Coverage in the reference corpus"))),
-            tags$tbody(
-              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["lmd"]]),
-                tags$td("Matched MIDI files used to calculate structural scores and window histories."),
-                tags$td("All scored track assignments")),
-              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["msd"]]),
-                tags$td("Track and song IDs, artist, title, year, and historical song popularity (song hotttnesss)."),
-                tags$td(sprintf("%s tracks with song popularity", counts["popularity"]))),
-              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["tagtraum"]]), tags$td("Genre annotations linked by MSD track ID."),
-                tags$td(sprintf("%s tracks with genre", counts["genre"]))),
-              tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["taste"]]),
-                tags$td("Historical play and listener counts joined through MSD song ID."),
-                tags$td(sprintf("%s tracks with listening counts", counts["listening"])))
-            )
-          )
-        ),
-        p("The sources are joined on the same track assignments, with different coverage for each field. Unavailable means the field has no recorded value. A recorded zero is a value."),
-        p("Use Show in Song List to browse the four sources. Combined Data labels each field’s source and availability, and its reference CSVs include both MSD IDs and the selected MIDI hash. Analyzer relationship CSVs identify both plotted fields and their sources."),
-        if (coverage[["files"]] > 0L) p(sprintf(
-          "Explorer also has newer state and transition histories for %s MIDI hashes and %s track assignments. Each distinct file was verified by hash and analyzed once. Older reference windows remain in Combined Data.",
-          format(coverage[["files"]], big.mark = ","), format(coverage[["tracks"]], big.mark = ",")
-        )),
-        p("The built-in midterm validation set contains 104 state rows and 104 transition rows across 13 example timelines, including three real MIDI pieces. The prepared collection contains separate synthetic MIDI and cached MAESTRO transcription examples."),
-        tags$dl(
-          tags$dt("Example"),
-          tags$dd("Choose Bread · Make It With You and open Combined Data → Legacy window trajectory to see 12 stored windows. Its listening counts are unavailable."),
-          tags$dd("Melanie C · If That Were Me (Acoustic Version) has 46 Taste Profile plays and 14 listeners. Its recorded MSD song popularity is zero.")
-        )
-      )
+      guide_measurement_key(),
+      guide_reference_collection(analysis)
     ),
     tags$details(
       class = "mt-4 mb-4",
       tags$summary(strong("Methods & Validation")),
-      p("Optional reference for what the scores measure, how they are produced, and how to interpret them."),
+      p("Optional details on how scores are calculated and what has been checked."),
       backup_methods_ui()
     )
   )

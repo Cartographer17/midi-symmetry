@@ -49,7 +49,8 @@ ui <- page_navbar(
     htmltools::attachDependencies(
       tags$head(
         tags$link(rel = "icon", type = "image/x-icon", href = "favicon.ico"),
-        tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
+        tags$link(rel = "stylesheet", type = "text/css", href = "custom.css"),
+        tags$script(src = "backup-selects.js", defer = NA)
       ),
       list(global_shim_dep, dt_bootstrap5_dep)
     )

@@ -40,7 +40,7 @@ backup_reference_counts <- function(analysis) {
 backup_analysis_settings_ui <- function() {
   tags$details(class = "mb-3",
     tags$summary("Analysis settings"),
-    p(class = "backup-note", "Set how passages are measured and when a supported pattern becomes active."),
+    p(class = "backup-note", "A window is a short part of the song. Choose its size and how closely a pattern has to match."),
     selectInput("backup_window_mode", "Window layout",
       c("Equal sections across the song" = "count", "Fixed length in beats" = "beats"), selectize = FALSE),
     conditionalPanel("input.backup_window_mode == 'count'",
@@ -54,7 +54,7 @@ backup_analysis_settings_ui <- function() {
       c("16 positions (default)" = "16", "48 positions (finer timing)" = "48"), selectize = FALSE),
     numericInput("backup_active_min", "Minimum fit to activate", 0.70, min = 0, max = 1, step = 0.05),
     numericInput("backup_melodic_min", "Minimum melodic exact-match fraction", 0.50, min = 0, max = 1, step = 0.05),
-    p(class = "backup-note", "The second cutoff checks evidence for melodic shifts and mirrors. A supported pattern still needs enough fit to activate."),
+    p(class = "backup-note", "Rhythm bins are slots within a bar. The exact-match setting checks how much of the melody matches the shift or mirror. The fit setting decides when a pattern with enough evidence counts as active."),
     uiOutput("backup_reanalysis_action")
   )
 }
@@ -63,7 +63,7 @@ backup_songs_ui <- function(analysis) {
   counts <- backup_reference_counts(analysis)
   coverage <- reference_history_coverage(analysis$reference_history, analysis$songs)
   tagList(
-    backup_heading("Song List Viewer and Importer", "Choose a source and select a song to analyze."),
+    backup_heading("Song List Viewer and Importer", "New here? Choose Prepared collection, then Load example collection. Pick a song and open Occupation to see its rhythm patterns."),
     bslib::layout_sidebar(
       sidebar = sidebar(
         width = 320,
@@ -76,38 +76,38 @@ backup_songs_ui <- function(analysis) {
           "input.data_source == 'builtin'",
           radioButtons(
             "backup_catalog", "Built-in song list",
-            c("Examples with histories" = "examples", "Reference corpus" = "reference")
+            c("Examples with detailed results" = "examples", "Reference song collection" = "reference")
           ),
           conditionalPanel(
             "input.backup_catalog == 'reference'",
             div(
               id = "backup_reference_summary", class = "backup-note",
               p(sprintf(
-                "This LMD-matched sample has %s scored track assignments from the Million Song Dataset linked to %s distinct MIDI file hashes.",
+                "The Million Song Dataset supplies %s recording entries linked to %s files from the Lakh MIDI Dataset. Some recordings share a MIDI file.",
                 counts[["tracks"]], counts[["hashes"]]
               )),
               p(sprintf(
-                "Available tracks vary by field. Tagtraum CD2 genre %s · MSD song popularity %s · Echo Nest Taste Profile listening %s.",
+                "Genre from Tagtraum CD2 for %s entries. Song popularity from the Million Song Dataset for %s. Play and listener counts from Echo Nest Taste Profile for %s.",
                 counts[["genre"]], counts[["popularity"]], counts[["listening"]]
               )),
-              if (coverage[["tracks"]] > 0L) p(sprintf("Newer histories available for %s track assignments. Older trajectories are in Combined Data.",
-                format(coverage[["tracks"]], big.mark = ","))) else p("Browse older window trajectories in Combined Data.")
+              if (coverage[["tracks"]] > 0L) p(sprintf("Newer pattern results are available for %s entries. Earlier scores are in Combined Data.",
+                format(coverage[["tracks"]], big.mark = ","))) else p("Find earlier scores in Combined Data.")
             ),
             selectInput(
               "backup_reference_view", "Show",
-              c("Genre" = "genre", "LMD structure" = "structure", "MSD metadata" = "metadata", "Taste Profile listening" = "listening")
+              c("Genre (Tagtraum)" = "genre", "MIDI pattern scores (Lakh)" = "structure", "Recording details (MSD)" = "metadata", "Listening counts (Taste Profile)" = "listening")
             ),
             conditionalPanel("input.backup_reference_view == 'genre'",
-              p(class = "backup-note", "Genre labels describe the recording. A secondary genre is an additional label when available.")
+              p(class = "backup-note", "A recording may have a second genre label.")
             ),
             conditionalPanel("input.backup_reference_view == 'structure'",
-              p(class = "backup-note", "Both scores run from 0 to 1. Higher means a closer match when shifting note starts around the bar or shifting the pitch-class distribution.")
+              p(class = "backup-note", "Scores closer to 1 mean the rhythm or mix of note names looks more alike after a shift.")
             ),
             conditionalPanel("input.backup_reference_view == 'metadata'",
-              p(class = "backup-note", "Year is the recorded release year. Song popularity is a historical MSD score. A recorded zero is a value.")
+              p(class = "backup-note", "Year is the recorded release year. The popularity score comes from the time the data was collected.")
             ),
             conditionalPanel("input.backup_reference_view == 'listening'",
-              p(class = "backup-note", "Play count includes repeat plays. Listener count counts distinct users in the historical Taste Profile sample.")
+              p(class = "backup-note", "Play count includes repeat plays. Listener count counts each person once in these records.")
             )
           )
         ),
@@ -149,10 +149,8 @@ backup_songs_ui <- function(analysis) {
       )
     ),
     backup_help(
-      p("Select a song from the list. The analysis pages follow that selection, and the song status shows which histories are available."),
-      p("Uploaded MIDI analyzes .mid and .midi files. Audio recordings runs the configured transcription models and analyzes their MIDI output. Use a prepared collection to open results made outside this session."),
-      p("Several reference tracks can share one MIDI file and its structural scores. The recordings can have different MSD metadata, Tagtraum CD2 genres, or Echo Nest Taste Profile counts. Unavailable fields have no linked value."),
-      p(strong("Try it. "), "Load the example collection and select symmetric.mid. See User Guide for choosing a source or importing your own collection.")
+      p("To try the app, choose Prepared collection, click Load example collection and select symmetric.mid. The same song stays selected as you move to the analysis pages."),
+      p("A MIDI file stores notes and when they start. Choose Uploaded MIDI to measure your own file. A prepared collection ZIP reopens saved results. Audio recordings can turn audio into MIDI on an installation with a transcription model.")
     )
   )
 }
@@ -161,9 +159,9 @@ backup_score_ui <- function(family) {
   occupation <- identical(family, "occupation")
   title <- if (occupation) "Occupation Analysis and Scoring" else "Continuation Analysis and Scoring"
   instruction <- if (occupation) {
-    "See how closely note starts line up after their positions in the bar are shifted or mirrored."
+    "See which parts of the song have a rhythm that matches itself after a shift or a mirror."
   } else {
-    "Compare neighboring slices of the song to see whether their pitch patterns repeat, shift, or mirror."
+    "See whether each part repeats, shifts, or mirrors the notes from the part before it."
   }
   view <- paste0("backup_view_", family)
   tagList(
@@ -174,6 +172,7 @@ backup_score_ui <- function(family) {
       backup_card(
         "Scores by window",
         backup_view(view),
+        p(class = "backup-note", "A window is one part of the song. A fit closer to 1 means a closer match."),
         conditionalPanel(paste0("input.", view, " == 'chart'"), uiOutput(paste0("backup_chart_", family))),
         conditionalPanel(
           paste0("input.", view, " == 'table'"),
@@ -184,15 +183,15 @@ backup_score_ui <- function(family) {
     ),
     if (occupation) {
       backup_help(
-        p("A fit of 1 means the patterns line up exactly by this measure. Check Supported in Table to see whether there are enough note starts to use the fit."),
-        p("Rhythm bins are positions within a bar. A rotation shift counts how many positions the pattern moved. The reflection axis identifies how positions are paired when mirrored."),
-        p(strong("Try it. "), "Find the consistently high reflection scores for symmetric.mid. See User Guide → Measurement key for more definitions.")
+        p("Rotation slides the note starts around a bar, a group of beats. Reflection mirrors the starts inside that bar. The chart shows how closely each version matches the original rhythm."),
+        p("Choose Table and check Supported alongside the scores. A quiet part can score high with too few distinct note starts to count as an active pattern."),
+        p("For symmetric.mid in the example collection, Reflection stays near 1 across the song. The rhythm keeps matching its mirror.")
       )
     } else {
       backup_help(
-        p("Repetition compares the mix of notes. Transposition checks for an even shift up or down. Inversion checks for a pitch mirror, where an upward step becomes a downward step of the same size. The first window has no previous window to compare."),
-        p("Table shows both fit and support. The highest raw fit can use a different comparison from the one with enough evidence to activate the pattern."),
-        p(strong("Try it. "), "Find the first strong repetition fit for symmetric.mid. See User Guide → Measurement key for more definitions.")
+        p("Repetition compares the mix of notes in two neighboring parts. Transposition asks whether the pattern matches after moving notes up or down by the same amount. Inversion checks for a mirror, where an upward step becomes an equal downward step."),
+        p("The first window has no earlier part to compare. In Table, compare the best fit with the supported fit. Support checks for enough evidence. An active pattern has enough evidence and reaches the fit cutoff."),
+        p("Try following the Repetition line for symmetric.mid to see where the mix of notes stays similar.")
       )
     }
   )
@@ -200,7 +199,7 @@ backup_score_ui <- function(family) {
 
 backup_transform_ui <- function() {
   tagList(
-    backup_heading("Transform Data Results", "Find where an established pattern changes in the selected song."),
+    backup_heading("Transform Data Results", "Find where a rhythm or pitch pattern that fit earlier stops fitting."),
     uiOutput("backup_context_transforms"),
     conditionalPanel(
       "output.backup_has_states == 'TRUE'",
@@ -211,7 +210,7 @@ backup_transform_ui <- function() {
           conditionalPanel(
             "input.backup_view_transforms != 'transitions'",
             selectInput(
-              "backup_transform", "Transformation",
+              "backup_transform", "Pattern to follow",
               stats::setNames(STATE_GROUPS, tools::toTitleCase(STATE_GROUPS)),
               selected = "repetition", width = "14rem"
             )
@@ -219,7 +218,7 @@ backup_transform_ui <- function() {
         ),
         conditionalPanel(
           "input.backup_view_transforms != 'transitions'",
-          p(class = "backup-note", "Breaking rises when a pattern fit well in the previous window and fits poorly in the current one."),
+          p(class = "backup-note", "A high Breaking score marks a pattern that fit well one window ago and fits poorly here."),
           conditionalPanel("input.backup_view_transforms == 'chart'", uiOutput("backup_chart_transforms")),
           conditionalPanel("input.backup_view_transforms == 'table'", DT::DTOutput("backup_transform_table", fill = FALSE)),
           backup_actions(downloadButton("backup_transform_csv", "Download transform table"))
@@ -231,30 +230,30 @@ backup_transform_ui <- function() {
       )
     ),
     backup_help(
-      p("Previous fit (C) is how well the pattern fit before. Current mismatch (D) is one minus how well it fits now. Breaking (B) multiplies the two. Use a peak to find a window to inspect."),
-      p("Choose Transitions to see which active patterns stayed, stopped, or started. A negative fit change means the fit fell. Recovery and regime change are flagged by rules in the analysis."),
-      p(strong("Try it. "), "Choose Repetition for asymmetric.mid and inspect the breaking peak. See User Guide → Measurement key for the score definitions.")
+      p("Previous fit (C) shows how closely the pattern matched before. Current mismatch (D) shows how different it is here. Breaking (B) is high when both numbers are high."),
+      p("Use Table to find the start and end beat of a high point. Choose Transitions to see which patterns stayed, stopped, or started. A negative fit change means the match got weaker."),
+      p("Choose asymmetric.mid from the example collection and follow Repetition. The high point marks where a similar mix of notes gives way to a different one.")
     )
   )
 }
 
 backup_analyzer_ui <- function(analysis) {
   tagList(
-    backup_heading("Transform Data Analyzer Kit", "Choose a question and compare songs with the measurements it requires."),
+    backup_heading("Transform Data Analyzer Kit", "Pick a question about several songs, then choose which songs and measurements to compare."),
     uiOutput("backup_context_analyzer"),
     collection_comparison_ui(analysis, compact = TRUE),
     backup_help(
-      p("Choose a dataset and question, then use View to switch results. Check the usable counts before drawing comparisons."),
-      p(strong("Try it. "), "Compare Example and Piano under Group distributions. See User Guide for comparing saved versions of one recording.")
+      p("Try comparing Rock and Pop from the Reference song collection. Check how many songs in each group have the chosen measurement before you compare the scores."),
+      p("Use View to switch between a chart and exact values. Choose one song to open its detailed results, or download the table to keep the comparison.")
     )
   )
 }
 
-BACKUP_COMBINED_CHOICES <- c("All", "Structure", "Transform", "Metadata")
+BACKUP_COMBINED_CHOICES <- c("All details" = "All", "MIDI measurements" = "Structure", "Pattern changes" = "Transform", "Song details" = "Metadata")
 
 backup_combined_ui <- function() {
   tagList(
-    backup_heading("Combined Data Viewer", "Review the selected song’s measurements, transform summaries, and metadata."),
+    backup_heading("Combined Data Viewer", "Find the song’s length, notes, pattern scores, and available recording details in one place."),
     uiOutput("backup_context_combined"),
     backup_card(
       "Song data",
@@ -263,13 +262,13 @@ backup_combined_ui <- function() {
         conditionalPanel("input.backup_fields == 'legacy'", backup_view("backup_legacy_view"))
       ),
       conditionalPanel("input.backup_fields == 'Structure'",
-        p(class = "backup-note", "Structure describes the selected MIDI’s note span, beat grid, note activity, and patterns of rhythm and pitch.")
+        p(class = "backup-note", "These values describe the MIDI file, including how long its notes last, how many notes it has, and how closely patterns match.")
       ),
       conditionalPanel("input.backup_fields == 'Transform'",
-        p(class = "backup-note", "Peak breaking is the highest breaking score for each transformation in this song. Open Transform Results to find the window and compare previous fit with current mismatch.")
+        p(class = "backup-note", "Peak breaking is the highest break score for each pattern. Open Transform Results to see where that happened.")
       ),
       conditionalPanel("input.backup_fields == 'Metadata'",
-        p(class = "backup-note", "Metadata describes the recording and the MIDI used for analysis. Beat grid source tells you where its tempo and meter came from.")
+        p(class = "backup-note", "These details describe the recording and its MIDI file. Beat grid source tells you whether the file supplied the speed and the number of beats per bar.")
       ),
       conditionalPanel("input.backup_fields == 'Listening'",
         p(class = "backup-note", "These historical Taste Profile counts show total plays and distinct listeners in that sample.")
@@ -280,7 +279,7 @@ backup_combined_ui <- function() {
       ),
       conditionalPanel(
         "input.backup_fields == 'legacy'",
-        p(class = "backup-note", "Older window measurements calculated from the matched Lakh MIDI Dataset file. Contextual breaking is high when a window departs from a consistent pattern in earlier windows.")
+        p(class = "backup-note", "These are rhythm and pitch scores from an earlier analysis. A high score for Change from earlier windows flags a part that differs from a consistent earlier pattern.")
       ),
       conditionalPanel(
         "input.backup_fields != 'legacy' || input.backup_legacy_view == 'table'",
@@ -289,14 +288,12 @@ backup_combined_ui <- function() {
       backup_actions(downloadButton("backup_combined_csv", "Download CSV"))
     ),
     backup_help(
-      p("Choose a data category or Legacy window trajectory. For reference tracks, Source identifies the dataset for each row. Unavailable means missing. A recorded zero stays zero."),
+      p("Choose what to show. In the Reference song collection, Source tells you where the information came from. Unavailable means there is no recorded value. Zero means a value was recorded as zero."),
       conditionalPanel("input.backup_fields == 'Structure'",
-        p(strong("Note span. "), "Measured from the first MIDI note start to the last note end. The seconds estimate uses the first MIDI tempo, or the default when tempo is missing. It may differ from the recording’s runtime or from playback with tempo changes."),
-        p(strong("Beat grid and note activity. "), "Bar length is measured in quarter-note beats using the stored meter. Note count includes each note in a chord separately. Note density divides the count by the note span in beats."),
-        p(strong("Symmetry scores. "), "Higher values mean a closer match. Rhythmic rotation shifts note starts around the bar and reflection mirrors them. Pitch-class scores shift or reflect the distribution of the 12 pitch classes. See User Guide for score definitions."),
-        p(strong("Song-summary windows. "), "These older windows divide the note span for contextual breaking. Event counts group consecutive windows that meet the stored cutoff. A peak position of 0.5 is halfway through the note span.")
+        p("Note span runs from the first note start to the last note end. The estimated seconds use one speed for the whole file, so they can differ from the length of the recording."),
+        p("Note count includes each note in a chord. Notes per beat tells you how tightly the notes are packed. A peak position of 0.5 is halfway through the note span.")
       ),
-      p(strong("Try it. "), "Open Bread · Make It With You from the Reference corpus to see 12 older windows. See User Guide for the difference between histories.")
+      p("Open Bread · Make It With You from the Reference song collection and choose Earlier window scores. It has 12 results from the earlier method.")
     )
   )
 }
@@ -310,32 +307,33 @@ BACKUP_WINDOW_LABELS <- c(
   window_index = "Window", start_time = "Start (beats)", end_time = "End (beats)",
   n_notes = "Notes",
   S_rotation = "Rotation", S_reflection = "Reflection",
-  S_repetition = "Repetition", S_transposition = "Transposition fit (raw best)", S_inversion = "Inversion fit (raw best)",
+  S_repetition = "Repetition", S_transposition = "Best transposition fit before evidence check",
+  S_inversion = "Best inversion fit before evidence check",
   occupy_actives = "Active patterns", transform_actives = "Active transformations",
   rotation_support_eligible = "Rotation supported", reflection_support_eligible = "Reflection supported",
   rotation_support_reason = "Rotation evidence", reflection_support_reason = "Reflection evidence",
   repetition_support_eligible = "Repetition supported",
   transposition_support_eligible = "Transposition supported", inversion_support_eligible = "Inversion supported",
   rotation_offset = "Rotation shift (bar bins)", reflection_axis = "Reflection axis index (bar grid)",
-  transposition_activation_source = "Supported transposition source", inversion_activation_source = "Supported inversion source",
+  transposition_activation_source = "Comparison used for transposition", inversion_activation_source = "Comparison used for inversion",
   transposition_activation_fit = "Supported transposition fit", inversion_activation_fit = "Supported inversion fit",
   transposition_support_alignment_confidence = "Melodic transposition exact-match fraction",
   inversion_support_alignment_confidence = "Melodic inversion exact-match fraction",
-  transposition_k = "Raw-best pitch-class shift (semitones mod 12)", inversion_axis = "Raw-best inversion axis index",
-  source_transposition = "Raw-best transposition source", source_inversion = "Raw-best inversion source"
+  transposition_k = "Pitch shift for best fit (semitones)", inversion_axis = "Pitch mirror index for best fit",
+  source_transposition = "Comparison behind best transposition fit", source_inversion = "Comparison behind best inversion fit"
 )
 
 BACKUP_TRANSITION_LABELS <- c(
   window_index = "Window",
-  occupy_membership_change = "Occupation membership",
-  continuation_membership_change = "Continuation membership",
+  occupy_membership_change = "Changes to active rhythms",
+  continuation_membership_change = "Changes to active pitch patterns",
   occupy_kept_groups = "Occupation kept", occupy_lost_groups = "Occupation lost", occupy_gained_groups = "Occupation gained",
   continuation_kept_groups = "Continuation kept", continuation_lost_groups = "Continuation lost", continuation_gained_groups = "Continuation gained",
-  occupy_establishment_change = "Occupation establishment", continuation_establishment_change = "Continuation establishment",
+  occupy_establishment_change = "Any active rhythm patterns?", continuation_establishment_change = "Any active pitch patterns?",
   occupy_rotation_score_delta = "Rotation fit change", occupy_reflection_score_delta = "Reflection fit change",
   continuation_repetition_score_delta = "Repetition fit change", continuation_transposition_score_delta = "Transposition fit change",
   continuation_inversion_score_delta = "Inversion fit change",
-  transition_type = "Legacy transition label", from_g = "Legacy previous group", to_g = "Legacy next group",
+  transition_type = "Earlier transition label", from_g = "Previous pattern (earlier label)", to_g = "Next pattern (earlier label)",
   temporary_break = "Temporary break (heuristic)", recovered = "Group recovered (heuristic)",
   material_recovered = "Material recovery (heuristic)", recovery_time = "Recovery time (windows)",
   regime_change = "Regime change (heuristic)"
@@ -357,6 +355,13 @@ backup_table <- function(rows, page_length = 8, labels = NULL, searchable = nrow
   )
   if (length(numeric_fields)) table <- DT::formatRound(table, numeric_fields, 3)
   table
+}
+
+backup_occupation_evidence <- function(values) {
+  labels <- c(eligible = "Enough evidence", rhythm_energy = "No note starts",
+    distinct_onsets = "Too few distinct note starts", occupied_beat_classes = "Too few timing positions filled")
+  parts <- strsplit(sub("^ineligible:", "", values), ",", fixed = TRUE)
+  vapply(parts, function(keys) paste(coalesce(unname(labels[keys]), keys, "—"), collapse = " · "), character(1))
 }
 
 backup_chart_ui <- function(rows, keys, id, restriction = NULL) {
@@ -384,6 +389,8 @@ backup_combined_label <- function(fields, reference = FALSE) {
   contextual_fields <- as.vector(outer(names(contextual_types), names(contextual_summaries), paste, sep = "_"))
   contextual_labels <- as.vector(outer(contextual_types, contextual_summaries, paste, sep = " · "))
   labels <- c(
+    "Legacy window trajectory" = "Earlier window scores",
+    "State and transition history" = "Pattern results by window",
     duration_seconds = "Note span (estimated seconds)", duration_beats = "Note span (quarter-note beats)",
     tempo_bpm = "Analysis tempo (beats per minute)", beats_per_bar = "Bar length (quarter-note beats)",
     n_notes = "MIDI note count", note_density_per_beat = "Note density (notes per beat)",
@@ -447,7 +454,7 @@ backup_plot <- function(rows, keys, labels, y_title) {
     scale_colour_manual(values = c("#136b5c", "#8a4617", "#425fa3")) +
     scale_x_continuous(breaks = ticks) +
     coord_cartesian(ylim = c(0, 1)) +
-    labs(x = "Window", y = y_title, color = NULL) +
+    labs(x = "Window (part of the song)", y = y_title, color = NULL) +
     theme_minimal(base_size = 13) +
     theme(legend.position = "bottom", panel.grid.minor = element_blank())
 }
@@ -674,13 +681,13 @@ register_backup <- function(input, output, session, analysis, collection, upload
       div(class = "backup-context",
         strong(piece$label),
         span(if (NROW(piece$states)) {
-          sprintf("%d %sstate-history windows", NROW(piece$states), if (piece$reference) "newer " else "")
-        } else "State and transition history unavailable"),
-        if (NROW(piece$states) && !NROW(piece$transitions)) span("Transition history unavailable"),
+          sprintf("%s pattern results for %d windows", if (piece$reference) "Newer" else "Song", NROW(piece$states))
+        } else "No detailed pattern results for this song"),
+        if (NROW(piece$states) && !NROW(piece$transitions)) span("No saved changes between windows"),
         if (piece$reference) span(if (NROW(piece$legacy)) {
           suffix <- if (legacy_hint) " · see Combined Data" else ""
-          sprintf("%d legacy windows%s", NROW(piece$legacy), suffix)
-        } else "Legacy window trajectory unavailable"),
+          sprintf("%d windows from the earlier analysis%s", NROW(piece$legacy), suffix)
+        } else "Earlier window scores unavailable"),
         if (identical(piece$timing, "assumed-default")) span("Beat grid assumed")
       ),
       if (NROW(piece$states) && length(piece$settings)) {
@@ -799,11 +806,25 @@ register_backup <- function(input, output, session, analysis, collection, upload
     shiny::validate(shiny::need(!identical(selected()$timing, "assumed-default"), RESTRICTED_GRID_MESSAGE))
     backup_plot(rows, OCCUPY_KEYS, setNames(c("Rotation", "Reflection"), OCCUPY_KEYS), "Pattern fit (0–1)")
   })
-  output$backup_table_occupation <- DT::renderDT(backup_table(occupation(), labels = BACKUP_WINDOW_LABELS))
+  output$backup_table_occupation <- DT::renderDT({
+    rows <- occupation()
+    for (key in intersect(c("rotation_support_reason", "reflection_support_reason"), names(rows))) {
+      rows[[key]] <- backup_occupation_evidence(rows[[key]])
+    }
+    backup_table(rows, labels = BACKUP_WINDOW_LABELS)
+  })
   output$backup_plot_continuation <- renderPlot({
     backup_plot(continuation(), CONTINUATION_KEYS, setNames(c("Repetition", "Transposition", "Inversion"), CONTINUATION_KEYS), "Pattern fit (0–1)")
   })
-  output$backup_table_continuation <- DT::renderDT(backup_table(continuation(), labels = BACKUP_WINDOW_LABELS))
+  output$backup_table_continuation <- DT::renderDT({
+    rows <- continuation()
+    labels <- c(melody = "Melody in order", chroma = "Mix of note names", none = "No comparison available")
+    source_fields <- c("source_transposition", "source_inversion", "transposition_activation_source", "inversion_activation_source")
+    for (key in intersect(source_fields, names(rows))) {
+      rows[[key]] <- coalesce(unname(labels[rows[[key]]]), rows[[key]])
+    }
+    backup_table(rows, labels = BACKUP_WINDOW_LABELS)
+  })
 
   score_download <- function(rows, filename) {
     downloadHandler(
@@ -865,9 +886,9 @@ register_backup <- function(input, output, session, analysis, collection, upload
     has_membership <- any(c("occupy_membership_change", "continuation_membership_change") %in% transition_fields())
     tagList(
       p(class = "backup-note", if (has_membership) {
-        "Kept, lost, and gained list active groups. Recovery flags, when available, come from stored transition heuristics."
+        "Kept, lost, and gained tell you which active patterns stayed, stopped, or started. The app flags patterns that return by applying a rule to the next windows."
       } else {
-        "This history has legacy transition diagnostics. Detailed membership changes are unavailable."
+        "The earlier analysis saved one summary label for each change. A list of which patterns stayed, stopped, or started is unavailable."
       }),
       DT::DTOutput("backup_transitions_table", fill = FALSE),
       backup_actions(downloadButton("backup_transitions_csv", "Download transitions CSV"))
@@ -879,7 +900,14 @@ register_backup <- function(input, output, session, analysis, collection, upload
     rows <- rows[, transition_fields(), drop = FALSE]
     event_fields <- intersect(c("occupy_membership_change", "continuation_membership_change",
       "occupy_establishment_change", "continuation_establishment_change", "transition_type"), names(rows))
-    rows[event_fields] <- lapply(rows[event_fields], gsub, pattern = "_", replacement = " ", fixed = TRUE)
+    labels <- c(initial = "First result", unobserved = "No comparison", unestablished = "No active patterns",
+      newly_established = "Patterns became active", lost = "No active patterns now",
+      remains_established = "Patterns active in both windows", none = "No change", expanded = "Patterns added",
+      contracted = "Patterns dropped", partial_reconfiguration = "Some patterns replaced",
+      total_reconfiguration = "All patterns replaced")
+    rows[event_fields] <- lapply(rows[event_fields], function(values) {
+      coalesce(unname(labels[values]), gsub("_", " ", values, fixed = TRUE))
+    })
     backup_table(rows, labels = BACKUP_TRANSITION_LABELS)
   })
   output$backup_transitions_csv <- score_download(transition_history, "window-transitions.csv")
@@ -891,9 +919,9 @@ register_backup <- function(input, output, session, analysis, collection, upload
     old_views <- previous_views()
     if (identical(old_views, views)) return()
     previous_views(views)
-    choices <- setNames(BACKUP_COMBINED_CHOICES, BACKUP_COMBINED_CHOICES)
-    if (views[["reference"]]) choices <- c(choices, Listening = "Listening")
-    if (views[["legacy"]]) choices <- c(choices, "Legacy window trajectory" = "legacy")
+    choices <- BACKUP_COMBINED_CHOICES
+    if (views[["reference"]]) choices <- c(choices, "Listening counts" = "Listening")
+    if (views[["legacy"]]) choices <- c(choices, "Earlier window scores" = "legacy")
     current <- input$backup_fields %||% "All"
     field <- if (views[["legacy"]] && !old_views[["reference"]]) "legacy" else if (current %in% choices) current else "All"
     updateSelectInput(session, "backup_fields", choices = choices, selected = field)
@@ -921,7 +949,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
   })
   output$backup_legacy_plot <- renderPlot({
     req(identical(combined_view(), "legacy"))
-    backup_plot(combined(), names(LEGACY_TRAJECTORY_METRICS), LEGACY_TRAJECTORY_METRICS, "Legacy score")
+    backup_plot(combined(), names(LEGACY_TRAJECTORY_METRICS), LEGACY_TRAJECTORY_METRICS, "Earlier score (0–1)")
   })
   output$backup_combined_table <- DT::renderDT({
     rows <- combined()
@@ -930,6 +958,8 @@ register_backup <- function(input, output, session, analysis, collection, upload
     }
     rows$Value <- backup_combined_display_values(rows)
     rows$Field <- backup_combined_label(rows$Field, reference = isTRUE(selected()$reference))
+    categories <- c(BACKUP_COMBINED_CHOICES, "Listening counts" = "Listening")
+    rows$Category <- coalesce(names(categories)[match(rows$Category, categories)], rows$Category)
     measurement_heading <- if (identical(combined_view(), "Structure")) "Measurement" else "Measurement or detail"
     backup_table(rows, page_length = 12, labels = c(Field = measurement_heading, Value = "For this song"), searchable = TRUE)
   })

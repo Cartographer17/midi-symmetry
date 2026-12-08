@@ -164,6 +164,23 @@ code {
   flex-wrap: wrap;
   gap: 0 1rem;
 }
+
+/* Selectize menus are anchored to their controls above sidebar overflow. */
+.selectize-dropdown.backup-select-dropdown {
+  position: fixed;
+  z-index: 1050;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: .25rem;
+}
+.backup-select-dropdown .selectize-dropdown-content {
+  max-height: var(--backup-select-available, 50vh);
+  overscroll-behavior-y: contain;
+}
+.backup-select-dropdown .option {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .backup-help {
   margin: 1rem 0 1.75rem;
   border: 1px solid #d1dae2;

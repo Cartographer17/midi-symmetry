@@ -4,21 +4,21 @@ ANALYZER_STRUCTURE_EXAMPLE <- c("pitch_transpositional_symmetry", "pitch_inversi
 
 ANALYZER_EXAMPLES <- list(
   structure = list(
-    label = "Which aspects of MIDI structure vary together?",
+    label = "Which measures of song structure move together?",
     question = "correlations", fields = ANALYZER_STRUCTURE_EXAMPLE,
-    note = "Compare two pitch-class profiles with a measure of ordered melody. Inspect how changing the list of measurements changes the usable sample."
+    note = "Compare two measures of the mix of note names with one measure of melody shape. Changing the measurements can change which songs have all the values needed."
   ),
   popularity = list(
-    label = "How does MSD song popularity vary with MIDI structure and year?",
+    label = "How does song popularity relate to its MIDI pattern and year?",
     question = "regression", outcome = "song_hotttnesss",
     fields = c("pitch_transpositional_symmetry", "year"), scale = "raw",
-    note = "Fit historical MSD popularity against structural score and the recorded year. The fitted differences describe this cohort and depend on which tracks have all three fields."
+    note = "Estimate historical MSD song popularity from a MIDI pattern score and release year. The comparison uses songs with all three values."
   ),
   listening = list(
-    label = "How do Taste Profile plays vary with MIDI structure?",
+    label = "How do play counts relate to a song’s pattern and length?",
     question = "regression", outcome = "play_count",
     fields = c("pitch_transpositional_symmetry", "duration_seconds"), scale = "log1p",
-    note = "Explore recorded listening activity with a logarithmic scale for plays. The fitted values describe the matched tracks and their individual fields."
+    note = "Relate Taste Profile plays to a MIDI pattern score and song length. The log scale compresses high play counts."
   )
 )
 
@@ -30,7 +30,7 @@ analyzer_stats_fields <- function(frame, reference) {
 
 analyzer_stats_sample <- function(frame, keys) {
   if (is.null(frame) || !nrow(frame)) return(list(ok = FALSE, message = "No songs meet the current filters."))
-  if (any(!keys %in% names(frame))) return(list(ok = FALSE, message = "Choose measurements available in this dataset."))
+  if (any(!keys %in% names(frame))) return(list(ok = FALSE, message = "Choose measurements available for these songs."))
   qualified <- timing_qualification(frame, keys)
   if (!qualified$interpret) return(list(ok = FALSE, message = qualified$restriction))
   values <- lapply(setNames(keys, keys), function(key) {
@@ -59,37 +59,37 @@ analyzer_stats_sources <- function(keys, dataset) {
 analyzer_regression <- function(frame, outcome, predictors, scale, dataset) {
   predictors <- unique(predictors %||% character())
   if (length(outcome) != 1L || !nzchar(outcome) || length(predictors) < 1L || length(predictors) > 4L) {
-    return(list(ok = FALSE, message = "Choose an outcome and one to four predictors."))
+    return(list(ok = FALSE, message = "Choose one measurement to estimate and one to four measurements to use."))
   }
   same_score <- vapply(predictors, function(predictor) {
     comparison_equivalent(outcome, predictor) || !is.null(explicit_identity_formula(outcome, predictor))
   }, logical(1))
-  if (any(same_score)) return(list(ok = FALSE, message = "Choose predictors measured separately from the outcome."))
+  if (any(same_score)) return(list(ok = FALSE, message = "Choose measurements defined separately from the one you want to estimate."))
   keys <- c(outcome, predictors)
   sample <- analyzer_stats_sample(frame, keys)
   if (!sample$ok) return(sample)
   if (sample$n < length(predictors) + 2L) {
     sample$ok <- FALSE
-    sample$message <- sprintf("The fit needs at least %d complete rows.", length(predictors) + 2L)
+    sample$message <- sprintf("At least %d songs need all selected measurements for this comparison.", length(predictors) + 2L)
     return(sample)
   }
   y <- sample$data[[outcome]]
   if (identical(scale, "log1p")) {
-    if (any(y < 0)) return(list(ok = FALSE, message = "Choose the original scale for an outcome with negative values."))
+    if (any(y < 0)) return(list(ok = FALSE, message = "Choose Original units for a measurement with negative values."))
     y <- log1p(y)
   } else {
     scale <- "raw"
   }
   if (length(unique(y)) < 2L) {
     sample$ok <- FALSE
-    sample$message <- "The outcome is constant in the complete rows."
+    sample$message <- "The measurement to estimate has the same value for every song used."
     return(sample)
   }
   design <- cbind("(Intercept)" = 1, as.matrix(sample$data[predictors]))
   fit <- stats::lm.fit(design, y)
   if (fit$rank < ncol(design)) {
     sample$ok <- FALSE
-    sample$message <- "The chosen predictors overlap by definition, are constant, or are collinear in this sample. Remove a predictor."
+    sample$message <- "Some measurements repeat the same information or have the same value for every song used. Remove one."
     return(sample)
   }
   total_variation <- sum((y - mean(y))^2)
@@ -123,13 +123,14 @@ analyzer_correlations <- function(frame, keys, method, dataset) {
   if (!sample$ok) return(sample)
   if (sample$n < 3L) {
     sample$ok <- FALSE
-    sample$message <- "The matrix needs at least three complete rows."
+    sample$message <- "At least three songs need all selected measurements for this comparison."
     return(sample)
   }
   constant <- vapply(sample$data, function(x) length(unique(x)) < 2L, logical(1))
   if (any(constant)) {
     sample$ok <- FALSE
-    sample$message <- paste("Remove constant measurements:", paste(comparison_measurement_titles(keys[constant]), collapse = ", "))
+    sample$message <- sprintf("Remove %s. These measurements have the same value for every song used.",
+      paste(comparison_measurement_titles(keys[constant]), collapse = ", "))
     return(sample)
   }
   method <- if (identical(method, "spearman")) "spearman" else "pearson"
@@ -155,24 +156,24 @@ analyzer_correlations <- function(frame, keys, method, dataset) {
 analyzer_stats_summary <- function(result, reference) {
   tagList(
     if (!is.null(result$n)) p(class = "backup-note", sprintf(
-      "%s of %s %s have all selected measurements. Missing values are excluded.",
+      "%s of %s %s have all the measurements needed for this comparison.%s",
       format(result$n, big.mark = ","), format(result$total, big.mark = ","),
-      if (reference) "track assignments" else "pieces"
+      if (reference) "reference entries" else "songs",
+      if (isTRUE(result$ok) && result$n < result$total) " The download also lists songs left out for missing data." else ""
     )),
     if (!is.na(result$hashes %||% NA_integer_)) p(class = "backup-note", sprintf(
-      "%s distinct MIDI hashes among %s included rows with hashes.%s",
+      "%s distinct MIDI files among %s entries with a recorded file ID.%s",
       format(result$hashes, big.mark = ","), format(result$known_hashes, big.mark = ","),
-      if (result$hashes < result$known_hashes) " Rows sharing a hash reuse MIDI evidence." else ""
+      if (result$hashes < result$known_hashes) " Some entries share a MIDI file." else ""
     )),
     if (isTRUE(result$ok) && !is.null(result$r_squared)) {
-      p(class = "backup-note", sprintf("R² = %.3f. The fit accounts for %.1f%% of the observed variation in this sample. Use Table for coefficients.",
+      p(class = "backup-note", sprintf("R² = %.3f. The model accounts for %.1f%% of how much the result varies across these songs. Choose Table for estimates.",
         result$r_squared, 100 * result$r_squared))
     },
     if (isTRUE(result$ok) && !is.null(result$matrix)) {
       p(class = "backup-note",
-        if (identical(result$method, "spearman")) "Spearman compares ranks." else "Pearson measures a straight-line trend.",
-        "A positive number means higher values usually go together. A negative number means one goes down as the other goes up.",
-        "Every cell uses the same sample. Fields linked by definition can show perfect relationships."
+        "Positive values mean the measurements tend to rise together. Negative values mean one tends to fall as the other rises.",
+        "Every pair uses the same songs. Measurements linked by definition can have a perfect correlation."
       )
     },
     if (!isTRUE(result$ok)) p(class = "caveat", result$message)
@@ -195,9 +196,9 @@ analyzer_stats_plot <- function(result, reference) {
   rows <- result$rows[result$complete, , drop = FALSE]
   line <- range(c(rows$observed, rows$fitted))
   chart <- plotly::plot_ly(rows, x = ~fitted, y = ~observed, type = "scatter", mode = "markers",
-    text = rows$display_name, hovertemplate = "%{text}<br>Fitted %{x:.3f}<br>Observed %{y:.3f}<extra></extra>",
+    text = rows$display_name, hovertemplate = "%{text}<br>Estimated %{x:.3f}<br>Actual %{y:.3f}<extra></extra>",
     marker = list(color = "#176562", opacity = 0.5))
-  plotly::layout(chart, xaxis = list(title = paste("Fitted", label)), yaxis = list(title = paste("Observed", label)),
+  plotly::layout(chart, xaxis = list(title = paste("Estimated", label)), yaxis = list(title = paste("Actual", label)),
     shapes = list(list(type = "line", x0 = line[[1]], x1 = line[[2]], y0 = line[[1]], y1 = line[[2]],
       line = list(color = "#744234", dash = "dot"))))
 }
@@ -267,7 +268,7 @@ register_analyzer_stats <- function(input, output, session, dataset_frame, filte
     } else if (!setequal(input$cmp_matrix_fields, example$fields)) {
       return(NULL)
     }
-    div(class = "backup-note", p(strong(example$label)), p(example$note))
+    p(class = "backup-note", strong(example$label), example$note)
   })
 
   result <- reactive({
@@ -292,8 +293,8 @@ register_analyzer_stats <- function(input, output, session, dataset_frame, filte
     rows <- selected$table
     if (!is.null(selected$r_squared)) {
       names <- comparison_axis_titles(rows$term, reference())
-      names[rows$term == "(Intercept)"] <- "Intercept"
-      shown <- tibble::tibble(Predictor = names, Estimate = rows$estimate)
+      names[rows$term == "(Intercept)"] <- "Estimate when all inputs are zero"
+      shown <- tibble::tibble(Measurement = names, Estimate = rows$estimate)
     } else {
       shown <- tibble::tibble(
         Measurement = comparison_axis_titles(rows$x_measurement, reference()),
@@ -312,7 +313,7 @@ register_analyzer_stats <- function(input, output, session, dataset_frame, filte
     filename = function() paste0(preset_name(), "_cohort.csv"),
     content = function(file) {
       selected <- result()
-      shiny::validate(shiny::need(isTRUE(selected$ok), selected$message %||% "No cohort rows are available."))
+      shiny::validate(shiny::need(isTRUE(selected$ok), selected$message %||% "There are no analysis rows to download."))
       readr::write_csv(selected$rows[, setdiff(names(selected$rows), "bundle_dir"), drop = FALSE], file)
       refuse_empty_download(file)
     }

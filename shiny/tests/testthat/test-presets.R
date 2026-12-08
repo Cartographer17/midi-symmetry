@@ -132,12 +132,12 @@ test_that("presets render for the reference corpus and a demo collection", {
     session$setInputs(cmp_preset = "histories")
     session$flushReact()
     hist_html <- paste(as.character(output$preset_histories), collapse = "\n")
-    expect_match(hist_html, "no stored state history", fixed = TRUE)
+    expect_match(hist_html, "Newer state history is unavailable", fixed = TRUE)
 
     session$setInputs(cmp_preset = "transcriptions")
     session$flushReact()
     tx_html <- paste(as.character(output$preset_transcriptions), collapse = "\n")
-    expect_match(tx_html, "no second transcription", fixed = TRUE)
+    expect_match(tx_html, "lack a second version to compare", fixed = TRUE)
 
     session$setInputs(cmp_preset = "contrasts")
     session$flushReact()

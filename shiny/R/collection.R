@@ -318,7 +318,7 @@ comparison_measurement_help <- function(keys, reference, axes = FALSE) {
   tagList(
     lapply(seq_along(keys), function(i) p(class = "backup-note", strong(labels[[i]]), meanings[[i]])),
     if (any(keys %in% BEAT_GRID_MEASUREMENTS)) {
-      p(class = "backup-note", "Beat-grid comparisons are withheld when a piece in the analysis has assumed timing.")
+      p(class = "backup-note", "Comparisons based on beats or bars require known timing for every song used.")
     }
   )
 }
@@ -412,13 +412,13 @@ comparison_view <- function(df, measurement, group_a, group_b,
       restriction = NULL
     )
   }
-  if (is.null(df) || !nrow(df)) return(fail("No rows are loaded for this dataset."))
+  if (is.null(df) || !nrow(df)) return(fail("No songs are available from this source."))
   if (length(measurement) != 1 || is.null(measurement) || !nzchar(measurement %||% "")) {
     return(fail("Choose a measurement."))
   }
-  if (!measurement %in% names(df)) return(fail("That measurement is not on this dataset."))
+  if (!measurement %in% names(df)) return(fail("Choose a measurement available for these songs."))
   if (!group_col %in% names(df) || !id_col %in% names(df)) {
-    return(fail("This dataset has no group or item id column."))
+    return(fail("Grouping requires a group name and an ID for each song."))
   }
   info <- measurement_info(measurement)
   filtered <- apply_text_filter(df, text)
@@ -438,10 +438,8 @@ comparison_view <- function(df, measurement, group_a, group_b,
   interpret <- !(isTRUE(info$beat_dependent) && assumed)
   restriction <- if (!interpret) {
     paste(
-      "This measurement uses the bar grid. At least one piece in the selected groups",
-      "has an assumed default tempo or meter, which is not a recovered tempo or meter.",
-      "The medians are withheld from interpretation. Pitch-class distributions,",
-      "sequential melodic scores, and equal-time form scores are not restricted by this rule."
+      "At least one song uses an assumed default for tempo or bar length, so the app skips group statistics for this measure.",
+      "Choose a pitch, melody, or form measurement that can use the timing available."
     )
   } else {
     NULL
@@ -976,7 +974,7 @@ side_export_ready <- function(view) {
     return(list(
       ok = FALSE,
       rows = tibble::tibble(),
-      message = "Select one or more pieces in the active comparison before downloading side-by-side rows."
+      message = "Choose songs from this comparison to download their rows side by side."
     ))
   }
   list(ok = TRUE, rows = view$side, message = NULL)
@@ -987,7 +985,7 @@ bundle_export_ready <- function(view) {
     return(list(
       ok = FALSE,
       dirs = character(),
-      message = "Select pieces that have analysis files before downloading them."
+      message = "Choose songs that have saved analysis files."
     ))
   }
   dirs <- unique(as.character(view$side$bundle_dir))
@@ -996,7 +994,7 @@ bundle_export_ready <- function(view) {
     return(list(
       ok = FALSE,
       dirs = character(),
-      message = "The selected pieces do not have state and transition files."
+      message = "State and transition files are unavailable for the selected songs."
     ))
   }
   list(ok = TRUE, dirs = dirs, message = NULL)
@@ -1013,7 +1011,7 @@ refuse_empty_download <- function(file) {
 
 comparison_view_choices <- function(preset) {
   if (identical(preset, "distribution")) {
-    c("Box plot" = "chart", "Cumulative curve" = "cumulative", "Table" = "table", "Selected pieces" = "selected")
+    c("Box plot" = "chart", "Cumulative curve" = "cumulative", "Table" = "table", "Selected songs" = "selected")
   } else {
     c("Chart" = "chart", "Table" = "table")
   }
@@ -1052,14 +1050,14 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
   }
   choices <- if (compact) {
     c(
-      "Group distributions" = "distribution",
-      "Length and density contrasts" = "contrasts",
-      "Stored histories" = "histories",
-      "Transcription comparisons" = "transcriptions",
-      "Measurement relationships" = "relationships",
-      "Listening proxies" = "listening",
-      "Linear regression" = "regression",
-      "Correlation matrix" = "correlations"
+      "How do scores differ between groups?" = "distribution",
+      "How do songs differ by length and density?" = "contrasts",
+      "Which songs have saved histories?" = "histories",
+      "How do transcriptions differ?" = "transcriptions",
+      "Do two measurements move together?" = "relationships",
+      "What do the listening records show?" = "listening",
+      "How does one result relate to several measurements?" = "regression",
+      "How do several measurements move together?" = "correlations"
     )
   } else {
     PRESET_CHOICES
@@ -1073,24 +1071,24 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         selectInput("cmp_preset", "Question", choices = choices, selected = "distribution"),
         radioButtons(
           "cmp_dataset",
-          "Active dataset",
-          choices = c("Reference corpus" = "reference", "Imported collection" = "collection",
+          "Song source",
+          choices = c("Reference song collection" = "reference", "Imported collection" = "collection",
             if (compact) c("Uploaded MIDI (session)" = "upload", "Transcribed audio (session)" = "audio")),
           selected = "reference"
         ),
         if (compact) conditionalPanel(
           "input.cmp_dataset == 'reference'",
-          tags$details(tags$summary("Filter reference cohort"),
+          tags$details(tags$summary("Filter reference songs"),
             selectInput("cmp_ref_genre", "Tagtraum genre", choices = c(
-              "All assignments" = "", "Any recorded genre" = "__recorded__", stats::setNames(groups, groups)
+              "All reference songs" = "", "Any recorded genre" = "__recorded__", stats::setNames(groups, groups)
             )),
-            checkboxInput("cmp_ref_listening", "Has recorded Taste Profile play and listener counts", FALSE),
-            checkboxInput("cmp_ref_popularity", "Has recorded MSD song popularity", FALSE),
+            checkboxInput("cmp_ref_listening", "Has Taste Profile plays and listeners", FALSE),
+            checkboxInput("cmp_ref_popularity", "Has an MSD song popularity score", FALSE),
             numericInput("cmp_ref_year_min", "Year from (optional)", value = NA),
             numericInput("cmp_ref_year_max", "Year to (optional)", value = NA)
           ),
-          tags$details(tags$summary("Start from a research question"),
-            selectInput("cmp_research_example", "Research question", choices = c(
+          tags$details(tags$summary("Start with an example"),
+            selectInput("cmp_research_example", "Example question", choices = c(
               "Choose a question" = "", stats::setNames(names(ANALYZER_EXAMPLES), vapply(ANALYZER_EXAMPLES, `[[`, "", "label"))
             )),
             actionButton("cmp_apply_example", "Use this example")
@@ -1112,36 +1110,36 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'contrasts'",
-          numericInput("cmp_length_cut", "Duration cutoff (seconds)", value = NA),
-          numericInput("cmp_density_cut", "Density cutoff (notes per beat)", value = NA),
-          p(class = "backup-note", "Blank cutoffs use the median."),
-          numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
+          numericInput("cmp_length_cut", "Length cutoff (seconds)", value = NA),
+          numericInput("cmp_density_cut", "Note density cutoff (notes per beat)", value = NA),
+          p(class = "backup-note", "Leave a cutoff blank to use the middle value."),
+          numericInput("cmp_shortlist_k", "Songs to show per group", value = 8, min = 1, max = 24)
         ),
         conditionalPanel(
           condition = "input.cmp_preset == 'relationships'",
-          selectInput("cmp_x", "X measurement", choices = NULL),
-          selectInput("cmp_y", "Y measurement", choices = NULL)
+          selectInput("cmp_x", "Horizontal axis", choices = NULL),
+          selectInput("cmp_y", "Vertical axis", choices = NULL)
         ),
         if (compact) conditionalPanel(
           "input.cmp_preset == 'regression'",
-          selectInput("cmp_reg_outcome", "Outcome", choices = NULL),
-          selectizeInput("cmp_reg_predictors", "Predictors (1–4)", choices = NULL, multiple = TRUE, options = list(maxItems = 4)),
-          selectInput("cmp_reg_scale", "Outcome scale", c("Original units" = "raw", "Natural log of (1 + outcome)" = "log1p"))
+          selectInput("cmp_reg_outcome", "Measurement to estimate", choices = NULL),
+          selectizeInput("cmp_reg_predictors", "Measurements to use (1–4)", choices = NULL, multiple = TRUE, options = list(maxItems = 4)),
+          selectInput("cmp_reg_scale", "Scale for estimates", c("Original units" = "raw", "Log scale (log of 1 + value)" = "log1p"))
         ),
         if (compact) conditionalPanel(
           "input.cmp_preset == 'correlations'",
           selectizeInput("cmp_matrix_fields", "Measurements (2–6)", choices = NULL, multiple = TRUE, options = list(maxItems = 6)),
-          selectInput("cmp_matrix_method", "Correlation", c("Pearson (values)" = "pearson", "Spearman (ranks)" = "spearman"))
+          selectInput("cmp_matrix_method", "Correlation method", c("Pearson (straight-line trend)" = "pearson", "Spearman (order)" = "spearman"))
         ),
-        textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, group, or ID"),
+        textInput("cmp_query", "Filter songs", placeholder = "Artist, title, group, or ID"),
         selectizeInput(
           "cmp_inspect",
-          if (compact) "Pieces to inspect" else "Pieces for side-by-side comparison",
+          if (compact) "Songs to inspect" else "Songs for side-by-side comparison",
           choices = NULL,
           multiple = TRUE,
           options = list(closeAfterSelect = TRUE)
         ),
-        actionButton("cmp_open", "Open selected piece"),
+        actionButton("cmp_open", "Open selected song"),
         uiOutput("cmp_open_message"),
         hr(),
         conditionalPanel(
@@ -1150,7 +1148,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           if (!compact) downloadButton("preset_dl", "Download this question's table")
         ),
         if (compact) conditionalPanel("output.cmp_stats_ready == 'TRUE'",
-          downloadButton("cmp_dl_fit_rows", "Download cohort rows")
+          downloadButton("cmp_dl_fit_rows", "Download rows used in the analysis")
         ),
         conditionalPanel(
           condition = "output.cmp_side_ready == 'TRUE'",
@@ -1158,7 +1156,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         ),
         if (!compact) conditionalPanel(
           condition = "output.cmp_side_ready != 'TRUE'",
-          p(class = "upload-note", "Select one or more pieces before downloading the side-by-side rows.")
+          p(class = "upload-note", "Select songs to download their rows side by side.")
         ),
         conditionalPanel(
           condition = "output.cmp_bundle_ready == 'TRUE'",
@@ -1166,7 +1164,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         ),
         if (!compact) conditionalPanel(
           condition = "output.cmp_bundle_ready != 'TRUE'",
-          p(class = "upload-note", "Select a piece that has analysis files before downloading them.")
+          p(class = "upload-note", "Select a song that has saved analysis files.")
         )
       ),
       tagList(
@@ -1384,7 +1382,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     dataset <- input$cmp_dataset %||% "reference"
     frame <- active_frame()
     if (identical(dataset, "collection") && (is.null(frame) || !nrow(frame))) {
-      message <- "Import a prepared collection ZIP. The reference corpus is a separate dataset."
+      message <- "Import a prepared collection ZIP in Song List, or choose Reference song collection."
       if (!is.null(collection_state$report) && length(collection_state$report$items)) {
         failed <- collection_status_lines(collection_state$report)
         if (length(failed)) message <- paste(c(message, failed), collapse = " ")
@@ -1394,7 +1392,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       return(missed)
     }
     if (identical(dataset, "upload") && !NROW(frame)) {
-      return(list(ok = FALSE, message = "Analyze MIDI files in Song List to use the uploaded dataset."))
+      return(list(ok = FALSE, message = "Analyze MIDI files in Song List to compare them here."))
     }
     if (identical(dataset, "audio") && !NROW(frame)) {
       return(list(ok = FALSE, message = "Transcribe audio recordings in Song List to compare their analyses here."))
@@ -1500,12 +1498,13 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   })
 
   output$cmp_context <- renderUI({
-    label <- switch(input$cmp_dataset %||% "reference", reference = "Reference corpus",
+    label <- switch(input$cmp_dataset %||% "reference", reference = "Reference song collection",
       collection = "Imported collection", upload = "Uploaded MIDI (session)", audio = "Transcribed audio (session)")
     n <- nrow(selected_pieces())
     count <- NROW(filtered_rows())
-    div(class = "backup-context", strong(label), span(sprintf("%s in cohort", format(count, big.mark = ","))),
-      span(sprintf("%d %s selected", n, if (n == 1) "piece" else "pieces")))
+    div(class = "backup-context", strong(label),
+      span(sprintf("%s %s in this comparison", format(count, big.mark = ","), if (count == 1) "song" else "songs")),
+      span(sprintf("%d %s selected", n, if (n == 1) "song" else "songs")))
   })
 
   output$cmp_definition <- renderUI({
@@ -1535,8 +1534,8 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
 
   output$cmp_summary <- renderUI({
     dataset <- input$cmp_dataset %||% "reference"
-    dataset_label <- switch(dataset, reference = "reference corpus", collection = "imported collection", upload = "uploaded MIDI",
-      audio = "transcribed audio")
+    dataset_label <- switch(dataset, reference = "Reference song collection", collection = "Imported collection", upload = "Uploaded MIDI",
+      audio = "Transcribed audio")
     view <- current_view()
     if (!isTRUE(view$ok)) {
       return(div(class = "caveat", p(view$message)))
@@ -1551,7 +1550,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     if (!is.null(input$cmp_view)) {
       if (!isTRUE(view$interpret)) {
         if (input$cmp_view %in% c("table", "selected")) {
-          return(p(class = "caveat", "Group statistics are unavailable because at least one piece uses an assumed beat grid."))
+          return(p(class = "caveat", "Group results are unavailable because at least one song uses an assumed beat grid."))
         }
         return(NULL)
       }
@@ -1563,7 +1562,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
         tags$ul(lapply(seq_along(groups), function(i) {
           spread <- unname(spreads[groups[[i]]])
           tags$li(sprintf(
-            "Usable observations in %s: %d of %d. Median %s · Interquartile range %s",
+            "%s has scores for %d of %d songs. Median %s · Spread of the middle half %s",
             groups[[i]], counts[[i]], matched[[i]], fmt_num(medians[[i]]), fmt_num(spread)
           ))
         })),
@@ -1605,7 +1604,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     tagList(
       if (is.null(input$cmp_view)) p(
         id = "cmp-active-dataset",
-        tags$strong("Active dataset: "), dataset_label,
+        tags$strong("Song source "), dataset_label,
         ". Text filter: ", filter_label,
         ". Groups: ", stats$group_a, " and ", stats$group_b, "."
       ),
@@ -1643,10 +1642,10 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     view <- current_view()
     shiny::validate(shiny::need(isTRUE(view$ok), view$message %||% "No active comparison."))
     show <- view$records
-    shiny::validate(shiny::need(nrow(show) > 0, "No pieces have this measurement in the selected groups."))
+    shiny::validate(shiny::need(nrow(show) > 0, "No songs in these groups have this measurement."))
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
     columns <- c(
-      display_name = "Piece",
+      display_name = "Song",
       artist = "Artist",
       group_label = if (reference) "Tagtraum genre" else "Group",
       value = comparison_axis_titles(view$info$key, reference),
@@ -1655,7 +1654,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       transcription_method = "Transcription method"
     )
     if (is.null(input$cmp_view)) {
-      columns <- c(columns, item_id = "Piece ID", source_id = "Recording ID", input_kind = "Input", comparison_note = "Note")
+      columns <- c(columns, item_id = "Song ID", source_id = "Recording ID", input_kind = "Input", comparison_note = "Note")
     }
     show <- show[, intersect(names(columns), names(show)), drop = FALSE]
     backup_table(show, labels = columns)
@@ -1665,7 +1664,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     view <- current_view()
     picked <- selected_pieces()
     if (is.null(picked) || !nrow(picked)) {
-      return(p("Select pieces to see their measurements together."))
+      return(p("Choose Songs to inspect to see their measurements side by side."))
     }
     rows <- lapply(seq_len(nrow(picked)), function(i) {
       row <- picked[i, ]
@@ -1683,11 +1682,11 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     })
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
     tagList(
-      if (is.null(input$cmp_view)) p(tags$strong(view$info$title), " for the selected pieces."),
+      if (is.null(input$cmp_view)) p(tags$strong(view$info$title), " for the selected songs."),
       tags$table(
         class = "table table-sm",
         tags$thead(tags$tr(
-          tags$th("Piece"), tags$th(if (reference) "Tagtraum genre" else "Group"), tags$th("Analysis source"),
+          tags$th("Song"), tags$th(if (reference) "Tagtraum genre" else "Group"), tags$th("Analysis source"),
           tags$th("Beat grid"), tags$th(comparison_axis_titles(view$info$key, reference))
         )),
         tags$tbody(rows)
@@ -1731,7 +1730,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       }
       tags$li(
         tags$strong(source_id), " has ", nrow(rows), " versions in this comparison (", names, "). ",
-        "They stay separate pieces. Window numbers are equal divisions of each version's own note span, not a shared audio interval. ",
+        "Each version has its own window boundaries. Match the times before comparing windows. ",
         alignment
       )
     })
@@ -1879,7 +1878,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     if (!identical(input$cmp_dataset %||% "reference", "reference")) {
       return(list(
         ok = FALSE,
-        message = "Choose Reference corpus for MSD and Taste Profile measurements.",
+        message = "Choose Reference song collection for MSD and Taste Profile measurements.",
         rows = tibble::tibble()
       ))
     }
@@ -1906,7 +1905,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   })
 
   preset_table_ui <- function(result) {
-    if (!isTRUE(result$ok)) return(div(class = "caveat", p(result$message %||% "This question has no rows.")))
+    if (!isTRUE(result$ok)) return(div(class = "caveat", p(result$message %||% "No songs are available for this question.")))
     show <- result$rows
     full <- is.null(input$cmp_view)
     show_stats <- full || !isFALSE(result$interpret)
@@ -1927,23 +1926,21 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
         )
       },
       if (show_stats && !is.null(result$pearson)) {
-        tags$ul(
-          tags$li(sprintf("Usable pairs: %s of %s matching rows. Supporting Pearson r: %s.",
-            format(result$n_both, big.mark = ","), format(nrow(show), big.mark = ","), fmt_num(result$pearson))),
-          tags$li(sprintf("Supporting Spearman rho, on those same pieces: %s.", fmt_num(result$spearman)))
-        )
+        p(class = "backup-note", sprintf("%s of %s songs have both measurements. Pearson (straight-line trend) %s · Spearman (order) %s.",
+          format(result$n_both, big.mark = ","), format(nrow(show), big.mark = ","),
+          fmt_num(result$pearson), fmt_num(result$spearman)))
       },
       if (show_stats && !is.null(result$median_short)) {
         tags$ul(
-          tags$li(sprintf("Shorter and less dense pieces passing the cutoff: %d. Median score among them: %s.", result$n_short, fmt_num(result$median_short))),
-          tags$li(sprintf("Longer and denser pieces passing the cutoff: %d. Median score among them: %s.", result$n_long, fmt_num(result$median_long))),
-          tags$li(sprintf("Pieces missing length or density: %d. They are not given a score.", result$n_missing))
+          tags$li(sprintf("Shorter songs with fewer notes per beat: %d. Median score %s.", result$n_short, fmt_num(result$median_short))),
+          tags$li(sprintf("Longer songs with more notes per beat: %d. Median score %s.", result$n_long, fmt_num(result$median_long))),
+          tags$li(sprintf("%d songs were left out because length or note density is missing.", result$n_missing))
         )
       },
       if (!is.null(result$n_recorded)) {
         p(
           strong(comparison_measurement_titles(result$measurement)),
-          sprintf("%s of %s matching rows recorded.", format(result$n_recorded, big.mark = ","), format(nrow(show), big.mark = ",")),
+          sprintf("%s of %s songs have a recorded value.", format(result$n_recorded, big.mark = ","), format(nrow(show), big.mark = ",")),
           if (is.finite(result$median_value)) {
             median <- if (identical(result$measurement, "song_hotttnesss")) fmt_num(result$median_value) else
               format(result$median_value, big.mark = ",", trim = TRUE, scientific = FALSE)
@@ -1960,30 +1957,31 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
         files <- length(unique(hashes[!is.na(hashes) & nzchar(hashes)]))
         tagList(
           if (full) p(sprintf(
-            "%d pieces have no stored state history.",
+            "Newer state history is unavailable for %d songs.",
             nrow(show) - states
           )),
           if (!full) p(
             if (files > 0L && files < transitions) {
-              sprintf("Newer state and transition histories for %s track assignments from %s MIDI files.",
+              sprintf("Newer histories use %s reference entries and %s distinct MIDI files.",
                 format(transitions, big.mark = ","), format(files, big.mark = ","))
             } else {
-              sprintf("Newer state and transition histories for %s pieces.", format(transitions, big.mark = ","))
+              sprintf("Newer state and transition histories for %s %s.", format(transitions, big.mark = ","),
+                if (transitions == 1) "song" else "songs")
             },
-            if (states > transitions) sprintf("%d additional pieces have states.", states - transitions),
+            if (states > transitions) sprintf("%d more songs have state history only.", states - transitions),
             if ("legacy_windows" %in% names(show)) sprintf(
-              "Older window trajectories for %s pieces.",
+              "Older window results for %s songs.",
               format(sum(show$legacy_windows > 0, na.rm = TRUE), big.mark = ",")
             )
           ),
           if (coverage > 0L && coverage < nrow(show) && identical(input$cmp_view, "chart")) p(class = "backup-note",
-            sprintf("%d of %d pieces have newer window coverage to plot.", coverage, nrow(show)))
+            sprintf("%d of %d songs have newer window measurements to plot.", coverage, nrow(show)))
         )
       },
       if (!is.null(result$rows) && "method_a" %in% names(result$rows)) {
         tagList(
           p(sprintf(
-            "%d recordings have no second transcription method.",
+            "%d recordings lack a second version to compare.",
             sum(grepl("No second transcription", result$rows$pair_status))
           )),
           {
@@ -1991,7 +1989,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
             if (nrow(paired) && full) {
               names <- unique(c(as.character(paired$piece_a), as.character(paired$piece_b)))
               names <- names[!is.na(names) & nzchar(names)]
-              p(paste("Paired pieces:", paste(names, collapse = ", ")))
+              p(paste("Paired songs", paste(names, collapse = ", ")))
             }
           }
         )
@@ -2001,12 +1999,12 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   }
 
   preset_dt <- function(result) {
-    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
+    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "No songs are available for this question."))
     show <- result$rows
-    shiny::validate(shiny::need(nrow(show) > 0, "No pieces meet the current filters."))
+    shiny::validate(shiny::need(nrow(show) > 0, "No songs meet the current filters."))
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
     columns <- c(
-      display_name = "Piece", artist = "Artist", group_label = if (reference) "Tagtraum genre" else "Group",
+      display_name = "Song", artist = "Artist", group_label = if (reference) "Tagtraum genre" else "Group",
       contrast_side = "Shortlist", length_value = comparison_measurement_titles("duration_seconds"),
       density_value = comparison_measurement_titles("note_density_per_beat"), score = comparison_measurement_titles(input$cmp_measurement %||% "score"),
       history_status = "Newer state history", n_windows = "State windows", n_transitions = "Transition rows",
@@ -2016,7 +2014,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       peak_B_rotation = "Peak rotation breaking", peak_B_reflection = "Peak reflection breaking",
       peak_B_repetition = "Peak repetition breaking", peak_B_transposition = "Peak transposition breaking",
       peak_B_inversion = "Peak inversion breaking", timing_source = "Beat grid",
-      piece_a = "Piece A", piece_b = "Piece B", method_a = "Method A", method_b = "Method B",
+      piece_a = "Version A", piece_b = "Version B", method_a = "Method A", method_b = "Method B",
       difference = "Score difference (B − A)", pair_status = "Status",
       rel_x = paste("X", comparison_axis_titles(result$x %||% "measurement", reference), sep = " · "),
       rel_y = paste("Y", comparison_axis_titles(result$y %||% "measurement", reference), sep = " · "),
@@ -2026,10 +2024,10 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       year_status = "Year status"
     )
     if ("history_detail" %in% names(show) && any(!is.na(show$history_detail) & nzchar(show$history_detail))) {
-      columns <- c(columns, history_detail = "Backfill detail")
+      columns <- c(columns, history_detail = "History details")
     }
     if (is.null(input$cmp_view)) {
-      columns <- c(columns, item_id = "Piece ID", source_id = "Recording ID",
+      columns <- c(columns, item_id = "Song ID", source_id = "Recording ID",
         item_id_a = "Compared item A", item_id_b = "Compared item B")
     }
     show <- show[, intersect(names(columns), names(show)), drop = FALSE]
@@ -2042,7 +2040,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   output$preset_listening_table <- DT::renderDT(preset_dt(listening_state()))
 
   render_preset_plot <- function(result, plot_fun, fields, empty_message, qualify = FALSE, ...) {
-    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "This question has no rows."))
+    shiny::validate(shiny::need(isTRUE(result$ok), result$message %||% "No songs are available for this question."))
     if (isTRUE(qualify)) {
       gate <- measurement_view_gate(result)
       shiny::validate(shiny::need(identical(gate, "show"), gate))
@@ -2053,11 +2051,11 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     plotly::ggplotly(plot_fun(rows) + ggplot2::labs(title = NULL, ...))
   }
   output$preset_contrast_plot <- plotly::renderPlotly(render_preset_plot(
-    contrast_state(), contrast_plot, "score", "No pieces with scores meet these cutoffs.", qualify = TRUE,
+    contrast_state(), contrast_plot, "score", "No songs with scores meet these cutoffs.", qualify = TRUE,
     y = comparison_measurement_titles(input$cmp_measurement %||% "pitch_transpositional_symmetry")
   ))
   output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(
-    history_state(), history_plot, "coverage", "No newer state coverage is available. See Table for available window histories."
+    history_state(), history_plot, "No newer window measurements are available to plot. Choose Table to see which histories are saved."
   ))
   output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(
     transcription_state(), transcription_plot, "difference", "No paired transcription scores are available.", qualify = TRUE,
@@ -2066,7 +2064,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   output$preset_relationship_plot <- plotly::renderPlotly({
     result <- relationship_state()
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
-    render_preset_plot(result, relationship_plot, c("rel_x", "rel_y"), "No pieces have both measurements.", qualify = TRUE,
+    render_preset_plot(result, relationship_plot, c("rel_x", "rel_y"), "No songs have both measurements.", qualify = TRUE,
       x = comparison_axis_titles(result$x %||% "X measurement", reference),
       y = comparison_axis_titles(result$y %||% "Y measurement", reference))
   })
@@ -2087,7 +2085,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   output$cmp_open_buttons <- renderUI({
     view <- current_view()
     if (!isTRUE(view$ok) || !nrow(view$side)) {
-      return(p("Select pieces to give each one an Open button. The group summary does not change."))
+      return(p("Choose songs to open them one at a time."))
     }
     preset_open_buttons(as.character(view$side$item_id), as.character(view$side$display_name))
   })
@@ -2111,16 +2109,16 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
 
   open_piece_id <- function(id, frame) {
     if (length(id) != 1 || is.na(id) || !nzchar(id)) {
-      collection_state$open_message <- "Select exactly one piece to open in Symmetry state and Transitions."
+      collection_state$open_message <- "Select exactly one song to open."
       return()
     }
     if (is.null(frame) || !nrow(frame) || !"item_id" %in% names(frame)) {
-      collection_state$open_message <- "That piece is not in the current filtered set."
+      collection_state$open_message <- "That song is outside the current filters."
       return()
     }
     row <- frame[as.character(frame$item_id) == id, , drop = FALSE]
     if (!nrow(row)) {
-      collection_state$open_message <- "That piece is not in the current filtered set."
+      collection_state$open_message <- "That song is outside the current filters."
       return()
     }
     if (!is.null(input$backup_nav) && (input$cmp_dataset %||% "") %in% c("upload", "audio")) {
@@ -2141,8 +2139,8 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
         return()
       }
       collection_state$open_message <- paste(
-        "This piece has no stored state and transition files.",
-        "Reference-corpus rows work that way. Open a ready collection item, or use a built-in example."
+        "This view needs saved state and transition files.",
+        "Choose a song from a prepared collection with those files, or use a built-in example."
       )
       return()
     }
@@ -2177,7 +2175,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     ids <- ids[nzchar(ids)]
     ids <- intersect(ids, inspection_ids())
     if (length(ids) != 1) {
-      collection_state$open_message <- "Select one piece from the active question to open it."
+      collection_state$open_message <- "Select one song from this comparison to open it."
       return()
     }
     open_piece_id(ids, piece_frame())
@@ -2186,7 +2184,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   observeEvent(input$preset_open_piece, {
     id <- as.character(input$preset_open_piece)
     if (!id %in% inspection_ids()) {
-      collection_state$open_message <- "That piece is not in the active question."
+      collection_state$open_message <- "That song is outside this comparison."
       return()
     }
     open_piece_id(id, piece_frame())

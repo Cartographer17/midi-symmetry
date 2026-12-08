@@ -14,7 +14,7 @@ test_that("linear regression keeps complete cases, known zeros, and repeated MID
   expect_identical(result$table$outcome_source, rep("Uploaded MIDI (session)", 3))
   expect_match(analyzer_regression(frame, "outcome", c("x", "outcome"), "raw", "upload")$message, "separately")
   frame$alias <- frame$x
-  expect_match(analyzer_regression(frame, "outcome", c("x", "alias"), "raw", "upload")$message, "collinear")
+  expect_match(analyzer_regression(frame, "outcome", c("x", "alias"), "raw", "upload")$message, "repeat the same information")
 })
 
 test_that("matrix coefficients share one complete sample including valid zero and exclude unknown years", {
