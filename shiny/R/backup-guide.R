@@ -6,15 +6,68 @@ guide_workflow_panel <- function(title, steps, example) {
   )
 }
 
+guide_measurement_group <- function(title, definitions) {
+  tagList(
+    h3(title, class = "h6 mt-3"),
+    div(class = "table-responsive",
+      tags$table(class = "table table-sm",
+        tags$thead(tags$tr(tags$th(scope = "col", "Name in the app"), tags$th(scope = "col", "What it tells you"))),
+        tags$tbody(lapply(names(definitions), function(name) {
+          tags$tr(tags$th(scope = "row", name), tags$td(definitions[[name]]))
+        }))
+      )
+    )
+  )
+}
+
+guide_measurement_key <- function() {
+  bslib::accordion_panel(
+    "Measurement key",
+    p("Start with the number you see. Scores from 0 to 1 measure how closely a specific pattern fits or how strongly it breaks. Each score answers its own question."),
+    guide_measurement_group("Song length, timing, and structure", c(
+      "Note span" = "Time from the first MIDI note start to the last note end. The app counts quarter-note beats and estimates seconds using one tempo for the whole span.",
+      "Analysis tempo and bar length" = "Tempo is the beats per minute used for analysis. A bar is a group of beats. In 4/4 it holds four quarter-note beats. An assumed beat grid means the timing may be unreliable.",
+      "MIDI note count and note density" = "Each note counts once, including each note in a chord. Density is the number of notes divided by the span in beats.",
+      "Pitch-class distribution" = "A pitch class groups the same named note across octaves, such as all the C notes. The score compares the mix of note names after a shift or mirror. Longer and stronger notes count more.",
+      "Sequential and whole-song scores" = "Sequential melodic scores follow the order of the tune’s notes. Whole-song repetition and phrase reflection compare larger regions of the MIDI."
+    )),
+    guide_measurement_group("Patterns within and between windows", c(
+      "Window" = "A short slice of the song’s MIDI timeline. Newer histories usually have eight equal slices. Window 0 is the first. A window number refers to that particular song.",
+      "Occupation · Rotation and Reflection" = "Look at when notes start within one window. Rotation slides those positions around a bar. Reflection mirrors them within the bar. Higher fit means the result is closer to the original pattern.",
+      "Continuation · Repetition" = "Compares the mix of notes in neighboring windows. A high fit means the two windows use similar notes in similar proportions.",
+      "Continuation · Transposition and Inversion" = "Transposition checks whether moving the notes up or down by the same amount gives a match. Inversion checks for a mirror in pitch, like an upward step becoming a downward step of the same size.",
+      "Supported and Active" = "Supported means there is enough musical evidence to use the fit. Active means it also passes the app’s fit cutoff. Check support before interpreting a high score. The first window has no continuation comparison."
+    )),
+    guide_measurement_group("When a pattern changes", c(
+      "Previous fit (C) and Current mismatch (D)" = "C measures how well the transformation fit in the previous window. D is one minus the current fit. Higher D means the current pattern fits less well.",
+      "Breaking (B) and Peak breaking" = "B multiplies C by D. For example, 0.80 × 0.75 gives 0.60. Look for high B where a strong fit becomes weak. Peak breaking is the largest B for that transformation in the song.",
+      "Transitions" = "Kept, lost, and gained tell you which active patterns stayed, stopped, or started. Fit change is current minus previous. Recovery and regime change are flagged by rules in the analysis.",
+      "Legacy window trajectory" = "The older rhythm and pitch scores summarize patterns within each slice. Older contextual breaking compares the slice with an average of earlier slices. Use Transform Results for the newer, transformation-specific B."
+    )),
+    guide_measurement_group("Recording and listening data", c(
+      "LMD, MSD, and Tagtraum" = "LMD supplies the MIDI used for measurements. MSD supplies recording information, such as artist and year. Tagtraum supplies genre labels.",
+      "Song popularity and listening counts" = "MSD song popularity is a historical index. Taste Profile play count totals recorded plays. Listener count counts distinct listeners in that data.",
+      "Source, Unavailable, and zero" = "Source tells you where the value came from. Unavailable means the app has no usable value for that row. A recorded zero is a value."
+    )),
+    guide_measurement_group("Comparing songs in Analyzer Kit", c(
+      "Usable rows and distinct MIDI files" = "Usable rows have the needed measurements. Several recording entries can use the same MIDI file, so also check the distinct file count.",
+      "Median and middle 50%" = "The median is the middle value after sorting. The middle 50% shows the spread of the central half. Compare both with the group counts.",
+      "Pearson r and Spearman ρ" = "Pearson measures a straight-line relationship. Spearman measures whether the values tend to rank in the same or opposite order. Both run from −1 to 1.",
+      "Regression estimate and R²" = "An estimate tells you how the model’s answer changes when one input goes up by one unit and the other inputs stay fixed. An R² of 0.40 means the fit accounts for 40% of the variation in this sample."
+    ))
+  )
+}
+
 backup_guide_ui <- function(analysis) {
   counts <- backup_reference_counts(analysis)
   coverage <- reference_history_coverage(analysis$reference_history, analysis$songs)
   tagList(
-    backup_heading("User Guide", "Choose a task for steps and an example you can try."),
+    backup_heading("User Guide", "Find a measurement in the key or choose a task to try."),
     bslib::accordion(
       id = "backup_guide_workflows",
       open = "Find or import songs",
       multiple = FALSE,
+      guide_measurement_key(),
       guide_workflow_panel(
         "Find or import songs",
         list(
@@ -29,7 +82,7 @@ backup_guide_ui <- function(analysis) {
         "Inspect one song",
         list(
           "For local symmetry, open Occupation or Continuation for a song with state history. Choose View → Table for exact scores, support, and the stored shifts and axes. Download CSV to keep the details.",
-          "For changes over time, open Transform Results and choose a transformation. Check the expectation and deviation at a breaking peak. Use View → Transitions to see retained, lost, or gained groups and stored recovery flags.",
+          "For changes over time, open Transform Results and choose a transformation. Check the previous fit and current mismatch at a breaking peak. Use View → Transitions to see which patterns stayed, stopped, or started.",
           "In Combined Data, choose Structure, Transform, or Metadata. Reference tracks with older windows offer Legacy window trajectory."
         ),
         "Reflection stays at 1 for symmetric.mid. For asymmetric.mid, the Repetition breaking score rises to about 0.92 at window 7. In the built-in Real MIDI TRLLLJH12903CC3D7C example, transposition drops out at window 3 and returns at window 4."

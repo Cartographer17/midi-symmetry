@@ -73,6 +73,18 @@ backup_songs_ui <- function(analysis) {
             selectInput(
               "backup_reference_view", "Show",
               c("Genre" = "genre", "LMD structure" = "structure", "MSD metadata" = "metadata", "Taste Profile listening" = "listening")
+            ),
+            conditionalPanel("input.backup_reference_view == 'genre'",
+              p(class = "backup-note", "Genre labels describe the recording. A secondary genre is an additional label when available.")
+            ),
+            conditionalPanel("input.backup_reference_view == 'structure'",
+              p(class = "backup-note", "Both scores run from 0 to 1. Higher means a closer match when shifting note starts around the bar or shifting the pitch-class distribution.")
+            ),
+            conditionalPanel("input.backup_reference_view == 'metadata'",
+              p(class = "backup-note", "Year is the recorded release year. Song popularity is a historical MSD score. A recorded zero is a value.")
+            ),
+            conditionalPanel("input.backup_reference_view == 'listening'",
+              p(class = "backup-note", "Play count includes repeat plays. Listener count counts distinct users in the historical Taste Profile sample.")
             )
           )
         ),
@@ -106,7 +118,7 @@ backup_songs_ui <- function(analysis) {
     backup_help(
       p("Select a song from the list. The analysis pages follow that selection, and the song status shows which histories are available."),
       p("Uploaded MIDI analyzes .mid and .midi files with the existing engine. Use a prepared collection for audio transcribed outside the app."),
-      p("Reference corpus views use measurements calculated from LMD files, MSD recording metadata, Tagtraum CD2 genres, and Echo Nest Taste Profile totals. Unavailable fields have no linked value."),
+      p("Several reference tracks can share one MIDI file and its structural scores. The recordings can have different MSD metadata, Tagtraum CD2 genres, or Echo Nest Taste Profile counts. Unavailable fields have no linked value."),
       p(strong("Try it. "), "Load the example collection and select symmetric.mid. See User Guide for choosing a source or importing your own collection.")
     )
   )
@@ -116,9 +128,9 @@ backup_score_ui <- function(family) {
   occupation <- identical(family, "occupation")
   title <- if (occupation) "Occupation Analysis and Scoring" else "Continuation Analysis and Scoring"
   instruction <- if (occupation) {
-    "See rotation and reflection scores within each window."
+    "See how closely note starts line up after their positions in the bar are shifted or mirrored."
   } else {
-    "See how each window repeats, transposes, or inverts the previous one."
+    "Compare neighboring slices of the song to see whether their pitch patterns repeat, shift, or mirror."
   }
   view <- paste0("backup_view_", family)
   tagList(
@@ -139,13 +151,15 @@ backup_score_ui <- function(family) {
     ),
     if (occupation) {
       backup_help(
-        p("Choose Table for exact scores, support, best-fit parameters, and CSV export. Rotation shifts count the 16 positions in a bar. The reflection axis identifies which bar positions are paired. Check support and the beat grid before interpreting these values."),
-        p(strong("Try it. "), "Find the consistently high reflection scores for symmetric.mid. See Methods & Validation in User Guide for score definitions.")
+        p("A fit of 1 means the patterns line up exactly by this measure. Check Supported in Table to see whether there are enough note starts to use the fit."),
+        p("The app divides each bar into 16 positions. Rotation shift counts how many positions the pattern moved. The reflection axis identifies how positions are paired when mirrored."),
+        p(strong("Try it. "), "Find the consistently high reflection scores for symmetric.mid. See User Guide → Measurement key for more definitions.")
       )
     } else {
       backup_help(
-        p("Choose Table for scores, support, best-fit parameters, and CSV export. The first window has no predecessor. A raw-best pitch shift or axis belongs to its listed comparison. Activation can use a different, supported comparison."),
-        p(strong("Try it. "), "Find the first strong repetition fit for symmetric.mid. See Methods & Validation in User Guide for how continuation is scored.")
+        p("Repetition compares the mix of notes. Transposition checks for an even shift up or down. Inversion checks for a pitch mirror, where an upward step becomes a downward step of the same size. The first window has no previous window to compare."),
+        p("Table shows both fit and support. The highest raw fit can use a different comparison from the one with enough evidence to activate the pattern."),
+        p(strong("Try it. "), "Find the first strong repetition fit for symmetric.mid. See User Guide → Measurement key for more definitions.")
       )
     }
   )
@@ -172,6 +186,7 @@ backup_transform_ui <- function() {
         ),
         conditionalPanel(
           "input.backup_view_transforms != 'transitions'",
+          p(class = "backup-note", "Breaking rises when a pattern fit well in the previous window and fits poorly in the current one."),
           conditionalPanel("input.backup_view_transforms == 'chart'", uiOutput("backup_chart_transforms")),
           conditionalPanel("input.backup_view_transforms == 'table'", DT::DTOutput("backup_transform_table", fill = FALSE)),
           backup_actions(downloadButton("backup_transform_csv", "Download transform table"))
@@ -183,9 +198,9 @@ backup_transform_ui <- function() {
       )
     ),
     backup_help(
-      p("Choose a transformation. The chart, table, and CSV show expectation, deviation, and breaking for its windows. A peak marks a window to inspect."),
-      p("Choose Transitions to see which active patterns were kept, lost, or gained. A negative fit change indicates a falling score. The recovery and regime-change fields are stored heuristic diagnostics."),
-      p(strong("Try it. "), "Compare expectation and deviation for Repetition in symmetric.mid. See Methods & Validation in User Guide for how the scores work together.")
+      p("Previous fit (C) is how well the pattern fit before. Current mismatch (D) is one minus how well it fits now. Breaking (B) multiplies the two. Use a peak to find a window to inspect."),
+      p("Choose Transitions to see which active patterns stayed, stopped, or started. A negative fit change means the fit fell. Recovery and regime change are flagged by rules in the analysis."),
+      p(strong("Try it. "), "Choose Repetition for asymmetric.mid and inspect the breaking peak. See User Guide → Measurement key for the score definitions.")
     )
   )
 }
@@ -217,13 +232,22 @@ backup_combined_ui <- function() {
       conditionalPanel("input.backup_fields == 'Structure'",
         p(class = "backup-note", "Structure describes the selected MIDI’s note span, beat grid, note activity, and patterns of rhythm and pitch.")
       ),
+      conditionalPanel("input.backup_fields == 'Transform'",
+        p(class = "backup-note", "Peak breaking is the highest breaking score for each transformation in this song. Open Transform Results to find the window and compare previous fit with current mismatch.")
+      ),
+      conditionalPanel("input.backup_fields == 'Metadata'",
+        p(class = "backup-note", "Metadata describes the recording and the MIDI used for analysis. Beat grid source tells you where its tempo and meter came from.")
+      ),
+      conditionalPanel("input.backup_fields == 'Listening'",
+        p(class = "backup-note", "These historical Taste Profile counts show total plays and distinct listeners in that sample.")
+      ),
       conditionalPanel(
         "input.backup_fields == 'legacy' && input.backup_legacy_view == 'chart'",
         uiOutput("backup_legacy_chart")
       ),
       conditionalPanel(
         "input.backup_fields == 'legacy'",
-        p(class = "backup-note", "Older window measurements calculated from the matched Lakh MIDI Dataset file.")
+        p(class = "backup-note", "Older window measurements calculated from the matched Lakh MIDI Dataset file. Contextual breaking is high when a window departs from a consistent pattern in earlier windows.")
       ),
       conditionalPanel(
         "input.backup_fields != 'legacy' || input.backup_legacy_view == 'table'",
@@ -236,7 +260,8 @@ backup_combined_ui <- function() {
       conditionalPanel("input.backup_fields == 'Structure'",
         p(strong("Note span. "), "Measured from the first MIDI note start to the last note end. The seconds estimate uses the first MIDI tempo, or the default when tempo is missing. It may differ from the recording’s runtime or from playback with tempo changes."),
         p(strong("Beat grid and note activity. "), "Bar length is measured in quarter-note beats using the stored meter. Note count includes each note in a chord separately. Note density divides the count by the note span in beats."),
-        p(strong("Symmetry scores. "), "Rhythmic rotation and reflection compare note starts within the bar. Pitch-class distribution scores compare the use of the 12 pitch classes under shifts or reflections. See User Guide for score definitions.")
+        p(strong("Symmetry scores. "), "Higher values mean a closer match. Rhythmic rotation shifts note starts around the bar and reflection mirrors them. Pitch-class scores shift or reflect the distribution of the 12 pitch classes. See User Guide for score definitions."),
+        p(strong("Song-summary windows. "), "These older windows divide the note span for contextual breaking. Event counts group consecutive windows that meet the stored cutoff. A peak position of 0.5 is halfway through the note span.")
       ),
       p(strong("Try it. "), "Open Bread · Make It With You from the Reference corpus to see 12 older windows. See User Guide for the difference between histories.")
     )
@@ -308,18 +333,43 @@ backup_chart_ui <- function(rows, keys, id, restriction = NULL) {
 }
 
 backup_combined_label <- function(fields, reference = FALSE) {
-  metrics <- c(METRIC_CATALOG$key, SEQUENTIAL_CATALOG$key)
+  metrics <- unique(c(METRIC_CATALOG$key, METRIC_CATALOG$canonical, SEQUENTIAL_CATALOG$key, "R_b", "P_b"))
+  contextual_types <- c(
+    contextual_breaking = "Contextual breaking",
+    rhythm_contextual_breaking = "Rhythm contextual breaking",
+    pitch_contextual_breaking = "Pitch contextual breaking"
+  )
+  contextual_summaries <- c(
+    mean = "mean score", median = "median score", max = "peak score", variance = "score variance",
+    n_events = "event count", breaking_duration_proportion = "fraction of note span at or above cutoff",
+    strongest_event_location = "peak position (fraction of note span)",
+    mean_event_spacing = "mean gap between event starts (quarter-note beats)",
+    min_event_spacing = "shortest gap between event starts (quarter-note beats)"
+  )
+  contextual_fields <- as.vector(outer(names(contextual_types), names(contextual_summaries), paste, sep = "_"))
+  contextual_labels <- as.vector(outer(contextual_types, contextual_summaries, paste, sep = " · "))
   labels <- c(
     duration_seconds = "Note span (estimated seconds)", duration_beats = "Note span (quarter-note beats)",
     tempo_bpm = "Analysis tempo (beats per minute)", beats_per_bar = "Bar length (quarter-note beats)",
     n_notes = "MIDI note count", note_density_per_beat = "Note density (notes per beat)",
+    n_pitched = "Pitched note count", n_drum = "Drum note count",
+    pitched_density_per_beat = "Pitched-note density (notes per beat)",
+    n_windows = "Song-summary window count", window_span_beats = "Span across song-summary windows (quarter-note beats)",
+    contextual_event_threshold = "Contextual breaking event cutoff",
+    mean_established_pattern_confidence = "Mean confidence in the earlier pattern",
+    mean_rhythm_window_symmetry = "Mean rhythm symmetry across song-summary windows",
+    mean_pitch_window_symmetry = "Mean pitch symmetry across song-summary windows",
+    ioi_palindrome_symmetry = "Symmetry of gaps between note starts",
+    z_rhythm_symmetry = "Overall rhythm symmetry (stored copy)", z_pitch_symmetry = "Overall pitch symmetry (stored copy)",
+    z_rhythm_breaking = "Rhythm breaking (stored copy)", z_pitch_breaking = "Pitch breaking (stored copy)",
     item_id = "Analysis ID", song_id = "Song ID", source_id = "Source recording ID",
     display_name = "Song name", result_origin = "Analysis origin",
     timing_source = "Beat grid source", timing_note = "Beat grid note",
     msd_track_id = "MSD track ID", msd_song_id = "MSD song ID",
     song_hotttnesss = "Song popularity proxy", artist_hotttnesss = "Artist popularity proxy",
     artist_familiarity = "Artist familiarity proxy", n_listeners = "Listener count", model_id = "Model ID",
-    stats::setNames(comparison_measurement_titles(metrics), metrics)
+    stats::setNames(comparison_measurement_titles(metrics), metrics),
+    stats::setNames(contextual_labels, contextual_fields)
   )
   known <- unname(labels[fields])
   if (reference) known <- coalesce(research_measurement_labels(fields), known)
@@ -678,11 +728,11 @@ register_backup <- function(input, output, session, analysis, collection, upload
   output$backup_plot_occupation <- renderPlot({
     rows <- occupation()
     shiny::validate(shiny::need(!identical(selected()$timing, "assumed-default"), RESTRICTED_GRID_MESSAGE))
-    backup_plot(rows, OCCUPY_KEYS, setNames(c("Rotation", "Reflection"), OCCUPY_KEYS), "Occupation score")
+    backup_plot(rows, OCCUPY_KEYS, setNames(c("Rotation", "Reflection"), OCCUPY_KEYS), "Pattern fit (0–1)")
   })
   output$backup_table_occupation <- DT::renderDT(backup_table(occupation(), labels = BACKUP_WINDOW_LABELS))
   output$backup_plot_continuation <- renderPlot({
-    backup_plot(continuation(), CONTINUATION_KEYS, setNames(c("Repetition", "Transposition", "Inversion"), CONTINUATION_KEYS), "Continuation score")
+    backup_plot(continuation(), CONTINUATION_KEYS, setNames(c("Repetition", "Transposition", "Inversion"), CONTINUATION_KEYS), "Pattern fit (0–1)")
   })
   output$backup_table_continuation <- DT::renderDT(backup_table(continuation(), labels = BACKUP_WINDOW_LABELS))
 
@@ -712,7 +762,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
   })
   transform_labels <- reactive({
     group <- input$backup_transform %||% "repetition"
-    setNames(c("Expectation (C)", "Deviation (D)", "Breaking (B)"), paste0(c("C_", "D_", "B_"), group))
+    setNames(c("Previous fit (C)", "Current mismatch (D)", "Breaking (B)"), paste0(c("C_", "D_", "B_"), group))
   })
   output$backup_chart_transforms <- renderUI({
     group <- input$backup_transform %||% "repetition"
@@ -726,7 +776,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
       shiny::validate(shiny::need(!identical(selected()$timing, "assumed-default"), RESTRICTED_GRID_MESSAGE))
     }
     labels <- transform_labels()
-    backup_plot(rows, names(labels), labels, "Score")
+    backup_plot(rows, names(labels), labels, "Score (0–1)")
   })
   output$backup_transform_table <- DT::renderDT(
     backup_table(transform(), labels = c(BACKUP_WINDOW_LABELS, transform_labels()))

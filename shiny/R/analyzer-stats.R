@@ -165,10 +165,15 @@ analyzer_stats_summary <- function(result, reference) {
       if (result$hashes < result$known_hashes) " Rows sharing a hash reuse MIDI evidence." else ""
     )),
     if (isTRUE(result$ok) && !is.null(result$r_squared)) {
-      p(class = "backup-note", sprintf("In-sample R² = %.3f. Use Table for coefficients. The model describes associations in this sample.", result$r_squared))
+      p(class = "backup-note", sprintf("R² = %.3f. The fit accounts for %.1f%% of the observed variation in this sample. Use Table for coefficients.",
+        result$r_squared, 100 * result$r_squared))
     },
     if (isTRUE(result$ok) && !is.null(result$matrix)) {
-      p(class = "backup-note", "Every cell uses the same complete sample. Stored aliases and complements can give perfect relationships by definition.")
+      p(class = "backup-note",
+        if (identical(result$method, "spearman")) "Spearman compares ranks." else "Pearson measures a straight-line trend.",
+        "A positive number means higher values usually go together. A negative number means one goes down as the other goes up.",
+        "Every cell uses the same sample. Fields linked by definition can show perfect relationships."
+      )
     },
     if (!isTRUE(result$ok)) p(class = "caveat", result$message)
   )

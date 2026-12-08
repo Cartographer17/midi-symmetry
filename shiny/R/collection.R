@@ -203,16 +203,16 @@ comparison_measurement_titles <- function(keys) {
     P_s = "Overall pitch symmetry (stored alias)",
     R_b = "Rhythm breaking (stored alias)",
     P_b = "Pitch breaking (stored alias)",
-    duration_seconds = "Duration (seconds)",
-    duration_beats = "Duration (beats)",
-    tempo_bpm = "Tempo (BPM)",
-    n_notes = "Notes",
+    duration_seconds = "Note span (estimated seconds)",
+    duration_beats = "Note span (quarter-note beats)",
+    tempo_bpm = "Analysis tempo (beats per minute)",
+    n_notes = "MIDI note count",
     n_pitched = "Pitched notes",
     n_drum = "Drum notes",
     note_density_per_beat = "Note density (notes per beat)",
     pitched_density_per_beat = "Pitched-note density (notes per beat)",
-    beats_per_bar = "Beats per bar",
-    window_span_beats = "Window length (beats)"
+    beats_per_bar = "Bar length (quarter-note beats)",
+    window_span_beats = "Total window span (quarter-note beats)"
   )
   custom <- keys %in% names(known)
   labels[custom] <- unname(known[keys[custom]])
@@ -239,6 +239,88 @@ comparison_axis_titles <- function(keys, reference) {
   lmd <- comparison_field_sources(keys) == REFERENCE_SOURCE_NAMES[["lmd"]]
   labels[lmd] <- paste0(labels[lmd], " (LMD)")
   labels
+}
+
+comparison_measurement_meaning <- function(key) {
+  canonical <- METRIC_CATALOG$canonical[match(key, METRIC_CATALOG$key)]
+  key <- if (!is.na(canonical)) canonical else key
+  summary_kind <- sub("^(rhythm_|pitch_)?contextual_breaking_", "", key)
+  if (!identical(summary_kind, key)) {
+    feature <- if (startsWith(key, "rhythm_")) "the timing of note starts" else if (startsWith(key, "pitch_")) "the mix of note names" else "the combination of note timing and note names"
+    detail <- switch(summary_kind,
+      mean = "This is the average score across windows, on a scale of 0 to 1.",
+      median = "This is the middle score across windows, on a scale of 0 to 1.",
+      max = "This is the highest window score, on a scale of 0 to 1.",
+      variance = "Higher values mean the scores vary more from window to window. The range is 0 to 0.25.",
+      n_events = "Counts consecutive runs of windows where the score meets the cutoff.",
+      breaking_duration_proportion = "Share of the note span where the score meets the cutoff. Zero means none of the span, and one means all of it.",
+      strongest_event_location = "Position of the highest-scoring window. Zero is the start of the note span, and one is the end.",
+      mean_event_spacing = "Average gap between starts of consecutive above-cutoff runs, in quarter-note beats. Requires at least two runs.",
+      min_event_spacing = "Shortest gap between starts of consecutive above-cutoff runs, in quarter-note beats. Requires at least two runs.",
+      NULL
+    )
+    if (!is.null(detail)) return(paste0("The older contextual score rises when ", feature, " differs from a pattern established in earlier windows. ", detail))
+  }
+  switch(key,
+    rhythmic_rotational_symmetry = "How closely the pattern of note starts matches itself after moving forward within a bar (a group of beats) and wrapping around its end. A score closer to 1 means a closer match.",
+    rhythmic_reflection_symmetry = "How closely the timing of note starts in a bar matches when mirrored around a point in that bar. A score closer to 1 means a closer match.",
+    pitch_class_transposition_distribution_similarity = "Compares the song’s mix of note names before and after shifting all notes up or down. High and low Cs count together, and note order is ignored. Scores run from 0 to 1, with 1 a perfect match.",
+    pitch_class_inversion_distribution_similarity = "Compares the song’s mix of note names with its mirror image. High and low Cs count together, and note order is ignored. Scores run from 0 to 1, with 1 a perfect match.",
+    melodic_transposition_symmetry = "How closely parts of the highest melody match after moving every note up or down by the same amount. Note order matters. A score closer to 1 means a closer match.",
+    melodic_inversion_symmetry = "How closely parts of the highest melody match after mirroring pitches so rises become falls. Note order matters. A score closer to 1 means a closer match.",
+    ioi_palindrome_symmetry = "How closely the gaps between note starts match the same gaps in reverse order. Scores range from 0 to 1. A higher score means a closer match.",
+    sequential_contour_symmetry = "How closely the ordered shape of the melody matches when read backward or backward and inverted. Scores range from 0 to 1. A higher score means a closer match.",
+    temporal_phrase_reflection_symmetry = "Compares the mix of note names in equally sized passages, pairing the first with the last and so on. A score closer to 1 means the paired passages are more alike.",
+    repetition_self_similarity = "Looks for parts of the song with a similar mix of note names, such as the first and second halves. A score closer to 1 means more similar material recurs.",
+    z_rhythm_symmetry = , R_s = "Average of timing scores for shifting note starts around the bar, mirroring those starts, and reading the gaps backward. This older whole-song score ranges from 0 to 1.",
+    z_pitch_symmetry = , P_s = "Average of scores for shifting and mirroring the overall mix of note names and reading the melody shape backward. This older whole-song score ranges from 0 to 1.",
+    rhythmic_symmetry_breaking = , z_rhythm_breaking = , R_b = "One minus the overall rhythm symmetry score on the 0 to 1 scale. A higher value means lower overall symmetry.",
+    pitch_symmetry_breaking = , z_pitch_breaking = , P_b = "One minus the overall pitch symmetry score on the 0 to 1 scale. A higher value means lower overall symmetry.",
+    combined_rhythm_pitch_breaking = "Average of the rhythm and pitch breaking scores on the 0 to 1 scale. Each is one minus its whole-song symmetry score.",
+    average_breaking_strength = "Average of the older local breaking scores across windows, on a 0 to 1 scale. Higher scores reflect internal irregularity and a weaker match to a repeating or mirrored passage.",
+    maximum_breaking_strength = "Largest older local breaking score in any window, on a 0 to 1 scale. Higher scores reflect internal irregularity and a weaker match to a repeating or mirrored passage.",
+    variance_breaking_strength = "How much the older local breaking scores vary across windows. Higher values mean more variation. The range is 0 to 0.25.",
+    n_major_breaking_events = "Count of consecutive runs where the older local breaking score reaches at least 0.50.",
+    duration_seconds = "Time from the first note start to the last note ending, estimated in seconds using the file’s single analysis tempo.",
+    duration_beats = "Time from the first note start to the last note ending, in quarter-note beats.",
+    tempo_bpm = "The single tempo used to convert beats to estimated seconds for this analysis, in quarter-note beats per minute.",
+    n_notes = "Count of MIDI note events, including pitched notes and drums.",
+    n_pitched = "Count of MIDI note events outside the drum channel.",
+    n_drum = "Count of MIDI drum note events.",
+    note_density_per_beat = "MIDI note events divided by the note span in quarter-note beats. Simultaneous notes count individually.",
+    pitched_density_per_beat = "Pitched MIDI note events divided by the note span in quarter-note beats. Simultaneous notes count individually.",
+    beats_per_bar = "Length of a bar on the analysis grid, measured in quarter-note beats.",
+    window_span_beats = "Total span covered by all the older analysis windows, in quarter-note beats.",
+    n_windows = "Number of windows stored for this song-level analysis.",
+    contextual_event_threshold = "The cutoff used to count runs of breaking windows in the older contextual analysis.",
+    mean_established_pattern_confidence = "Average evidence that earlier passages established a consistent pattern. Scores range from 0 to 1, with higher numbers indicating more consistency.",
+    mean_rhythm_window_symmetry = "Average symmetry in the timing of note starts within the older windows, on a 0 to 1 scale.",
+    mean_pitch_window_symmetry = "Average symmetry in the mix of note names within the older windows, on a 0 to 1 scale.",
+    song_hotttnesss = "Echo Nest’s historical estimate of attention to the song. The score runs from 0 to 1. A higher value indicates a stronger popularity signal.",
+    artist_hotttnesss = "Echo Nest’s historical popularity estimate for the artist, on a 0 to 1 scale. Tracks by the same artist repeat this artist-level value.",
+    artist_familiarity = "Echo Nest’s historical estimate of how familiar the artist is, on a 0 to 1 scale. This is an artist-level value.",
+    play_count = "Total plays recorded for the song in the released Echo Nest Taste Profile training data. Units are plays.",
+    n_listeners = "Number of distinct listeners recorded for the song in the released Echo Nest Taste Profile training data. Units are listeners.",
+    year = "Recorded release year from MSD. Records with an unknown year are excluded when year is part of the analysis.",
+    {
+      info <- measurement_info(key)
+      if (nzchar(info$range)) paste(info$definition, info$range, info$direction) else "A stored numeric field. The app has no documented unit or scoring rule for this field."
+    }
+  )
+}
+
+comparison_measurement_help <- function(keys, reference, axes = FALSE) {
+  keys <- keys[!is.na(keys) & nzchar(keys)]
+  if (!length(keys)) return(NULL)
+  labels <- comparison_axis_titles(keys, reference)
+  if (axes && length(labels) == 2L) labels <- paste(c("X", "Y"), labels, sep = " · ")
+  meanings <- vapply(keys, comparison_measurement_meaning, character(1))
+  tagList(
+    lapply(seq_along(keys), function(i) p(class = "backup-note", strong(labels[[i]]), meanings[[i]])),
+    if (any(keys %in% BEAT_GRID_MEASUREMENTS)) {
+      p(class = "backup-note", "Beat-grid comparisons are withheld when a piece in the analysis has assumed timing.")
+    }
+  )
 }
 
 comparison_equivalent <- function(x, y) {
@@ -1091,12 +1173,17 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         if (compact) tagList(
           uiOutput("cmp_context"),
           uiOutput("cmp_research_context"),
+          uiOutput("cmp_definition"),
+          conditionalPanel("input.cmp_preset == 'regression' || input.cmp_preset == 'correlations'",
+            tags$details(class = "backup-note", tags$summary("What these measurements mean"),
+              uiOutput("cmp_stats_measurement_meanings"))
+          ),
           conditionalPanel(result_available,
             selectInput("cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart"))
         ),
         conditionalPanel(
           condition = distribution,
-          uiOutput("cmp_definition"),
+          if (!compact) uiOutput("cmp_definition"),
           uiOutput("cmp_summary"),
           show_in_view("chart", plotly::plotlyOutput("cmp_plot", height = "360px")),
           show_in_view("cumulative", plotly::plotlyOutput("cmp_ecdf", height = "360px")),
@@ -1418,15 +1505,28 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   })
 
   output$cmp_definition <- renderUI({
-    key <- input$cmp_measurement
-    if (is.null(key) || !nzchar(key)) return(NULL)
-    info <- measurement_info(key)
+    preset <- input$cmp_preset %||% "distribution"
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
-    p(
-      class = "backup-note",
-      tags$strong(comparison_axis_titles(key, reference)),
-      paste(Filter(nzchar, c(info$range, info$direction)), collapse = " · ")
+    keys <- switch(preset,
+      relationships = c(input$cmp_x %||% input$struct_x, input$cmp_y %||% input$struct_y),
+      listening = if (reference) input$cmp_listening_measure %||% "song_hotttnesss",
+      histories = NULL,
+      regression = NULL,
+      correlations = NULL,
+      input$cmp_measurement
     )
+    comparison_measurement_help(keys, reference, axes = identical(preset, "relationships"))
+  })
+
+  output$cmp_stats_measurement_meanings <- renderUI({
+    preset <- input$cmp_preset %||% "distribution"
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
+    keys <- switch(preset,
+      regression = c(input$cmp_reg_outcome, input$cmp_reg_predictors),
+      correlations = input$cmp_matrix_fields,
+      NULL
+    )
+    comparison_measurement_help(unique(keys), reference)
   })
 
   output$cmp_summary <- renderUI({
@@ -1902,7 +2002,8 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
     columns <- c(
       display_name = "Piece", artist = "Artist", group_label = if (reference) "Tagtraum genre" else "Group",
-      contrast_side = "Shortlist", length_value = "Duration (seconds)", density_value = "Density (notes per beat)", score = "Score",
+      contrast_side = "Shortlist", length_value = comparison_measurement_titles("duration_seconds"),
+      density_value = comparison_measurement_titles("note_density_per_beat"), score = comparison_measurement_titles(input$cmp_measurement %||% "score"),
       history_status = "Newer state history", n_windows = "State windows", n_transitions = "Transition rows",
       legacy_windows = "Older windows",
       coverage = "Coverage (fraction)", active_proportion = "Active windows (fraction)",
