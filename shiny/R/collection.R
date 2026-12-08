@@ -1725,9 +1725,12 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
   })
   preset_name <- reactive(input$cmp_preset %||% "distribution")
   stats_api <- register_analyzer_stats(input, output, session, dataset_frame, filtered_rows, preset_name)
-  observeEvent(identical(preset_name(), "distribution"), {
+  available_views <- reactiveVal(comparison_view_choices("distribution"))
+  observeEvent(preset_name(), {
     if (is.null(input$cmp_view)) return()
     choices <- comparison_view_choices(preset_name())
+    if (identical(choices, available_views())) return()
+    available_views(choices)
     selected <- if (input$cmp_view %in% choices) input$cmp_view else "chart"
     updateSelectInput(session, "cmp_view", choices = choices, selected = selected)
   })
