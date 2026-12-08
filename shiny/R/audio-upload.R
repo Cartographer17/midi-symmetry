@@ -151,7 +151,7 @@ register_audio_upload <- function(input, output, session) {
   output$backup_audio_action <- renderUI({
     if (is.null(process())) {
       return(actionButton("backup_audio_start", "Transcribe and analyze", class = "btn-primary",
-        disabled = if (!NROW(input$backup_audio_files)) "disabled"
+        disabled = !NROW(input$backup_audio_files)
       ))
     }
     actionButton("backup_audio_cancel", "Cancel transcription")
