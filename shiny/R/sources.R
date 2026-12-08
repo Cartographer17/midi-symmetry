@@ -49,6 +49,18 @@ source_inventory <- function(df) {
 
 SOURCE_NOT_AVAILABLE <- "not available for this dataset"
 
+cohort_scope_text <- function(df) {
+  n <- if (is.null(df) || !is.data.frame(df)) 0L else nrow(df)
+  hashes <- NA_integer_
+  if (!is.null(df) && is.data.frame(df) && nrow(df) > 0 && "midi_md5" %in% names(df)) {
+    vals <- as.character(df$midi_md5)
+    vals <- vals[!is.na(vals) & nzchar(vals)]
+    hashes <- length(unique(vals))
+  }
+  hash_bit <- if (is.na(hashes)) "" else sprintf(" (%d distinct MIDI hashes)", hashes)
+  sprintf("Scope: active filters. N = %d track assignments%s.", n, hash_bit)
+}
+
 # which() drops NA, so a missing comparison cannot insert an all-NA row.
 rows_where <- function(keep) {
   if (is.null(keep) || !length(keep)) return(integer())
@@ -263,10 +275,15 @@ tagtraum_plot <- function(result) {
   if (!nrow(rows)) {
     return(ggplot2::ggplot() + ggplot2::labs(title = "No Tagtraum genre group has enough songs.") + ggplot2::theme_void())
   }
-  ggplot2::ggplot(rows, ggplot2::aes(x = genre, y = value)) +
+  counts <- table(as.character(rows$genre))
+  rows$genre_label <- paste0(as.character(rows$genre), " (n=", as.integer(counts[as.character(rows$genre)]), ")")
+  ggplot2::ggplot(rows, ggplot2::aes(x = genre_label, y = value)) +
     ggplot2::geom_boxplot() +
     ggplot2::labs(
-      title = sprintf("LMD score by Tagtraum genre. %d of %d track assignments have a genre match.", result$n_matched, result$n_tracks),
+      title = sprintf(
+        "LMD score by Tagtraum genre. %d of %d track assignments in the active filters have a genre match.",
+        result$n_matched, result$n_tracks
+      ),
       x = "Genre (Tagtraum)",
       y = result$measurement
     ) +

@@ -432,6 +432,8 @@ server <- function(input, output, session) {
   })
 
   states_sel <- reactive({
+    collection_api$collection_state$generation
+    collection_api$collection_state$opened_item_id
     if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
       shiny::validate(shiny::need(FALSE, upload_waiting_message()))
     }
@@ -814,7 +816,7 @@ server <- function(input, output, session) {
   structural_stats <- reactive({
     req(input$struct_x, input$struct_y)
     corpus_association_ignoring_overlay(
-      structural_frame(),
+      collection_api$filtered_rows(),
       if (isTRUE(using_upload())) upload_state$song else NULL,
       input$struct_x,
       input$struct_y
@@ -829,7 +831,7 @@ server <- function(input, output, session) {
     s <- structural_stats()
     tagList(
       tags$ul(
-        tags$li(sprintf("N = %s finite corpus pairs.", s$n)),
+        tags$li(sprintf("Scope: active filters. N = %s finite pairs.", s$n)),
         tags$li(HTML(sprintf("Pearson <em>r</em> = %s.", fmt_num(s$pearson)))),
         tags$li(HTML(sprintf("Spearman ρ = %s.", fmt_num(s$spearman))))
       ),
@@ -877,7 +879,7 @@ server <- function(input, output, session) {
   output$struct_scatter <- renderPlotly({
     req(input$struct_x, input$struct_y)
     plotted <- tryCatch({
-    pts <- structural_points(structural_frame(), input$struct_x, input$struct_y)
+    pts <- structural_points(collection_api$filtered_rows(), input$struct_x, input$struct_y)
     if (nrow(pts) < 3) return(empty_plot("Not enough finite pairs for this structural pair"))
     bits <- rep("", nrow(pts))
     add_bit <- function(acc, values) {

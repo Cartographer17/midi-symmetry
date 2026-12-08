@@ -573,8 +573,7 @@ relationship_context <- function(df, x, y, text = "") {
       "They are not the headline, and they are not a discovery by themselves.",
       sprintf("%d pieces have both values. %d are missing at least one and stay in the table as unavailable.",
               nrow(finite), sum(rows$pair_status != "both recorded")),
-      "Missing values are not imputed. The full reference scatter, when you are on that extract, remains the 2481-row association and is separate from this filtered summary.",
-      "An uploaded overlay is not added to the reference association.",
+      "Missing values are not imputed. The scatter, the summaries, and the export use this same filtered cohort.",
       if (!is.null(qual$restriction)) {
         paste(qual$restriction, "Pearson r and Spearman rho are withheld, as are the boxes and the cumulative curve for a beat or bar score.")
       } else {
@@ -707,7 +706,10 @@ relationship_plot <- function(rows) {
   missing <- nrow(rows) - nrow(drawn)
   plot <- ggplot2::ggplot(rows, ggplot2::aes(x = rel_x, y = rel_y)) +
     ggplot2::labs(
-      title = sprintf("Supporting scatter. %d pieces are missing a value and stay in the table.", missing),
+      title = sprintf(
+        "Scope: active filters. N = %d points. %d pieces are missing a value and stay in the table.",
+        nrow(drawn), missing
+      ),
       x = "X measurement", y = "Y measurement"
     ) +
     ggplot2::theme_minimal(base_size = 12)

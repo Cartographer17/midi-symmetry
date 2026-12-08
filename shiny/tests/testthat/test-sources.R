@@ -246,3 +246,123 @@ test_that("Tagtraum filters stay finite and the dataset-cleared note stays above
     expect_false(grepl("Selection cleared because the dataset changed", note_text(), fixed = TRUE))
   })
 })
+
+test_that("opening a second song replaces the occupation song, title, and scores together", {
+  zip <- normalizePath(file.path(shiny_dir, "data", "collections", "grouped-demo.zip"), mustWork = TRUE)
+  score_at_zero <- function(frame) {
+    wins <- suppressWarnings(as.integer(frame$window_index))
+    as.numeric(frame$S_rotation[which(wins == 0L)[[1]]])
+  }
+  testServer(server, {
+    session$setInputs(saved_analysis = zip, data_source = "collection", cmp_dataset = "collection", cmp_query = "")
+    session$flushReact()
+    session$setInputs(saved_analysis = zip)
+    session$flushReact()
+    session$flushReact()
+    rows <- collection_api$filtered_rows()
+    sym <- rows$item_id[grepl("^symmetric", rows$display_name)][[1]]
+    asym <- rows$item_id[grepl("asymmetric", rows$display_name)][[1]]
+    isym <- which(rows$item_id == sym)[[1]]
+    iasym <- which(rows$item_id == asym)[[1]]
+    session$setInputs(
+      question_table_rows_selected = isym,
+      question_table_row_last_clicked = isym,
+      cmp_open_which = sym
+    )
+    session$flushReact()
+    session$flushReact()
+    session$setInputs(cmp_open_history = 1L)
+    session$flushReact()
+    session$flushReact()
+    expect_identical(collection_api$collection_state$song_id, sym)
+    expect_identical(collection_api$collection_state$opened_item_id, sym)
+    banner <- paste(as.character(output$history_banner), collapse = "\n")
+    expect_match(banner, "Opened piece: symmetric.mid", fixed = TRUE)
+    expect_false(grepl("asymmetric", banner, fixed = TRUE))
+    first_score <- score_at_zero(states_sel())
+    expect_equal(first_score, 0.857142857, tolerance = 1e-6)
+    session$setInputs(
+      main_nav = "Song list & import",
+      question_table_rows_selected = c(isym, iasym),
+      question_table_row_last_clicked = iasym,
+      cmp_open_which = sym
+    )
+    session$flushReact()
+    session$flushReact()
+    avail <- paste(as.character(output$history_availability), collapse = "\n")
+    expect_match(avail, "Opening asymmetric.mid", fixed = TRUE)
+    session$setInputs(cmp_open_history = 2L)
+    session$flushReact()
+    session$flushReact()
+    expect_identical(collection_api$collection_state$song_id, asym)
+    expect_identical(collection_api$collection_state$opened_item_id, asym)
+    expect_identical(collection_api$collection_state$display_name, "asymmetric.mid")
+    banner <- paste(as.character(output$history_banner), collapse = "\n")
+    expect_match(banner, "Opened piece: asymmetric.mid", fixed = TRUE)
+    expect_match(banner, asym, fixed = TRUE)
+    expect_false(grepl(sym, banner, fixed = TRUE))
+    context <- paste(as.character(output$module1_upload_context), collapse = "\n")
+    expect_match(context, "asymmetric.mid", fixed = TRUE)
+    second_score <- score_at_zero(states_sel())
+    expect_equal(second_score, 0.55785124, tolerance = 1e-6)
+    expect_gt(abs(first_score - second_score), 0.2)
+  })
+})
+
+test_that("every analyzer view uses the Rock plus listening cohort of 168", {
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_query = "",
+      cmp_preset = "distribution",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Rock",
+      cmp_group_b = "Pop",
+      struct_x = "rhythmic_rotational_symmetry",
+      struct_y = "pitch_transpositional_symmetry"
+    )
+    session$flushReact()
+    session$flushReact()
+    session$setInputs(cmp_genre = "Rock", cmp_has_listening = TRUE, cmp_has_hotttnesss = FALSE)
+    session$flushReact()
+    session$flushReact()
+    expect_equal(nrow(collection_api$filtered_rows()), 168L)
+    summary_html <- paste(as.character(output$cmp_summary), collapse = "\n")
+    expect_match(summary_html, "Scope: active filters. N = 168", fixed = TRUE)
+    expect_match(summary_html, "pitch_transpositional_symmetry", fixed = TRUE)
+    session$setInputs(cmp_measurement = "pitch_inversion_symmetry")
+    session$flushReact()
+    session$flushReact()
+    summary_html <- paste(as.character(output$cmp_summary), collapse = "\n")
+    definition <- paste(as.character(output$cmp_definition), collapse = "\n")
+    expect_match(summary_html, "pitch_inversion_symmetry", fixed = TRUE)
+    expect_match(definition, "pitch_inversion_symmetry", fixed = TRUE)
+    expect_false(grepl("pitch_transpositional_symmetry", summary_html, fixed = TRUE))
+    session$setInputs(cmp_preset = "relationships")
+    session$flushReact()
+    session$flushReact()
+    rel <- collection_api$preset_state()
+    expect_equal(length(rel$table_ids), 168L)
+    expect_equal(rel$n_both, 168L)
+    rel_html <- paste(as.character(output$preset_relationships), collapse = "\n")
+    expect_match(rel_html, "Scope: active filters. N = 168", fixed = TRUE)
+    expect_equal(structural_stats()$n, 168L)
+    session$setInputs(cmp_preset = "taste", cmp_measurement = "pitch_transpositional_symmetry")
+    session$flushReact()
+    session$flushReact()
+    taste <- collection_api$preset_state()
+    expect_equal(taste$n_tracks, 168L)
+    taste_html <- paste(as.character(output$preset_taste), collapse = "\n")
+    expect_match(taste_html, "Scope: active filters. N = 168", fixed = TRUE)
+    session$setInputs(cmp_preset = "tagtraum")
+    session$flushReact()
+    session$flushReact()
+    genres <- collection_api$preset_state()
+    expect_equal(genres$n_tracks, 168L)
+    expect_equal(genres$n_matched, 168L)
+    counts <- paste(as.character(output$preset_tagtraum), collapse = "\n")
+    expect_match(counts, "Rock (n=168)", fixed = TRUE)
+    expect_match(counts, "Scope: active filters. N = 168", fixed = TRUE)
+  })
+})

@@ -1249,7 +1249,7 @@ analyzer_kit_ui <- function(analysis) {
           tags$code("rhythmic_symmetry_breaking = 1 - overall_rhythmic_symmetry"),
           ", are the same measurement written twice."
         ),
-        p(class = "text-muted", "The chart above is this question's filtered set. The full reference association is separate and is not changed by an uploaded piece."),
+        p(class = "text-muted", "Scope: active filters. This scatter uses the same songs as the song list. It is not the unfiltered reference corpus."),
         textOutput("struct_n"),
         plotly::plotlyOutput("struct_scatter", height = "320px")
       )
@@ -1356,6 +1356,8 @@ register_collection <- function(input, output, session, analysis) {
   saved_menu <- reactiveVal("")
   last_dataset <- reactiveVal(NULL)
   dataset_note_hold <- reactiveVal(FALSE)
+  last_clicked_id <- reactiveVal("")
+  pending_open_id <- reactiveVal("")
   source_filter_state <- reactiveValues(
     genre = "",
     has_listening = FALSE,
@@ -1511,8 +1513,8 @@ register_collection <- function(input, output, session, analysis) {
 
   current_view <- reactive({
     dataset <- dataset_choice()
-    frame <- active_frame()
-    if (identical(dataset, "collection") && (is.null(frame) || !nrow(frame))) {
+    base <- active_frame()
+    if (identical(dataset, "collection") && (is.null(base) || !nrow(base))) {
       message <- "Import a prepared collection ZIP. The reference corpus is a separate dataset."
       if (!is.null(collection_state$report) && length(collection_state$report$items)) {
         failed <- collection_status_lines(collection_state$report)
@@ -1523,11 +1525,11 @@ register_collection <- function(input, output, session, analysis) {
       return(missed)
     }
     comparison_view(
-      frame,
+      filtered_rows(),
       input$cmp_measurement,
       input$cmp_group_a,
       input$cmp_group_b,
-      text = input$cmp_query %||% "",
+      text = "",
       inspection_ids = input$cmp_inspect %||% character()
     )
   })
@@ -1680,6 +1682,11 @@ register_collection <- function(input, output, session, analysis) {
       )
     }
     tagList(
+      p(id = "cmp-scope", cohort_scope_text(filtered_rows())),
+      p(
+        id = "cmp-measurement",
+        sprintf("Measurement: %s (%s).", view$info$title %||% "", view$info$key %||% "")
+      ),
       p(
         id = "cmp-active-dataset",
         tags$strong("Active dataset: "), dataset_label,
@@ -1882,23 +1889,33 @@ register_collection <- function(input, output, session, analysis) {
     named_item_choices(ids, labels)
   }
 
+  clicked_row_id <- function(rows) {
+    last_index <- suppressWarnings(as.integer(isolate(input$question_table_row_last_clicked)))
+    if (length(last_index) != 1 || is.na(last_index) || is.null(rows) || !nrow(rows)) return(NA_character_)
+    if (last_index < 1 || last_index > nrow(rows) || !"item_id" %in% names(rows)) return(NA_character_)
+    as.character(rows$item_id[[last_index]])
+  }
+
+  resolve_open_id <- function(ids) {
+    ids <- as.character(ids %||% character())
+    ids <- ids[!is.na(ids) & nzchar(ids)]
+    clicked <- as.character(last_clicked_id() %||% "")
+    if (length(clicked) == 1 && nzchar(clicked) && clicked %in% ids) return(clicked)
+    chosen <- as.character(isolate(input$cmp_open_which) %||% "")
+    if (length(chosen) == 1 && nzchar(chosen) && chosen %in% ids) return(chosen)
+    if (length(ids)) ids[[length(ids)]] else ""
+  }
+
   sync_open_chooser <- function(ids) {
     rows <- isolate(filtered_rows())
-    last_index <- suppressWarnings(as.integer(isolate(input$question_table_row_last_clicked)))
-    last_id <- NA_character_
-    if (length(last_index) == 1 && !is.na(last_index) && !is.null(rows) && last_index >= 1 && last_index <= nrow(rows) && "item_id" %in% names(rows)) {
-      last_id <- as.character(rows$item_id[[last_index]])
+    ids <- as.character(ids %||% character())
+    ids <- ids[!is.na(ids) & nzchar(ids)]
+    last_id <- clicked_row_id(rows)
+    if (length(last_id) == 1 && !is.na(last_id) && nzchar(last_id) && last_id %in% ids) {
+      last_clicked_id(last_id)
+      pending_open_id(last_id)
     }
-    current <- as.character(isolate(input$cmp_open_which) %||% "")
-    selected <- if (length(current) == 1 && nzchar(current) && current %in% ids) {
-      current
-    } else if (!is.na(last_id) && last_id %in% ids) {
-      last_id
-    } else if (length(ids)) {
-      ids[[length(ids)]]
-    } else {
-      ""
-    }
+    selected <- resolve_open_id(ids)
     updateSelectInput(
       session, "cmp_open_which",
       choices = if (length(ids)) catalogue_choice_labels(ids, rows) else c("No song selected" = ""),
@@ -1940,6 +1957,18 @@ register_collection <- function(input, output, session, analysis) {
     }
     sync_open_chooser(ids)
   }, ignoreInit = TRUE, ignoreNULL = FALSE)
+
+  observeEvent(input$cmp_open_which, {
+    id <- as.character(input$cmp_open_which %||% "")
+    if (length(id) != 1 || !nzchar(id) || !id %in% isolate(catalogue_ids())) return()
+    pending <- as.character(pending_open_id() %||% "")
+    if (nzchar(pending) && !identical(id, pending)) {
+      pending_open_id("")
+      return()
+    }
+    pending_open_id("")
+    last_clicked_id(id)
+  }, ignoreInit = TRUE)
 
   observeEvent(input$cmp_inspect, {
     ids <- as.character(input$cmp_inspect %||% character())
@@ -2016,7 +2045,10 @@ register_collection <- function(input, output, session, analysis) {
       ))
     }
     if (isTRUE(collection_state$opened)) {
-      return(p(paste("Opened piece:", collection_state$display_name)))
+      return(p(
+        paste("Opened piece:", collection_state$display_name),
+        tags$span(class = "visually-hidden", collection_state$opened_item_id)
+      ))
     }
     p("Example timeline. Open a piece from Song list & import to inspect that piece instead.")
   })
@@ -2139,8 +2171,7 @@ register_collection <- function(input, output, session, analysis) {
     if (!length(ids)) {
       return(p(class = "upload-note", "Select one or more songs. Open occupation opens the song named in Open this song."))
     }
-    chosen <- as.character(input$cmp_open_which %||% "")
-    if (length(chosen) != 1 || !nzchar(chosen) || !chosen %in% ids) chosen <- ids[[length(ids)]]
+    chosen <- resolve_open_id(ids)
     frame <- piece_frame()
     row <- frame[rows_where(as.character(frame$item_id) == chosen), , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
@@ -2372,31 +2403,31 @@ register_collection <- function(input, output, session, analysis) {
     length_cut <- suppressWarnings(as.numeric(input$cmp_length_cut))
     density_cut <- suppressWarnings(as.numeric(input$cmp_density_cut))
     contrast_context(
-      active_frame(),
+      filtered_rows(),
       input$cmp_measurement %||% "pitch_transpositional_symmetry",
       length_cut = if (length(length_cut) == 1 && is.finite(length_cut)) length_cut else NULL,
       density_cut = if (length(density_cut) == 1 && is.finite(density_cut)) density_cut else NULL,
       k = input$cmp_shortlist_k %||% 8,
-      text = input$cmp_query %||% ""
+      text = ""
     )
   })
-  history_state <- reactive(history_context(active_frame(), input$cmp_query %||% ""))
+  history_state <- reactive(history_context(filtered_rows(), ""))
   transcription_state <- reactive({
     transcription_context(
-      active_frame(),
+      filtered_rows(),
       input$cmp_measurement %||% "pitch_transpositional_symmetry",
-      input$cmp_query %||% ""
+      ""
     )
   })
   relationship_state <- reactive({
     relationship_context(
-      active_frame(),
+      filtered_rows(),
       input$struct_x %||% "rhythmic_rotational_symmetry",
       input$struct_y %||% "pitch_transpositional_symmetry",
-      input$cmp_query %||% ""
+      ""
     )
   })
-  listening_state <- reactive(listening_context(active_frame(), input$cmp_query %||% ""))
+  listening_state <- reactive(listening_context(filtered_rows(), ""))
   tagtraum_state <- reactive(tagtraum_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
   msd_hot_state <- reactive(msd_hot_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
   taste_state <- reactive(taste_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
@@ -2412,11 +2443,11 @@ register_collection <- function(input, output, session, analysis) {
       msd_hot = msd_hot_state(),
       taste = taste_state(),
       distribution_context(
-        active_frame(),
+        filtered_rows(),
         input$cmp_measurement,
         input$cmp_group_a,
         input$cmp_group_b,
-        input$cmp_query %||% "",
+        "",
         character()
       )
     )
@@ -2603,7 +2634,13 @@ register_collection <- function(input, output, session, analysis) {
       error = function(e) "This saved analysis stores only one measurement, so no pair can be compared."
     )
     if (!is.null(blocked)) return(div(class = "caveat", p(blocked)))
-    tryCatch(preset_table_ui(safe_question(relationship_state())), error = function(e) div(class = "caveat", p("This question could not be drawn.")))
+    tryCatch(
+      tagList(
+        p(id = "relationship-scope", cohort_scope_text(filtered_rows())),
+        preset_table_ui(safe_question(relationship_state()))
+      ),
+      error = function(e) div(class = "caveat", p("This question could not be drawn."))
+    )
   })
   output$preset_listening <- renderUI({
     blocked <- tryCatch(
@@ -2656,31 +2693,40 @@ register_collection <- function(input, output, session, analysis) {
   output$preset_tagtraum <- renderUI({
     result <- tryCatch(tagtraum_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
     if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
+    counts <- sort(table(as.character(result$rows$genre)), decreasing = TRUE)
     tagList(
+      p(id = "tagtraum-scope", cohort_scope_text(filtered_rows())),
       p(sprintf(
-        "Tagtraum CD2 genres and an LMD structural score. %d of %d track assignments have a genre match. Groups with fewer than %d songs stay out of the boxes. This is a description of the matched rows, not a claim about every track.",
+        "Tagtraum CD2 genres and an LMD structural score. %d of %d track assignments in the active filters have a genre match. Groups with fewer than %d songs stay out of the boxes. This is a description of the matched rows, not a claim about every track.",
         result$n_matched, result$n_tracks, result$min_n
       )),
+      p(id = "tagtraum-counts", paste(sprintf("%s (n=%d)", names(counts), as.integer(counts)), collapse = ", ")),
       if (length(result$small_genres)) p(paste("Small genres left off the boxes:", paste(result$small_genres, collapse = ", ")))
     )
   })
   output$preset_msd <- renderUI({
     result <- tryCatch(msd_hot_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
     if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
+    tagList(
+    p(id = "msd-scope", cohort_scope_text(filtered_rows())),
     p(sprintf(
-      "MSD song_hotttnesss against an LMD score. %d of %d tracks have hotttnesss. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Missing hotttnesss is not zero. Rows that share a MIDI hash are not independent. These summaries are not a cause and not a preference.",
+      "MSD song_hotttnesss against an LMD score. %d of %d tracks in the active filters have hotttnesss. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Missing hotttnesss is not zero. Rows that share a MIDI hash are not independent. These summaries are not a cause and not a preference.",
       result$n_hot, result$n_tracks, fmt_num(result$pearson), fmt_num(result$spearman), result$n_both,
       if (is.na(result$n_hashes)) "an unknown number of" else as.character(result$n_hashes)
     ))
+    )
   })
   output$preset_taste <- renderUI({
     result <- tryCatch(taste_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
     if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
+    tagList(
+    p(id = "taste-scope", cohort_scope_text(filtered_rows())),
     p(sprintf(
-      "Echo Nest Taste Profile play_count, on a log10 scale, against an LMD score. %d of %d tracks have a play count. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Listener counts use the same match. Missing counts are not zero. Play count is historical listening activity, not preference, and not a cause. Rows that share a MIDI hash are not independent.",
+      "Echo Nest Taste Profile play_count, on a log10 scale, against an LMD score. %d of %d tracks in the active filters have a play count. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Listener counts use the same match. Missing counts are not zero. Play count is historical listening activity, not preference, and not a cause. Rows that share a MIDI hash are not independent.",
       result$n_play, result$n_tracks, fmt_num(result$pearson), fmt_num(result$spearman), result$n_both,
       if (is.na(result$n_hashes)) "an unknown number of" else as.character(result$n_hashes)
     ))
+    )
   })
   output$cmp_open_buttons <- renderUI({
     view <- current_view()
@@ -2765,8 +2811,7 @@ register_collection <- function(input, output, session, analysis) {
       collection_state$open_message <- "Select one or more songs to open."
       return()
     }
-    chosen <- as.character(input$cmp_open_which %||% "")
-    if (length(chosen) != 1 || !nzchar(chosen) || !chosen %in% ids) chosen <- ids[[length(ids)]]
+    chosen <- resolve_open_id(ids)
     ids <- chosen
     frame <- piece_frame()
     row <- frame[rows_where(as.character(frame$item_id) == ids), , drop = FALSE]
