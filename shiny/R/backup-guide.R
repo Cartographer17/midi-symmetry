@@ -102,7 +102,7 @@ backup_guide_ui <- function(analysis) {
       guide_workflow_panel(
         "Find or import songs",
         list(
-          "In Song List, choose Built-in examples. Choose Examples with detailed results to try a few songs or Reference song collection to search by artist or title.",
+          "Song List opens to the Reference song collection, where you can search by artist or title. Under Built-in examples, choose Examples with detailed results to try a smaller set.",
           "Choose Prepared collection to load a saved ZIP under Import a prepared collection ZIP. Open Import details if any item fails.",
           "Choose Uploaded MIDI to analyze up to five .mid or .midi files at a time, up to 5 MiB each. A MIDI file contains notes and timing instructions. Successful analyses stay in this session.",
           "Click a row or use Selected song. Occupation and Continuation each offer Table and Download CSV for detailed scores."
@@ -119,26 +119,35 @@ backup_guide_ui <- function(analysis) {
         "In the bundled collection, pick asymmetric.mid and choose Repetition in Transform Results. Window 7 has a Breaking score of about 0.92. In the built-in example Real MIDI TRLLLJH12903CC3D7C, the Transitions table shows transposition stopping at Window 3 and returning at Window 4."
       ),
       guide_workflow_panel(
-        "Compare songs or transcriptions",
+        "Compare songs",
         list(
           "In Analyzer Kit, choose a Song source. Choose How do scores differ between groups? to compare the spread of a score, or Do two measurements move together? to plot one measurement against another.",
           "Use Filter reference songs to narrow the reference list. Check how many usable rows and different MIDI files the result includes. To look up a result, add entries in Songs to inspect and click Open selected song.",
           "Choose What do the listening records show? and use Listening measure to switch among song popularity, plays, and listeners.",
-          "To compare versions of one recording, load the example collection and choose Imported collection in Analyzer Kit. Choose How do transcriptions differ?, a measurement, and View → Table.",
           "Open Start with an example and choose How does song popularity relate to its MIDI pattern and year? Click Use this example and choose Table. Download rows used in the analysis lets you check which songs contributed."
         ),
-        "Compare Rock and Pop using Tagtraum genre A and B. Then try the bundled MT3 and Onsets and Frames versions of Bach’s BWV 850 excerpt with Pitch-class distribution transposition. That comparison uses note names and works without knowing the recording’s beat grid."
+        "Compare Rock and Pop using Tagtraum genre A and B. Check the number of songs measured in each group."
       ),
       guide_workflow_panel(
-        "Analyze your own MIDI or audio",
+        "Choose settings for a new analysis",
         list(
-          "For MIDI, use Song List → Uploaded MIDI. For a recording, use Audio recordings if your installation offers live models. Transcription estimates notes from sound so the app can analyze them as MIDI.",
-          "Open Analysis settings before you start. Window layout divides the song into equal sections or uses a fixed number of quarter-note beats per window. Fixed windows start at the first note, and the last may be shorter. Upload or reanalysis allows up to 128 windows per song.",
+          "In Song List, choose Uploaded MIDI. To practice without a file of your own, open Try an example MIDI, choose symmetric.mid or asymmetric.mid under Example file, and click Analyze example MIDI.",
+          "To customize a new run, open Analysis settings before clicking Analyze example MIDI or uploading your file. Window layout divides the song into equal sections or uses a fixed number of quarter-note beats per window. Fixed windows start at the first note, and the last may be shorter. Each song can use up to 128 windows.",
           "Rhythm bins per bar groups note starts into 16 positions by default. Choose 48 to distinguish finer timing, including beats split in threes. Minimum fit to activate defaults to 0.70. Minimum melodic exact-match fraction defaults to 0.50, so at least half the aligned melody notes must match for that evidence check.",
-          "Add up to five recordings. Choose MT3 for recordings with several instruments, Onsets and Frames for piano, or both to compare their estimates. Click Transcribe and analyze. Check the beat grid source before interpreting timing scores. Audio results use assumed beats and bars.",
-          "Select a result to see its analysis. The settings apply to newly analyzed windows. Saved results keep their original settings."
+          "To apply new settings to a MIDI already analyzed in this session, select it and click Reanalyze selected MIDI. Prepared collections keep the settings recorded when they were created."
         ),
-        "Use Download example MIDI and upload that file with the defaults. Then choose 8-beat windows and 48 rhythm bins and click Reanalyze selected MIDI. In Occupation → Table, compare the original eight windows with the seven fixed windows."
+        "Analyze symmetric.mid with the defaults. Then choose 8-beat windows and 48 rhythm bins and click Reanalyze selected MIDI. In Occupation → Table, compare the original eight windows with the seven fixed windows."
+      ),
+      bslib::accordion_panel(
+        "Turn recordings into MIDI with AI",
+        p("Transcription turns sound into a list of estimated notes, including their pitch and when they start and end. MT3 is designed for several instruments. Onsets and Frames is designed for piano. The two models can estimate different notes from the same recording."),
+        guide_steps(list(
+          "In Song List, choose Prepared collection and click Load example collection. It contains two saved transcriptions of the same Bach BWV 850 excerpt.",
+          "Open Analyzer Kit. Choose Imported collection under Song source, then How do transcriptions differ? under Question and Table under View.",
+          "Choose Pitch-class distribution transposition under Measurement. It compares the mix of note names after shifting them and works when the beat grid is assumed. The Bach row shows a difference of about 0.011 between the models."
+        )),
+        p(strong("Use your own recording. "), "On a computer with the models installed, open Song List → Audio recordings, choose up to five recordings and one or both models, then click Transcribe and analyze. The repository’s docs/COLLECTION_WORKFLOW.md gives the local setup steps."),
+        p("The public backup can open and compare saved results. Live audio transcription requires a machine with the models and enough memory. After running the models locally, use Download prepared collection ZIP, then open that ZIP under Prepared collection in the public backup.")
       ),
       guide_workflow_panel(
         "Export results and reopen a collection",

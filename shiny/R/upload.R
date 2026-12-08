@@ -20,6 +20,7 @@ MIDI_UPLOAD_MAX_FILES <- 5L
 MIDI_UPLOAD_TIMEOUT <- 15L
 MIDI_UPLOAD_BATCH_TIMEOUT <- 30L
 MIDI_UPLOAD_UNAVAILABLE <- "MIDI analysis is unavailable here. Import a prepared collection ZIP."
+MIDI_EXAMPLE_FILES <- c("symmetric.mid", "asymmetric.mid")
 
 researcher_privacy_note <- function() {
   paste(
@@ -665,8 +666,7 @@ register_researcher_upload <- function(input, output, session) {
     result
   }
 
-  observeEvent(input$midi_file, {
-    info <- input$midi_file
+  analyze_files <- function(info) {
     if (!is.data.frame(info) || !NROW(info) || !all(c("name", "datapath") %in% names(info))) return()
     updateRadioButtons(session, "data_source", selected = "upload")
     updated(NULL)
@@ -680,7 +680,7 @@ register_researcher_upload <- function(input, output, session) {
     }
     settings <- backup_state_settings(input)
     if (!settings$ok) {
-      failures(paste(settings$message, "Then choose the files again."))
+      failures(paste(settings$message, "Then start the analysis again."))
       return()
     }
 
@@ -714,6 +714,14 @@ register_researcher_upload <- function(input, output, session) {
     })
     entries(songs)
     failures(errors)
+  }
+
+  observeEvent(input$midi_file, analyze_files(input$midi_file), ignoreInit = TRUE)
+
+  observeEvent(input$backup_analyze_example, {
+    filename <- input$backup_midi_example
+    req(identical(input$data_source, "upload"), length(filename) == 1L, filename %in% MIDI_EXAMPLE_FILES)
+    analyze_files(data.frame(name = filename, datapath = file.path("www", "examples", filename)))
   }, ignoreInit = TRUE)
 
   output$backup_reanalysis_action <- renderUI({

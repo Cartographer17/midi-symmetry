@@ -76,7 +76,11 @@ backup_songs_ui <- function(analysis) {
           "input.data_source == 'builtin'",
           radioButtons(
             "backup_catalog", "Built-in song list",
-            c("Examples with detailed results" = "examples", "Reference song collection" = "reference")
+            c("Reference song collection" = "reference", "Examples with detailed results" = "examples"),
+            selected = "reference"
+          ),
+          conditionalPanel("input.backup_catalog == 'examples'",
+            p(class = "backup-note", "These are saved results. To try different settings on a sample file, choose Uploaded MIDI and open Try an example MIDI.")
           ),
           conditionalPanel(
             "input.backup_catalog == 'reference'",
@@ -126,7 +130,12 @@ backup_songs_ui <- function(analysis) {
         conditionalPanel(
           "input.data_source == 'upload' && output.midi_upload_available === true",
           fileInput("midi_file", "Choose MIDI files", accept = c(".mid", ".midi"), multiple = TRUE),
-          tags$a(href = "examples/symmetric.mid", download = NA, class = "backup-demo-link", "Download example MIDI"),
+          tags$details(class = "mb-3",
+            tags$summary("Try an example MIDI"),
+            selectInput("backup_midi_example", "Example file", MIDI_EXAMPLE_FILES, selectize = FALSE),
+            actionButton("backup_analyze_example", "Analyze example MIDI"),
+            tags$a(href = "examples/symmetric.mid", download = NA, class = "backup-demo-link", "Download example MIDI")
+          ),
           p(class = "backup-note", "Successful analyses stay in this session and are available in Analyzer Kit."),
           uiOutput("upload_status"),
           uiOutput("download_panel")
@@ -556,12 +565,13 @@ register_backup <- function(input, output, session, analysis, collection, upload
     reference$display_name, paste(reference$artist, reference$display_name, sep = " · ")
   )
   source <- reactive(input$data_source %||% "builtin")
+  show_reference <- reactive(identical(source(), "builtin") && identical(input$backup_catalog %||% "reference", "reference"))
   catalog <- reactive({
     switch(source(),
       collection = collection$collection_state$table %||% tibble(),
       upload = upload$catalog(),
       audio = if (is.null(audio)) tibble() else audio$catalog(),
-      if (identical(input$backup_catalog, "reference")) reference else examples
+      if (show_reference()) reference else examples
     )
   })
 
@@ -623,7 +633,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
     states <- tibble()
     transitions <- tibble()
     legacy <- tibble()
-    is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
+    is_reference <- show_reference()
     note <- NULL
     settings <- NULL
     timing <- as.character(song[["timing_source"]] %||% NA_character_)
@@ -728,7 +738,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
     empty <- switch(source(), upload = "Choose MIDI files to analyze.",
       audio = "Transcribe audio recordings to see their analyses here.", "Import a collection or choose another source.")
     shiny::validate(shiny::need(nrow(rows) > 0, empty))
-    is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
+    is_reference <- show_reference()
     if (is_reference) {
       view <- input$backup_reference_view %||% "genre"
       fields <- switch(view,

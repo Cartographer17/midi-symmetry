@@ -116,3 +116,19 @@ test_that("MIDI upload validates the actual server-side size", {
   on.exit(unlink(oversized), add = TRUE)
   expect_match(validate_midi_upload(oversized, "oversized.mid"), "exceeds the 5 MB limit")
 })
+
+test_that("trying a bundled example applies the current MIDI settings", {
+  skip_if_not(midi_symmetry_can_export(), "The state-export CLI is unavailable")
+  testServer(function(input, output, session) {
+    upload <- register_researcher_upload(input, output, session)
+  }, {
+    session$setInputs(data_source = "upload", backup_window_count = 16, backup_rhythm_bins = "48",
+      backup_midi_example = "asymmetric.mid")
+    session$setInputs(backup_analyze_example = 1)
+    bundle <- upload$piece(upload$latest_id())
+    expect_equal(bundle$display_name, "asymmetric.mid")
+    expect_equal(nrow(bundle$states), 16L)
+    expect_equal(bundle$manifest$rhythm_bins, 48L)
+    expect_true(file.exists(bundle$midi_path))
+  })
+})
