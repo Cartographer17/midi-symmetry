@@ -2213,6 +2213,9 @@ register_collection <- function(input, output, session, analysis) {
     frame <- piece_frame()
     row <- frame[rows_where(as.character(frame$item_id) == chosen), , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
+    hist <- reference_history_status(chosen)
+    if (identical(hist$kind, "ready")) label <- "State and transition history"
+    if (identical(hist$kind, "failed")) label <- paste("not processed:", hist$reason)
     name <- if (nrow(row) && "display_name" %in% names(row) && nzchar(as.character(row$display_name[[1]]) %||% "")) {
       as.character(row$display_name[[1]])
     } else {
@@ -2707,8 +2710,22 @@ register_collection <- function(input, output, session, analysis) {
       p("Reference corpus. LMD-matched MIDI is the base. Structural scores are derived from those MIDI files. MSD supplies track identity, recording metadata, and available popularity measures. Taste Profile listening and Tagtraum genre are optional joins on MSD identifiers. They are not required for every analysis."),
       p("The presentation describes an LMD-matched subset of 45,129 files. This app does not process that subset."),
       p(sprintf(
-        "songs.csv: %s MSD track records and %s distinct MIDI hashes. A repeated hash shares the MIDI-derived features and can carry different MSD metadata. windows.csv: 29,748 older window observations on these songs, in quarter-note beats. Those windows are not symmetry_states.csv or symmetry_transitions.csv. The newer state and transition files in this app are 104 records each across 13 example timelines. A reference song has an older stored window trajectory only; no state/transition history.",
-        format(inv$n_tracks, big.mark = ","), format(inv$n_midi, big.mark = ",")
+        "songs.csv: %s MSD track records and %s distinct MIDI hashes. A repeated hash shares the MIDI-derived features and can carry different MSD metadata. windows.csv: 29,748 older window observations on these songs, in quarter-note beats. %s",
+        format(inv$n_tracks, big.mark = ","), format(inv$n_midi, big.mark = ","),
+        local({
+          prov <- reference_history_summary()
+          if (is.null(prov)) {
+            "Those windows are not symmetry_states.csv or symmetry_transitions.csv. The newer state and transition files in this app are 104 records each across 13 example timelines. A reference song has an older stored window trajectory only; no state/transition history."
+          } else {
+            sprintf(
+              "Reference state histories cover %s processed MIDI hashes and %s failed hashes (%s state rows, %s transition rows). windows.csv remains the older product.",
+              format(prov$n_processed_hashes, big.mark = ","),
+              format(prov$n_failed_hashes, big.mark = ","),
+              format(prov$n_state_rows, big.mark = ","),
+              format(prov$n_transition_rows, big.mark = ",")
+            )
+          }
+        })
       )),
       tags$ul(
         tags$li(sprintf("Lakh MIDI Dataset (LMD): MIDI files and structural scores such as pitch_transpositional_symmetry and rhythmic_rotational_symmetry. %s of %s rows.", inv$n_tracks, inv$n_tracks)),
@@ -2854,6 +2871,33 @@ register_collection <- function(input, output, session, analysis) {
     frame <- piece_frame()
     row <- frame[rows_where(as.character(frame$item_id) == ids), , drop = FALSE]
     label <- if (nrow(row)) history_availability_label(row) else "No history stored"
+    hist <- reference_history_status(ids)
+    if (identical(hist$kind, "failed")) {
+      collection_state$trajectory <- NULL
+      collection_state$history_focus <- "example"
+      collection_state$open_message <- paste("not processed:", hist$reason)
+      return()
+    }
+    if (identical(hist$kind, "ready")) {
+      bundle <- reference_history_bundle(ids)
+      clear_opened_piece()
+      collection_state$opened <- TRUE
+      collection_state$states <- bundle$states
+      collection_state$transitions <- bundle$transitions
+      collection_state$song <- if (nrow(row)) row else NULL
+      collection_state$opened_item_id <- ids
+      collection_state$display_name <- item_display_name(frame, ids)
+      collection_state$trajectory <- NULL
+      collection_state$trajectory_name <- NULL
+      collection_state$song_id <- ids
+      collection_state$origin <- "reference"
+      collection_state$history_focus <- "states"
+      collection_state$generation <- collection_state$generation + 1L
+      collection_state$open_message <- NULL
+      updateRadioButtons(session, "data_source", selected = "collection")
+      updateNavbarPage(session, "main_nav", selected = "Occupation analysis")
+      return()
+    }
     if (identical(label, "No history stored")) {
       collection_state$trajectory <- NULL
       collection_state$history_focus <- "example"

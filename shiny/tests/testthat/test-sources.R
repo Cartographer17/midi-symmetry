@@ -109,6 +109,42 @@ test_that("source filters drop missing values and never insert empty rows", {
   expect_true(all(is.finite(safe_numeric_column(real_blues_listen$play_count, nrow(real_blues_listen)))))
 })
 
+test_that("a precomputed reference history opens ready rows and names a failed hash", {
+  dir <- tempfile("hist-")
+  dir.create(dir)
+  states <- tibble::tibble(
+    song_id = c("song-a", "song-a"),
+    window_index = c(0L, 1L),
+    S_rotation = c(0.2, 0.4)
+  )
+  transitions <- tibble::tibble(
+    song_id = c("song-a", "song-a"),
+    window_index = c(0L, 1L),
+    B_repetition = c(0, 0.1)
+  )
+  readr::write_csv(states, gzfile(file.path(dir, "states.csv.gz")))
+  readr::write_csv(transitions, gzfile(file.path(dir, "transitions.csv.gz")))
+  write.csv(
+    data.frame(song_id = "song-b", midi_md5 = "abc", title = "Missing", reason = "missing file"),
+    file.path(dir, "failures.csv"),
+    row.names = FALSE
+  )
+  options(midi_symmetry.reference_histories = dir)
+  reference_histories$loaded <- FALSE
+  on.exit({
+    options(midi_symmetry.reference_histories = NULL)
+    reference_histories$loaded <- FALSE
+  }, add = TRUE)
+  expect_identical(reference_history_status("song-a")$kind, "ready")
+  bundle <- reference_history_bundle("song-a")
+  expect_equal(nrow(bundle$states), 2L)
+  expect_equal(nrow(bundle$transitions), 2L)
+  failed <- reference_history_status("song-b")
+  expect_identical(failed$kind, "failed")
+  expect_identical(failed$reason, "missing file")
+  expect_identical(reference_history_status("song-c")$kind, "absent")
+})
+
 test_that("missing metadata is named by field when an MSD id is present", {
   rows <- tibble::tibble(
     item_id = c("bread", "none"),
