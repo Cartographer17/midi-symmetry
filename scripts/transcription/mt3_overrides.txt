@@ -1,0 +1,7 @@
+# Git dependencies resolved in the verified MT3 CPU environment.
+airio @ git+https://github.com/google/airio@82fefcd1f9c73feca1c4dadbfa49bca6ea420d42
+clu @ git+https://github.com/google/CommonLoopUtils@25cd0640f1992ac678e0129bf29c08a106a0dc14
+flax @ git+https://github.com/google/flax@5e65587ba2c75248f0dcaecefad2c9620f14f9b9
+jestimator @ git+https://github.com/google-research/jestimator@326824a477feef6d92e6f44175000907a72899ca
+optax @ git+https://github.com/deepmind/optax@eb4e1c014e50ff570e0bff7807fa524b000114e7
+seqio @ git+https://github.com/google/seqio@bfcf0676ed917cdb24dafab0ab8fc9fc4dce4e73

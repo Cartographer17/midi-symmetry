@@ -3,6 +3,9 @@ zip_program <- Sys.which("zip")
 if (!nzchar(Sys.getenv("R_ZIPCMD")) && nzchar(zip_program)) {
   Sys.setenv(R_ZIPCMD = unname(zip_program))
 }
+if (is.null(getOption("shiny.maxRequestSize"))) {
+  options(shiny.maxRequestSize = AUDIO_UPLOAD_MAX_FILE_BYTES)
+}
 
 analysis <- load_analysis()
 
@@ -62,10 +65,11 @@ ui <- page_navbar(
 
 server <- function(input, output, session) {
   upload_api <- register_researcher_upload(input, output, session)
+  audio_api <- register_audio_upload(input, output, session)
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state
-  collection_api <- register_collection(input, output, session, analysis, uploads = upload_api)
-  register_backup(input, output, session, analysis, collection_api, upload_api)
+  collection_api <- register_collection(input, output, session, analysis, uploads = upload_api, audio = audio_api)
+  register_backup(input, output, session, analysis, collection_api, upload_api, audio = audio_api)
 
   cors_active <- reactive({
     if (identical(input$unit, "midi") && nrow(analysis$correlations_midi) > 0) {

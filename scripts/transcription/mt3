@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+runner_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+runtime_dir=${MIDI_SYMMETRY_MT3_DIR:-}
+if [ -z "$runtime_dir" ] || [ ! -x "$runtime_dir/venv/bin/python" ]; then
+    printf '%s\n' 'Set MIDI_SYMMETRY_MT3_DIR to the directory prepared with mt3_setup.py.' >&2
+    exit 1
+fi
+
+export JAX_PLATFORMS=cpu CUDA_VISIBLE_DEVICES=-1
+export TF_NUM_INTRAOP_THREADS=2 TF_NUM_INTEROP_THREADS=1
+export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
+exec "$runtime_dir/venv/bin/python" "$runner_dir/mt3_run.py" --runtime-dir "$runtime_dir" "$@"

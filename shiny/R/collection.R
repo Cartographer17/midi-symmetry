@@ -865,7 +865,7 @@ comparison_group_selection <- function(labels, dataset = "reference", current_a 
   if (!length(labels)) {
     return(list(choices = character(), group_a = NULL, group_b = NULL, single = TRUE))
   }
-  if (identical(dataset, "collection")) {
+  if (dataset %in% c("collection", "audio")) {
     group_a <- labels[[1]]
     group_b <- if (length(labels) >= 2) labels[[2]] else labels[[1]]
   } else {
@@ -1075,7 +1075,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           "cmp_dataset",
           "Active dataset",
           choices = c("Reference corpus" = "reference", "Imported collection" = "collection",
-            if (compact) c("Uploaded MIDI (session)" = "upload")),
+            if (compact) c("Uploaded MIDI (session)" = "upload", "Transcribed audio (session)" = "audio")),
           selected = "reference"
         ),
         if (compact) conditionalPanel(
@@ -1240,7 +1240,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
   )
 }
 
-register_collection <- function(input, output, session, analysis, uploads = NULL) {
+register_collection <- function(input, output, session, analysis, uploads = NULL, audio = NULL) {
   collection_state <- reactiveValues(
     root = NULL,
     report = NULL,
@@ -1338,6 +1338,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     dataset <- input$cmp_dataset %||% "reference"
     if (identical(dataset, "collection")) return(collection_state$table)
     if (identical(dataset, "upload")) return(if (!is.null(uploads)) uploads$catalog())
+    if (identical(dataset, "audio")) return(if (!is.null(audio)) audio$catalog())
     reference_comparison_frame(analysis$songs)
   })
   active_frame <- reactive({
@@ -1394,6 +1395,9 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     }
     if (identical(dataset, "upload") && !NROW(frame)) {
       return(list(ok = FALSE, message = "Analyze MIDI files in Song List to use the uploaded dataset."))
+    }
+    if (identical(dataset, "audio") && !NROW(frame)) {
+      return(list(ok = FALSE, message = "Transcribe audio recordings in Song List to compare their analyses here."))
     }
     comparison_view(
       frame,
@@ -1497,7 +1501,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
 
   output$cmp_context <- renderUI({
     label <- switch(input$cmp_dataset %||% "reference", reference = "Reference corpus",
-      collection = "Imported collection", upload = "Uploaded MIDI (session)")
+      collection = "Imported collection", upload = "Uploaded MIDI (session)", audio = "Transcribed audio (session)")
     n <- nrow(selected_pieces())
     count <- NROW(filtered_rows())
     div(class = "backup-context", strong(label), span(sprintf("%s in cohort", format(count, big.mark = ","))),
@@ -1531,7 +1535,8 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
 
   output$cmp_summary <- renderUI({
     dataset <- input$cmp_dataset %||% "reference"
-    dataset_label <- switch(dataset, reference = "reference corpus", collection = "imported collection", upload = "uploaded MIDI")
+    dataset_label <- switch(dataset, reference = "reference corpus", collection = "imported collection", upload = "uploaded MIDI",
+      audio = "transcribed audio")
     view <- current_view()
     if (!isTRUE(view$ok)) {
       return(div(class = "caveat", p(view$message)))
@@ -2118,9 +2123,9 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       collection_state$open_message <- "That piece is not in the current filtered set."
       return()
     }
-    if (!is.null(input$backup_nav) && identical(input$cmp_dataset, "upload")) {
-      backup_selection(list(serial = backup_selection()$serial + 1L, source = "upload", id = id))
-      updateRadioButtons(session, "data_source", selected = "upload")
+    if (!is.null(input$backup_nav) && (input$cmp_dataset %||% "") %in% c("upload", "audio")) {
+      backup_selection(list(serial = backup_selection()$serial + 1L, source = input$cmp_dataset, id = id))
+      updateRadioButtons(session, "data_source", selected = input$cmp_dataset)
       bslib::nav_select("backup_nav", "transforms", session = session)
       collection_state$open_message <- NULL
       return()

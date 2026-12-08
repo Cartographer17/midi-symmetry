@@ -24,7 +24,7 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Mapping, Sequence
 
 from midi_symmetry import __version__
 from midi_symmetry.state_export import (
@@ -305,6 +305,8 @@ def _process_one(
         record["status"] = "error"
         record["error"] = message
         _clear_analysis(dest)
+        if job.kind == "audio":
+            (dest / "transcribed.mid").unlink(missing_ok=True)
         record["timing_source"] = record["timing_source"] or _resolve_timing(job, None)
         record["timing_note"] = timing_note(record["timing_source"])
         write_json(dest / "provenance.json", record)
@@ -394,6 +396,7 @@ def process_collection(
     *,
     transcriber: Any | None = None,
     transcriber_error: str | None = None,
+    audio_runners: Mapping[str, Any] | None = None,
 ) -> CollectionBatchResult:
     """Analyze each job. A failed item does not remove successful items."""
     dest = Path(out_dir)
@@ -412,6 +415,7 @@ def process_collection(
     records: list[dict[str, Any]] = []
     seen: dict[str, int] = {}
     for job in jobs:
+        runner = transcriber if audio_runners is None else audio_runners.get(job.transcription_method)
         input_hash = ""
         read_error = None
         if job.path.is_file():
@@ -422,8 +426,8 @@ def process_collection(
         else:
             read_error = f"File not found: {job.path.name}"
         method_for_id = job.transcription_method
-        if job.kind == "audio" and transcriber is not None:
-            method_for_id = getattr(transcriber, "method", None) or "audio"
+        if job.kind == "audio" and runner is not None:
+            method_for_id = getattr(runner, "method", None) or "audio"
         item_id = make_item_id(job.source_id, method_for_id, input_hash or job.path.name)
         seen[item_id] = seen.get(item_id, 0) + 1
         if seen[item_id] > 1:
@@ -439,7 +443,7 @@ def process_collection(
                 item_id=item_id,
                 input_hash=input_hash,
                 read_error=read_error,
-                transcriber=transcriber,
+                transcriber=runner,
                 transcriber_error=transcriber_error,
             )
         )

@@ -47,7 +47,8 @@ backup_songs_ui <- function(analysis) {
         width = 320,
         radioButtons(
           "data_source", "Song source",
-          choices = c("Built-in examples" = "builtin", "Prepared collection" = "collection", "Uploaded MIDI" = "upload")
+          choices = c("Built-in examples" = "builtin", "Prepared collection" = "collection", "Uploaded MIDI" = "upload",
+            "Audio recordings" = "audio")
         ),
         conditionalPanel(
           "input.data_source == 'builtin'",
@@ -106,6 +107,11 @@ backup_songs_ui <- function(analysis) {
         conditionalPanel(
           "input.data_source == 'upload' && output.midi_upload_available === false",
           p("The MIDI engine is unavailable. You can still open a prepared collection ZIP.")
+        ),
+        conditionalPanel(
+          "input.data_source == 'audio'",
+          uiOutput("backup_audio_controls"),
+          uiOutput("backup_audio_status")
         )
       ),
       backup_card(
@@ -117,7 +123,7 @@ backup_songs_ui <- function(analysis) {
     ),
     backup_help(
       p("Select a song from the list. The analysis pages follow that selection, and the song status shows which histories are available."),
-      p("Uploaded MIDI analyzes .mid and .midi files with the existing engine. Use a prepared collection for audio transcribed outside the app."),
+      p("Uploaded MIDI analyzes .mid and .midi files. Audio recordings runs the configured transcription models and analyzes their MIDI output. Use a prepared collection to open results made outside this session."),
       p("Several reference tracks can share one MIDI file and its structural scores. The recordings can have different MSD metadata, Tagtraum CD2 genres, or Echo Nest Taste Profile counts. Unavailable fields have no linked value."),
       p(strong("Try it. "), "Load the example collection and select symmetric.mid. See User Guide for choosing a source or importing your own collection.")
     )
@@ -486,7 +492,7 @@ backup_combined_rows <- function(piece) {
   combined
 }
 
-register_backup <- function(input, output, session, analysis, collection, upload) {
+register_backup <- function(input, output, session, analysis, collection, upload, audio = NULL) {
   example_choices <- timeline_select_choices(analysis$validation$states)
   examples <- tibble(
     item_id = unname(example_choices), display_name = names(example_choices),
@@ -502,6 +508,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
     switch(source(),
       collection = collection$collection_state$table %||% tibble(),
       upload = upload$catalog(),
+      audio = if (is.null(audio)) tibble() else audio$catalog(),
       if (identical(input$backup_catalog, "reference")) reference else examples
     )
   })
@@ -552,7 +559,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
   })
 
   observeEvent(source(), {
-    dataset <- switch(source(), collection = "collection", upload = "upload", "reference")
+    dataset <- switch(source(), collection = "collection", upload = "upload", audio = "audio", "reference")
     updateRadioButtons(session, "cmp_dataset", selected = dataset)
   })
 
@@ -567,7 +574,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
     is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
     note <- NULL
     timing <- as.character(song[["timing_source"]] %||% NA_character_)
-    if (source() == "collection") {
+    if (source() %in% c("collection", "audio")) {
       bundle <- load_researcher_bundle(song$bundle_dir[[1]])
       if (isTRUE(bundle$ok)) {
         states <- bundle$states
@@ -653,7 +660,8 @@ register_backup <- function(input, output, session, analysis, collection, upload
 
   output$backup_songs <- DT::renderDT({
     rows <- catalog()
-    empty <- if (source() == "upload") "Choose MIDI files to analyze." else "Import a collection or choose another source."
+    empty <- switch(source(), upload = "Choose MIDI files to analyze.",
+      audio = "Transcribe audio recordings to see their analyses here.", "Import a collection or choose another source.")
     shiny::validate(shiny::need(nrow(rows) > 0, empty))
     is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
     if (is_reference) {
@@ -676,6 +684,8 @@ register_backup <- function(input, output, session, analysis, collection, upload
         research_measurement_labels(fields)
       }
       names(show) <- c("Song", labels)
+    } else if (source() == "audio") {
+      show <- tibble("Recording and model" = rows$display_name)
     } else {
       fields <- c(Song = "display_name", Group = "group_label", "Analysis origin" = "result_origin",
                   "Transcription method" = "transcription_method")

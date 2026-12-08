@@ -207,7 +207,8 @@ bundled_midi_command <- local({
         "from midi_symmetry.cli import main; raise SystemExit(main())"
       )
       system_spec <- list(cmd = system_python, prefix = c("-I", "-B", "-c", shQuote(entry),
-        shQuote(file.path(root, "lib", "python3.12", "site-packages"))))
+        shQuote(file.path(root, "lib", "python3.12", "site-packages"))),
+        process_prefix = c("-I", "-B", "-c", entry, file.path(root, "lib", "python3.12", "site-packages")))
       system_test <- probe_midi_command(system_spec)
       if (system_test$ok) {
         message("The bundled MIDI engine started with the system Python interpreter.")

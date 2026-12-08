@@ -11,6 +11,7 @@
     "jsonlite",
     "DT",
     "plotly",
+    "processx",
     "scales"
   ],
   "tests_only": ["testthat"],

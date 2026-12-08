@@ -32,7 +32,28 @@ Basic Pitch is Spotify software under the Apache License 2.0. The adapter is `sr
 
 The app imports the ZIP. It checks that each ready item's `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` refer to the same item. Ready items can be compared and opened. Failed items stay visible.
 
-Choose **Uploaded MIDI** to process original MIDI files directly. The app analyzes files for the current session with the existing `state-export` command. It keeps successful songs available when another file fails. You can open their per-window results or use the Uploaded MIDI dataset in Analyzer Kit. The hosted build needs a staged runtime to expose this picker. Audio transcription uses the local batch workflow above.
+Choose **Uploaded MIDI** to process original MIDI files directly. The app analyzes files for the current session with the existing `state-export` command. It keeps successful songs available when another file fails. You can open their per-window results or use the Uploaded MIDI dataset in Analyzer Kit. The hosted build needs a staged runtime to expose this picker.
+
+## Transcribe audio recordings in Shiny
+
+**Song List → Audio recordings** runs the official Magenta MT3 multi-instrument checkpoint and Magenta Onsets and Frames MAESTRO piano checkpoint used in the MIR presentation. Choose one or both models for up to five recordings. It accepts WAV, MP3, FLAC, M4A, OGG, and AIFF, with a five-minute limit per recording, 50 MiB per file, and 100 MiB per batch. Each model receives the complete recording converted to mono WAV at 16 kHz. The app rejects recordings above the duration limit.
+
+The batch creates a separate analysis for each recording and method. Two methods on the same recording share one source ID, so **Analyzer Kit → Transcription comparisons** can pair them. Each ready result has generated MIDI, structural scores, state and transition histories, and model provenance. The bar and beat grid is assumed because these models estimate note events in time. The export is a prepared collection ZIP containing the derived files. You can import it on the hosted app.
+
+For Linux, install R, Python 3.12, `uv`, Git, and `ffmpeg`. From the repository root, set up the app and model runtimes once. Allow several GiB of disk and memory for the isolated model runtimes.
+
+```bash
+uv venv --python 3.12 .venv
+source .venv/bin/activate
+uv pip install -e .
+Rscript shiny/install.R
+audio_runtime_dir="$PWD/../midi-symmetry-audio-runtime"
+python scripts/transcription/mt3_setup.py "$audio_runtime_dir/mt3"
+python scripts/transcription/onsets_and_frames_setup.py --runtime "$audio_runtime_dir/onsets-and-frames"
+scripts/transcription/run-shiny "$audio_runtime_dir/mt3" "$audio_runtime_dir/onsets-and-frames"
+```
+
+Open `http://127.0.0.1:3838/` on the computer running Shiny. The launcher prints the configured models. Run the last command again to restart the app. Keep the model checkpoints and Python environments outside the Shiny application directory. The public backup’s small shinyapps.io instance can open the exported ZIP. The original model runtimes require a separate machine with enough memory. [MIR model and checkpoint details](https://github.com/Cartographer17/mir-transcription-demo/blob/d78e65d7c8a753e57f9917cb7a1e09f152cd0d58/docs/NEURAL_MODELS.md)
 
 ## Questions in Analyzer Kit
 
@@ -132,7 +153,7 @@ The `shiny/` directory is the app. It includes the song table and `data/validati
 bash scripts/check_isolated_shiny.sh
 ```
 
-The deployment includes the reference data, example ZIP, and any staged MIDI runtime. Basic Pitch and its audio model are local batch dependencies.
+The deployment includes the reference data, example ZIP, and any staged MIDI runtime. Install audio models on a machine sized for inference.
 
 ## Presenter path
 

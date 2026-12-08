@@ -119,16 +119,12 @@ backup_guide_ui <- function(analysis) {
       guide_workflow_panel(
         "Prepare MIDI or audio analyses",
         list(
-          tagList("Choose Uploaded MIDI in Song List for direct MIDI analysis. To run the app locally, install the Python engine from the checkout with ", tags$code("python -m pip install -e ."), "."),
-          tagList("For a batch, make a jobs CSV with ", tags$code("path"), ", ", tags$code("source_id"), ", and ", tags$code("kind"), ". Use ", tags$code("midi"), ", ", tags$code("saved_midi"), ", or ", tags$code("audio"), " for the kind. Give versions of one recording the same source ID and distinct ", tags$code("transcription_method"), " labels."),
-          tagList(
-            "Run the batch command below. For audio, install Basic Pitch in the same Python environment and append ", tags$code("--basic-pitch-model /path/to/model.onnx"), ".",
-            tags$pre(tags$code("midi-symmetry collection-batch --jobs jobs.csv --out-dir collection --zip collection.zip"))
-          ),
-          "Import collection.zip in Shiny. Direct uploads support MIDI. Transcribe audio with the local batch workflow first, then import the ZIP."
+          "Choose Uploaded MIDI for files that already contain notes. For audio, choose Audio recordings and add up to five whole recordings on an installation with a transcription model configured.",
+          "Choose MT3 for recordings with several instruments, or Onsets and Frames for piano. Choose both to compare their estimates for the same recording, then click Transcribe and analyze.",
+          "Select a result for the usual analysis tabs. The models estimate the notes and their timing. The analysis uses an assumed beat grid, so some beat and bar comparisons are limited.",
+          "Download the prepared collection ZIP to keep the generated MIDI and its analysis. Import that ZIP into another session or an installation without live audio models."
         ),
-        tagList("Save these jobs as jobs.csv in the checkout to prepare the two included MIDI files.",
-          tags$pre(tags$code("path,source_id,kind\nsamples/symmetric.mid,symmetric,midi\nsamples/asymmetric.mid,asymmetric,midi")))
+        "Upload two piano recordings, choose both models, and open Analyzer Kit → Transcription comparisons to see how the estimates differ for each recording."
       ),
       bslib::accordion_panel(
         "Understand the Reference corpus",

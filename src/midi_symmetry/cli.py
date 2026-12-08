@@ -244,6 +244,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from midi_symmetry.collection import collection_batch_main
 
         return collection_batch_main(raw[1:])
+    if raw and raw[0] == "transcribe-batch":
+        from midi_symmetry.transcription.batch import transcription_batch_main
+
+        return transcription_batch_main(raw[1:])
 
     parser = build_parser()
     args = parser.parse_args(raw)

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ $# != 2 ]]; then
+  printf 'Usage: %s MT3_RUNTIME_DIR ONSETS_AND_FRAMES_RUNTIME_DIR\n' "$0" >&2
+  exit 2
+fi
+
+mt3_runtime=$(cd -- "$1" && pwd -P)
+oaf_runtime=$(cd -- "$2" && pwd -P)
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+cd "$repo"
+
+export MIDI_SYMMETRY_MT3_DIR="$mt3_runtime"
+export MIDI_SYMMETRY_MT3_RUNNER="$repo/scripts/transcription/mt3"
+export MIDI_SYMMETRY_OAF_RUNTIME="$oaf_runtime"
+export MIDI_SYMMETRY_ONSETS_AND_FRAMES_RUNNER="$repo/scripts/transcription/onsets_and_frames.py"
+
+midi-symmetry transcribe-batch --capabilities
+exec Rscript -e 'shiny::runApp("shiny", host = Sys.getenv("MIDI_SYMMETRY_SHINY_HOST", "127.0.0.1"), port = as.integer(Sys.getenv("MIDI_SYMMETRY_SHINY_PORT", "3838")), launch.browser = FALSE)'

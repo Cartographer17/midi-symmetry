@@ -13,6 +13,7 @@ pkgs <- c(
   "jsonlite",
   "DT",
   "plotly",
+  "processx",
   "scales"
 )
 
