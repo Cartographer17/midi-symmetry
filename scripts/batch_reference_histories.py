@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import traceback
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,10 +98,53 @@ def clone_rows(rows: list[dict], song_id: str, midi_md5: str) -> list[dict]:
     return cloned
 
 
+def process_one(item: dict[str, str]) -> dict:
+    sys.path.insert(0, str(ROOT / "src"))
+    from midi_symmetry.state_export import StateExportError, export_one_midi
+
+    digest = item["midi_md5"]
+    source = EXTRACT_ROOT / item["midi_path"]
+    if not source.is_file():
+        return {
+            "midi_md5": digest,
+            "ok": False,
+            "reason": "missing file",
+            "midi_path": item["midi_path"],
+        }
+    out_dir = WORK / "one" / digest
+    try:
+        exported = export_one_midi(
+            source,
+            out_dir,
+            song_id=digest,
+            display_name=item["title"] or digest,
+        )
+        return {
+            "midi_md5": digest,
+            "ok": True,
+            "states": exported["states"],
+            "transitions": exported["transitions"],
+            "midi_path": item["midi_path"],
+        }
+    except StateExportError as exc:
+        return {
+            "midi_md5": digest,
+            "ok": False,
+            "reason": str(exc),
+            "midi_path": item["midi_path"],
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "midi_md5": digest,
+            "ok": False,
+            "reason": f"parse error: {exc}",
+            "midi_path": item["midi_path"],
+        }
+
+
 def main() -> int:
     sys.path.insert(0, str(ROOT / "src"))
     from midi_symmetry import __version__
-    from midi_symmetry.state_export import StateExportError, export_one_midi
 
     WORK.mkdir(parents=True, exist_ok=True)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -126,58 +170,25 @@ def main() -> int:
         return 1
     extract_needed(files)
 
+    pending = [item for item in files if item["midi_md5"] not in done]
+    workers = int(os.environ.get("REF_HISTORY_WORKERS", "4"))
+    print(f"pending={len(pending)} workers={workers}", flush=True)
+    finished = len(done)
     with checkpoint.open("a") as handle:
-        for index, item in enumerate(files, start=1):
-            digest = item["midi_md5"]
-            if digest in done:
-                continue
-            source = EXTRACT_ROOT / item["midi_path"]
-            record: dict
-            if not source.is_file():
-                record = {
-                    "midi_md5": digest,
-                    "ok": False,
-                    "reason": "missing file",
-                    "midi_path": item["midi_path"],
-                }
-            else:
-                out_dir = WORK / "one" / digest
-                try:
-                    exported = export_one_midi(
-                        source,
-                        out_dir,
-                        song_id=digest,
-                        display_name=item["title"] or digest,
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(process_one, item) for item in pending]
+            for future in as_completed(futures):
+                record = future.result()
+                handle.write(json.dumps(record) + "\n")
+                handle.flush()
+                done[record["midi_md5"]] = record
+                finished += 1
+                if finished % 25 == 0 or not record["ok"]:
+                    print(
+                        f"{finished}/{len(files)} {record['midi_md5']} "
+                        f"{'ok' if record['ok'] else record.get('reason')}",
+                        flush=True,
                     )
-                    record = {
-                        "midi_md5": digest,
-                        "ok": True,
-                        "states": exported["states"],
-                        "transitions": exported["transitions"],
-                        "midi_path": item["midi_path"],
-                    }
-                except StateExportError as exc:
-                    record = {
-                        "midi_md5": digest,
-                        "ok": False,
-                        "reason": str(exc),
-                        "midi_path": item["midi_path"],
-                    }
-                except Exception as exc:  # noqa: BLE001
-                    record = {
-                        "midi_md5": digest,
-                        "ok": False,
-                        "reason": f"parse error: {exc}",
-                        "midi_path": item["midi_path"],
-                    }
-            handle.write(json.dumps(record) + "\n")
-            handle.flush()
-            done[digest] = record
-            if index % 25 == 0 or not record["ok"]:
-                print(
-                    f"{index}/{len(files)} {digest} {'ok' if record['ok'] else record.get('reason')}",
-                    flush=True,
-                )
 
     states: list[dict] = []
     transitions: list[dict] = []
