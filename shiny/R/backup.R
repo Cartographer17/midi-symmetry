@@ -214,6 +214,9 @@ backup_combined_ui <- function() {
         selectInput("backup_fields", "Data to show", BACKUP_COMBINED_CHOICES, selected = "All", width = "16rem"),
         conditionalPanel("input.backup_fields == 'legacy'", backup_view("backup_legacy_view"))
       ),
+      conditionalPanel("input.backup_fields == 'Structure'",
+        p(class = "backup-note", "Structure describes the selected MIDI’s note span, beat grid, note activity, and patterns of rhythm and pitch.")
+      ),
       conditionalPanel(
         "input.backup_fields == 'legacy' && input.backup_legacy_view == 'chart'",
         uiOutput("backup_legacy_chart")
@@ -229,7 +232,12 @@ backup_combined_ui <- function() {
       backup_actions(downloadButton("backup_combined_csv", "Download CSV"))
     ),
     backup_help(
-      p("Choose a field category or Legacy window trajectory. For reference tracks, Source identifies the dataset for each field. Unavailable means missing. A recorded zero stays zero."),
+      p("Choose a data category or Legacy window trajectory. For reference tracks, Source identifies the dataset for each row. Unavailable means missing. A recorded zero stays zero."),
+      conditionalPanel("input.backup_fields == 'Structure'",
+        p(strong("Note span. "), "Measured from the first MIDI note start to the last note end. The seconds estimate uses the first MIDI tempo, or the default when tempo is missing. It may differ from the recording’s runtime or from playback with tempo changes."),
+        p(strong("Beat grid and note activity. "), "Bar length is measured in quarter-note beats using the stored meter. Note count includes each note in a chord separately. Note density divides the count by the note span in beats."),
+        p(strong("Symmetry scores. "), "Rhythmic rotation and reflection compare note starts within the bar. Pitch-class distribution scores compare the use of the 12 pitch classes under shifts or reflections. See User Guide for score definitions.")
+      ),
       p(strong("Try it. "), "Open Bread · Make It With You from the Reference corpus to see 12 older windows. See User Guide for the difference between histories.")
     )
   )
@@ -302,9 +310,9 @@ backup_chart_ui <- function(rows, keys, id, restriction = NULL) {
 backup_combined_label <- function(fields, reference = FALSE) {
   metrics <- c(METRIC_CATALOG$key, SEQUENTIAL_CATALOG$key)
   labels <- c(
-    duration_seconds = "Duration (seconds)", duration_beats = "Duration (beats)",
-    tempo_bpm = "Tempo (beats per minute)", beats_per_bar = "Beats per bar",
-    n_notes = "Notes", note_density_per_beat = "Notes per beat",
+    duration_seconds = "Note span (estimated seconds)", duration_beats = "Note span (quarter-note beats)",
+    tempo_bpm = "Analysis tempo (beats per minute)", beats_per_bar = "Bar length (quarter-note beats)",
+    n_notes = "MIDI note count", note_density_per_beat = "Note density (notes per beat)",
     item_id = "Analysis ID", song_id = "Song ID", source_id = "Source recording ID",
     display_name = "Song name", result_origin = "Analysis origin",
     timing_source = "Beat grid source", timing_note = "Beat grid note",
@@ -318,6 +326,22 @@ backup_combined_label <- function(fields, reference = FALSE) {
   fallback <- sub("^([[:lower:]])", "\\U\\1", gsub("_", " ", fields, fixed = TRUE), perl = TRUE)
   fallback <- sub(" peak B$", " peak breaking (B)", fallback)
   ifelse(is.na(known), fallback, known)
+}
+
+backup_combined_display_values <- function(rows) {
+  values <- rows$Value
+  measurements <- rows$Category %in% c("Structure", "Transform", "Listening") |
+    rows$Field %in% c("match_score", "song_hotttnesss", "artist_hotttnesss", "artist_familiarity")
+  numbers <- suppressWarnings(as.numeric(values))
+  measured <- which(measurements & is.finite(numbers))
+  digits <- ifelse(rows$Field[measured] %in% c("duration_seconds", "duration_beats"), 2L, 3L)
+  rounded <- round(numbers[measured], digits)
+  tiny <- rounded == 0 & numbers[measured] != 0
+  rounded[tiny] <- signif(numbers[measured][tiny], 3L)
+  values[measured] <- vapply(seq_along(rounded), function(i) {
+    format(rounded[[i]], trim = TRUE, big.mark = ",", scientific = tiny[[i]])
+  }, character(1))
+  coalesce(values, "—")
 }
 
 backup_plot <- function(rows, keys, labels, y_title) {
@@ -782,9 +806,10 @@ register_backup <- function(input, output, session, analysis, collection, upload
     if (identical(combined_view(), "legacy")) {
       return(backup_table(rows, page_length = 12, labels = c(BACKUP_WINDOW_LABELS, LEGACY_TRAJECTORY_METRICS)))
     }
+    rows$Value <- backup_combined_display_values(rows)
     rows$Field <- backup_combined_label(rows$Field, reference = isTRUE(selected()$reference))
-    rows$Value[is.na(rows$Value)] <- "—"
-    backup_table(rows, page_length = 12, searchable = TRUE)
+    measurement_heading <- if (identical(combined_view(), "Structure")) "Measurement" else "Measurement or detail"
+    backup_table(rows, page_length = 12, labels = c(Field = measurement_heading, Value = "For this song"), searchable = TRUE)
   })
   output$backup_combined_csv <- downloadHandler(
     filename = function() {

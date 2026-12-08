@@ -29,11 +29,28 @@ test_that("Combined Data preserves recorded zero and labels missing metadata", {
   expect_identical(field("play_count", "Value"), "52")
   expect_identical(field("n_listeners", "Value"), "18")
   expect_identical(field("n_listeners", "Source"), REFERENCE_SOURCE_NAMES[["taste"]])
+  shown <- backup_combined_display_values(rows)
+  expect_identical(shown[rows$Field == "song_hotttnesss"], "0")
+  expect_identical(shown[rows$Field == "year"], "—")
 
   absent <- combined_for("TRADTKC12903D0BB81")
   listening <- absent[absent$Category == "Listening", ]
   expect_identical(listening$Value, rep(NA_character_, 2L))
   expect_identical(listening$Availability, rep("Unavailable", 2L))
+})
+
+test_that("Structure displays readable MIDI spans while exporting full precision", {
+  id <- "TRAJGDN128F1453AC3"
+  song <- analysis$songs[analysis$songs$msd_track_id == id, ]
+  testServer(server, {
+    session$setInputs(data_source = "builtin", backup_catalog = "reference", backup_piece = id)
+    session$setInputs(backup_fields = "Structure")
+    rows <- readr::read_csv(output$backup_combined_csv, col_types = readr::cols(.default = readr::col_character()))
+    index <- match(c("duration_seconds", "duration_beats", "tempo_bpm", "beats_per_bar"), rows$Field)
+    expect_identical(backup_combined_display_values(rows)[index], c("158.48", "264.13", "100", "4"))
+    expect_identical(rows$Value[index[2]], as.character(song$duration_beats))
+    expect_identical(backup_combined_label(rows$Field[index[2]]), "Note span (quarter-note beats)")
+  })
 })
 
 test_that("reference comparisons count the usable observations for each source", {
