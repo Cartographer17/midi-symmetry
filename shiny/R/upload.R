@@ -163,16 +163,79 @@ friendly_python_error <- function(text) {
   paste(utils::head(kept, 2), collapse = " ")
 }
 
+probe_midi_command <- function(spec) {
+  if (is.null(spec)) return(list(ok = FALSE, detail = "Executable not found."))
+  tryCatch({
+    result <- suppressWarnings(system2(spec$cmd,
+      args = c(spec$prefix, "state-export", "--help"),
+      stdout = TRUE, stderr = TRUE, timeout = 12L
+    ))
+    status <- attr(result, "status")
+    if (is.null(status) || isTRUE(status == 0L)) return(list(ok = TRUE, detail = ""))
+    list(ok = FALSE, detail = paste("Exit", status, paste(utils::head(result, 2L), collapse = " ")))
+  }, error = function(e) list(ok = FALSE, detail = conditionMessage(e)))
+}
+
+bundled_midi_command <- local({
+  checked <- new.env(parent = emptyenv())
+  function(root) {
+    root <- normalizePath(root, mustWork = TRUE)
+    if (exists(root, envir = checked, inherits = FALSE)) return(get(root, envir = checked))
+    specification <- function(directory) {
+      list(cmd = file.path(directory, "bin", "python3.12"), prefix = c("-I", "-B", "-m", "midi_symmetry"))
+    }
+    spec <- specification(root)
+    test <- probe_midi_command(spec)
+    if (!test$ok && file.exists(spec$cmd) && file.access(spec$cmd, mode = 1L) != 0L) {
+      # Some app packagers install bundled files without their execute modes.
+      # Restore the interpreter's mode on a private copy owned by this worker.
+      stage <- tempfile("midi-runtime-")
+      dir.create(stage, mode = "0700")
+      if (isTRUE(file.copy(root, stage, recursive = TRUE))) {
+        spec <- specification(file.path(stage, basename(root)))
+        Sys.chmod(spec$cmd, mode = "0700", use_umask = FALSE)
+        test <- probe_midi_command(spec)
+        if (test$ok) message("The bundled MIDI runtime started from a worker-private copy.")
+      }
+      if (!test$ok) unlink(stage, recursive = TRUE)
+    }
+    system_python <- unname(Sys.which("python3"))
+    if (!test$ok && nzchar(system_python)) {
+      entry <- paste(
+        "import sys;",
+        "sys.path.insert(0, sys.argv.pop(1));",
+        "from midi_symmetry.cli import main; raise SystemExit(main())"
+      )
+      system_spec <- list(cmd = system_python, prefix = c("-I", "-B", "-c", shQuote(entry),
+        shQuote(file.path(root, "lib", "python3.12", "site-packages"))))
+      system_test <- probe_midi_command(system_spec)
+      if (system_test$ok) {
+        message("The bundled MIDI engine started with the system Python interpreter.")
+        spec <- system_spec
+        test <- system_test
+      } else {
+        test$detail <- paste(test$detail, "System Python check:", system_test$detail)
+      }
+    }
+    if (test$ok) {
+      spec$verified <- TRUE
+    } else {
+      message("Bundled MIDI interpreter failed its startup check. ", test$detail)
+      spec <- NULL
+    }
+    assign(root, spec, envir = checked)
+    spec
+  }
+})
+
 midi_symmetry_command <- function() {
   override <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = "")
   if (nzchar(override)) {
     return(list(cmd = override, prefix = character()))
   }
-  bundled <- file.path(c(getwd(), file.path(getwd(), "shiny")), "engine", "bin", "python3.12")
-  bundled <- bundled[file.access(bundled, mode = 1L) == 0L]
-  if (length(bundled)) {
-    return(list(cmd = bundled[[1]], prefix = c("-I", "-B", "-m", "midi_symmetry")))
-  }
+  roots <- file.path(c(getwd(), file.path(getwd(), "shiny")), "engine")
+  bundled <- roots[file.exists(file.path(roots, "lib", "python3.12", "site-packages", "midi_symmetry", "__init__.py"))]
+  if (length(bundled)) return(bundled_midi_command(bundled[[1]]))
   found <- Sys.which("midi-symmetry")
   if (nzchar(found)) {
     return(list(cmd = unname(found), prefix = character()))
@@ -185,14 +248,7 @@ midi_symmetry_command <- function() {
 
 midi_symmetry_can_export <- function() {
   spec <- midi_symmetry_command()
-  if (is.null(spec)) return(FALSE)
-  tryCatch({
-    result <- suppressWarnings(system2(spec$cmd,
-      args = c(spec$prefix, "state-export", "--help"),
-      stdout = FALSE, stderr = FALSE, timeout = 5L
-    ))
-    isTRUE(result == 0L)
-  }, error = function(e) FALSE)
+  isTRUE(spec$verified) || isTRUE(probe_midi_command(spec)$ok)
 }
 
 # system2() quotes only the executable, then joins args with spaces.

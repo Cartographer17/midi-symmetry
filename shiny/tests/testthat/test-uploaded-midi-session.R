@@ -1,3 +1,19 @@
+test_that("a bundled interpreter can recover an execute mode stripped by packaging", {
+  skip_on_os("windows")
+  engine <- tempfile("test-midi-engine-")
+  dir.create(file.path(engine, "bin"), recursive = TRUE)
+  on.exit(unlink(engine, recursive = TRUE), add = TRUE)
+  executable <- file.path(engine, "bin", "python3.12")
+  writeLines(c("#!/bin/sh", "exit 0"), executable)
+  Sys.chmod(executable, mode = "0600", use_umask = FALSE)
+
+  expect_message(spec <- bundled_midi_command(engine), "worker-private copy", fixed = TRUE)
+  expect_true(spec$verified)
+  expect_equal(file.access(spec$cmd, mode = 1L)[[1]], 0L)
+  expect_equal(file.access(executable, mode = 1L)[[1]], -1L)
+  unlink(dirname(dirname(dirname(spec$cmd))), recursive = TRUE)
+})
+
 test_that("valid MIDI files are retained separately from upload failures", {
   skip_if_not(midi_symmetry_can_export(), "The state-export CLI is unavailable")
   withr::local_options(list(midi_symmetry.on_shinyapps = TRUE))

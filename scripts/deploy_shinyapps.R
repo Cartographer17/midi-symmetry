@@ -52,11 +52,15 @@ if (dir.exists(engine)) {
 message("Publishing ", app_dir, " to account ", account, " as ", app_name, ".")
 message("Placeholder URL: https://", account, ".shinyapps.io/", app_name, "/")
 
-rsconnect::deployApp(
-  appDir = app_dir,
-  appFiles = files,
-  account = account,
-  appName = app_name,
-  forceUpdate = TRUE,
-  lint = FALSE
+previous_umask <- Sys.umask("022")
+tryCatch(
+  rsconnect::deployApp(
+    appDir = app_dir,
+    appFiles = files,
+    account = account,
+    appName = app_name,
+    forceUpdate = TRUE,
+    lint = FALSE
+  ),
+  finally = Sys.umask(previous_umask)
 )

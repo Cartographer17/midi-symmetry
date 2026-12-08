@@ -64,6 +64,13 @@ def stage_engine(app: Path, runtime: Path, repository: Path) -> None:
         for dependency in ("mido", "packaging"):
             stage_dependency(dependency, site_packages)
 
+        # Bundle assembly and the host may use different service accounts.
+        # The outer staging directory remains private on the build machine.
+        engine.chmod(0o755)
+        for path in engine.rglob("*"):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        executable.chmod(0o755)
+
         smoke_output = Path(temporary) / "upload-check"
         subprocess.run([
             str(executable), "-I", "-B", "-m", "midi_symmetry", "state-export",
