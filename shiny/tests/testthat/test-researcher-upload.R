@@ -258,9 +258,8 @@ test_that("state_export_args quotes variable paths and names and leaves flags pl
   expect_equal(args[[6]], shQuote("/tmp/out dir"))
   expect_equal(args[[7]], "--song-id")
   expect_equal(args[[8]], shQuote("song id"))
-  expect_equal(args[[9]], "--display-name")
-  expect_equal(args[[10]], shQuote("My Song (final).mid"))
-  flags <- args[c(1, 2, 3, 5, 7, 9)]
+  expect_equal(args[[9]], shQuote("--display-name=My Song (final).mid"))
+  flags <- args[c(1, 2, 3, 5, 7)]
   expect_false(any(grepl("^'", flags)))
 })
 
@@ -297,9 +296,8 @@ expect_one_argv_each <- function(argv, midi_path, out_dir, song_id, display_name
   expect_equal(argv[[4]], as.character(out_dir))
   expect_equal(argv[[5]], "--song-id")
   expect_equal(argv[[6]], as.character(song_id))
-  expect_equal(argv[[7]], "--display-name")
-  expect_equal(argv[[8]], as.character(display_name))
-  expect_equal(length(argv), 8)
+  expect_equal(argv[[7]], paste0("--display-name=", display_name))
+  expect_equal(length(argv), 7)
 }
 
 sample_midi_path <- function() {
@@ -353,7 +351,7 @@ test_that("apostrophe parentheses and brackets arrive as one display name", {
   expect_one_argv_each(launched$argv, sample, out, "take 2", shown)
   expect_equal(launched$result$bundle$manifest$input_filename, shown)
   expect_equal(launched$result$bundle$display_name, shown)
-  expect_equal(sum(launched$argv == shown), 1)
+  expect_equal(sum(launched$argv == paste0("--display-name=", shown)), 1)
   expect_equal(sum(launched$argv == "take 2"), 1)
 })
 

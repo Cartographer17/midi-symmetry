@@ -8,6 +8,7 @@ build/
 .venv/
 venv/
 .env
+shiny/engine/
 
 # Tests / tooling
 .pytest_cache/

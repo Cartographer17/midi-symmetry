@@ -241,10 +241,14 @@ comparison_axis_titles <- function(keys, reference) {
   labels
 }
 
-comparison_identity_ui <- function(x, y, feature_correlations = NULL) {
+comparison_equivalent <- function(x, y) {
   keys <- c(x, y)
   canonical <- dplyr::coalesce(METRIC_CATALOG$canonical[match(keys, METRIC_CATALOG$key)], keys)
-  if (identical(canonical[[1]], canonical[[2]])) {
+  identical(canonical[[1]], canonical[[2]])
+}
+
+comparison_identity_ui <- function(x, y, feature_correlations = NULL) {
+  if (comparison_equivalent(x, y)) {
     return(div(class = "caveat", role = "status", p(strong("Both axes show the same measurement."))))
   }
   note <- algebraic_identity_note(x, y, feature_correlations)
@@ -951,7 +955,9 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
   group_a <- if ("Rock" %in% groups) "Rock" else if (length(groups)) groups[[1]] else NULL
   group_b <- if ("Pop" %in% groups) "Pop" else if (length(groups) >= 2) groups[[2]] else group_a
   distribution <- "!input.cmp_preset || input.cmp_preset == 'distribution'"
-  result_available <- "input.cmp_preset != 'listening' || input.cmp_dataset != 'collection'"
+  result_available <- "input.cmp_preset != 'listening' || input.cmp_dataset == 'reference'"
+  download_available <- paste0("(", result_available, ") && ",
+    "((input.cmp_preset != 'regression' && input.cmp_preset != 'correlations') || output.cmp_stats_ready == 'TRUE')")
   show_in_view <- function(view, content) {
     if (!compact) return(content)
     condition <- switch(
@@ -969,7 +975,9 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
       "Stored histories" = "histories",
       "Transcription comparisons" = "transcriptions",
       "Measurement relationships" = "relationships",
-      "Listening proxies" = "listening"
+      "Listening proxies" = "listening",
+      "Linear regression" = "regression",
+      "Correlation matrix" = "correlations"
     )
   } else {
     PRESET_CHOICES
@@ -984,12 +992,27 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         radioButtons(
           "cmp_dataset",
           "Active dataset",
-          choices = c("Reference corpus" = "reference", "Imported collection" = "collection"),
+          choices = c("Reference corpus" = "reference", "Imported collection" = "collection",
+            if (compact) c("Uploaded MIDI (session)" = "upload")),
           selected = "reference"
         ),
         if (compact) conditionalPanel(
           "input.cmp_dataset == 'reference'",
-          p(class = "backup-note", "Structural scores come from Lakh MIDI files. Available recording metadata includes MSD popularity, Taste Profile listening counts, and Tagtraum CD2 genres.")
+          tags$details(tags$summary("Filter reference cohort"),
+            selectInput("cmp_ref_genre", "Tagtraum genre", choices = c(
+              "All assignments" = "", "Any recorded genre" = "__recorded__", stats::setNames(groups, groups)
+            )),
+            checkboxInput("cmp_ref_listening", "Has recorded Taste Profile play and listener counts", FALSE),
+            checkboxInput("cmp_ref_popularity", "Has recorded MSD song popularity", FALSE),
+            numericInput("cmp_ref_year_min", "Year from (optional)", value = NA),
+            numericInput("cmp_ref_year_max", "Year to (optional)", value = NA)
+          ),
+          tags$details(tags$summary("Start from a research question"),
+            selectInput("cmp_research_example", "Research question", choices = c(
+              "Choose a question" = "", stats::setNames(names(ANALYZER_EXAMPLES), vapply(ANALYZER_EXAMPLES, `[[`, "", "label"))
+            )),
+            actionButton("cmp_apply_example", "Use this example")
+          )
         ),
         conditionalPanel(
           condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions'",
@@ -1001,7 +1024,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           selectInput("cmp_group_b", "Tagtraum genre B", choices = groups, selected = group_b)
         ),
         conditionalPanel(
-          condition = "input.cmp_preset == 'listening' && input.cmp_dataset != 'collection'",
+          condition = "input.cmp_preset == 'listening' && input.cmp_dataset == 'reference'",
           selectInput("cmp_listening_measure", "Listening measure",
             choices = measurement_choice_labels(names(LISTENING_FIELDS)), selected = "song_hotttnesss")
         ),
@@ -1017,6 +1040,17 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           selectInput("cmp_x", "X measurement", choices = NULL),
           selectInput("cmp_y", "Y measurement", choices = NULL)
         ),
+        if (compact) conditionalPanel(
+          "input.cmp_preset == 'regression'",
+          selectInput("cmp_reg_outcome", "Outcome", choices = NULL),
+          selectizeInput("cmp_reg_predictors", "Predictors (1–4)", choices = NULL, multiple = TRUE, options = list(maxItems = 4)),
+          selectInput("cmp_reg_scale", "Outcome scale", c("Original units" = "raw", "Natural log of (1 + outcome)" = "log1p"))
+        ),
+        if (compact) conditionalPanel(
+          "input.cmp_preset == 'correlations'",
+          selectizeInput("cmp_matrix_fields", "Measurements (2–6)", choices = NULL, multiple = TRUE, options = list(maxItems = 6)),
+          selectInput("cmp_matrix_method", "Correlation", c("Pearson (values)" = "pearson", "Spearman (ranks)" = "spearman"))
+        ),
         textInput("cmp_query", "Filter pieces", placeholder = "Artist, title, group, or ID"),
         selectizeInput(
           "cmp_inspect",
@@ -1029,9 +1063,12 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
         uiOutput("cmp_open_message"),
         hr(),
         conditionalPanel(
-          result_available,
+          download_available,
           downloadButton("cmp_dl_measurements", "Download measurement table"),
           if (!compact) downloadButton("preset_dl", "Download this question's table")
+        ),
+        if (compact) conditionalPanel("output.cmp_stats_ready == 'TRUE'",
+          downloadButton("cmp_dl_fit_rows", "Download cohort rows")
         ),
         conditionalPanel(
           condition = "output.cmp_side_ready == 'TRUE'",
@@ -1053,6 +1090,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
       tagList(
         if (compact) tagList(
           uiOutput("cmp_context"),
+          uiOutput("cmp_research_context"),
           conditionalPanel(result_available,
             selectInput("cmp_view", "View", choices = comparison_view_choices("distribution"), selected = "chart"))
         ),
@@ -1097,9 +1135,17 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
           condition = "input.cmp_preset == 'listening'",
           uiOutput("preset_listening"),
           conditionalPanel(
-            "input.cmp_dataset != 'collection'",
+            "input.cmp_dataset == 'reference'",
             show_in_view("preset_chart", plotly::plotlyOutput("preset_listening_plot", height = "360px")),
             show_in_view("table", DT::DTOutput("preset_listening_table"))
+          )
+        ),
+        if (compact) conditionalPanel(
+          "input.cmp_preset == 'regression' || input.cmp_preset == 'correlations'",
+          uiOutput("cmp_stats_summary"),
+          conditionalPanel("output.cmp_stats_ready == 'TRUE'",
+            show_in_view("preset_chart", plotly::plotlyOutput("cmp_stats_plot", height = "430px")),
+            show_in_view("table", DT::DTOutput("cmp_stats_table"))
           )
         )
       )
@@ -1107,7 +1153,7 @@ collection_comparison_ui <- function(analysis, compact = FALSE) {
   )
 }
 
-register_collection <- function(input, output, session, analysis) {
+register_collection <- function(input, output, session, analysis, uploads = NULL) {
   collection_state <- reactiveValues(
     root = NULL,
     report = NULL,
@@ -1201,14 +1247,21 @@ register_collection <- function(input, output, session, analysis) {
     import_zip(file.path("www", "examples", "grouped-demo.zip"))
   }, ignoreInit = TRUE)
 
-  active_frame <- reactive({
+  dataset_frame <- reactive({
     dataset <- input$cmp_dataset %||% "reference"
     if (identical(dataset, "collection")) return(collection_state$table)
+    if (identical(dataset, "upload")) return(if (!is.null(uploads)) uploads$catalog())
     reference_comparison_frame(analysis$songs)
   })
+  active_frame <- reactive({
+    frame <- dataset_frame()
+    if (!identical(input$cmp_dataset %||% "reference", "reference") || !NROW(frame)) return(frame)
+    filter_reference_cohort(frame, input$cmp_ref_genre, input$cmp_ref_listening, input$cmp_ref_popularity,
+      input$cmp_ref_year_min, input$cmp_ref_year_max)
+  })
 
-  observeEvent(list(input$cmp_dataset, collection_state$loaded_token), {
-    frame <- active_frame()
+  observeEvent(dataset_frame(), {
+    frame <- dataset_frame()
     reference <- identical(input$cmp_dataset %||% "reference", "reference")
     keys <- offered_measurement_keys(frame, reference = reference)
     selected <- input$cmp_measurement
@@ -1237,7 +1290,7 @@ register_collection <- function(input, output, session, analysis) {
       choices = picked$choices, selected = picked$group_a %||% character())
     updateSelectInput(session, "cmp_group_b", label = paste(group_prefix, "B"),
       choices = picked$choices, selected = picked$group_b %||% character())
-  }, ignoreInit = FALSE)
+  }, ignoreInit = FALSE, ignoreNULL = FALSE)
 
   current_view <- reactive({
     dataset <- input$cmp_dataset %||% "reference"
@@ -1252,6 +1305,9 @@ register_collection <- function(input, output, session, analysis) {
       missed$message <- message
       return(missed)
     }
+    if (identical(dataset, "upload") && !NROW(frame)) {
+      return(list(ok = FALSE, message = "Analyze MIDI files in Song List to use the uploaded dataset."))
+    }
     comparison_view(
       frame,
       input$cmp_measurement,
@@ -1263,10 +1319,13 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   inspect_choices <- reactiveVal(character())
-  action_signature <- reactive({
-    paste(c(preset_name(), preset_selector_ids(preset_state())), collapse = "\n")
+  stats_question <- reactive(preset_name() %in% c("regression", "correlations"))
+  inspection_ids <- reactive({
+    if (stats_question()) preset_ids(filtered_rows()) else preset_selector_ids(preset_state())
   })
+  action_signature <- reactive(paste(c(preset_name(), inspection_ids()), collapse = "\n"))
   piece_frame <- reactive({
+    if (stats_question()) return(filtered_rows())
     result <- preset_state()
     ids <- preset_selector_ids(result)
     exported <- preset_export_frame(result)
@@ -1281,16 +1340,13 @@ register_collection <- function(input, output, session, analysis) {
   selected_pieces <- reactive({
     frame <- piece_frame()
     if (is.null(frame) || !nrow(frame) || !"item_id" %in% names(frame)) return(tibble::tibble())
-    ids <- intersect(
-      as.character(input$cmp_inspect %||% character()),
-      preset_selector_ids(preset_state())
-    )
+    ids <- intersect(as.character(input$cmp_inspect %||% character()), inspection_ids())
     frame[as.character(frame$item_id) %in% ids, , drop = FALSE]
   })
 
   observeEvent(action_signature(), {
     result <- preset_state()
-    ids <- preset_selector_ids(result)
+    ids <- inspection_ids()
     labels <- ids
     named_from <- function(frame) {
       if (is.null(frame) || !nrow(frame) || !"display_name" %in% names(frame) || !"item_id" %in% names(frame)) {
@@ -1298,7 +1354,8 @@ register_collection <- function(input, output, session, analysis) {
       }
       stats::setNames(as.character(frame$display_name), as.character(frame$item_id))
     }
-    lookup <- if ("item_id_a" %in% names(preset_export_frame(result))) named_from(filtered_rows()) else named_from(preset_export_frame(result))
+    exported <- preset_export_frame(result)
+    lookup <- if (stats_question() || "item_id_a" %in% names(exported)) named_from(filtered_rows()) else named_from(exported)
     if (!is.null(lookup)) {
       hit <- lookup[ids]
       hit <- as.character(hit)
@@ -1352,9 +1409,12 @@ register_collection <- function(input, output, session, analysis) {
   })
 
   output$cmp_context <- renderUI({
-    label <- if (identical(input$cmp_dataset, "collection")) "Imported collection" else "Reference corpus"
+    label <- switch(input$cmp_dataset %||% "reference", reference = "Reference corpus",
+      collection = "Imported collection", upload = "Uploaded MIDI (session)")
     n <- nrow(selected_pieces())
-    div(class = "backup-context", strong(label), span(sprintf("%d %s selected", n, if (n == 1) "piece" else "pieces")))
+    count <- NROW(filtered_rows())
+    div(class = "backup-context", strong(label), span(sprintf("%s in cohort", format(count, big.mark = ","))),
+      span(sprintf("%d %s selected", n, if (n == 1) "piece" else "pieces")))
   })
 
   output$cmp_definition <- renderUI({
@@ -1371,7 +1431,7 @@ register_collection <- function(input, output, session, analysis) {
 
   output$cmp_summary <- renderUI({
     dataset <- input$cmp_dataset %||% "reference"
-    dataset_label <- if (identical(dataset, "collection")) "imported collection" else "reference corpus"
+    dataset_label <- switch(dataset, reference = "reference corpus", collection = "imported collection", upload = "uploaded MIDI")
     view <- current_view()
     if (!isTRUE(view$ok)) {
       return(div(class = "caveat", p(view$message)))
@@ -1599,10 +1659,11 @@ register_collection <- function(input, output, session, analysis) {
   }
 
   output$cmp_dl_measurements <- downloadHandler(
-    filename = function() "comparison_measurements.csv",
+    filename = function() switch(preset_name(), regression = "regression_coefficients.csv",
+      correlations = "correlation_matrix.csv", "comparison_measurements.csv"),
     content = function(file) {
       result <- preset_state()
-      show <- preset_export_frame(result)
+      show <- if (stats_question()) result$table else preset_export_frame(result)
       shiny::validate(shiny::need(
         isTRUE(result$ok) && !is.null(show) && nrow(show) > 0,
         result$message %||% "This question has no rows to download."
@@ -1663,7 +1724,8 @@ register_collection <- function(input, output, session, analysis) {
     apply_text_filter(active_frame(), input$cmp_query %||% "")
   })
   preset_name <- reactive(input$cmp_preset %||% "distribution")
-  observeEvent(preset_name(), {
+  stats_api <- register_analyzer_stats(input, output, session, dataset_frame, filtered_rows, preset_name)
+  observeEvent(identical(preset_name(), "distribution"), {
     if (is.null(input$cmp_view)) return()
     choices <- comparison_view_choices(preset_name())
     selected <- if (input$cmp_view %in% choices) input$cmp_view else "chart"
@@ -1702,7 +1764,7 @@ register_collection <- function(input, output, session, analysis) {
     )
   })
   listening_state <- reactive({
-    if (identical(input$cmp_dataset, "collection")) {
+    if (!identical(input$cmp_dataset %||% "reference", "reference")) {
       return(list(
         ok = FALSE,
         message = "Choose Reference corpus for MSD and Taste Profile measurements.",
@@ -1719,6 +1781,8 @@ register_collection <- function(input, output, session, analysis) {
       transcriptions = transcription_state(),
       relationships = relationship_state(),
       listening = listening_state(),
+      regression = stats_api$result(),
+      correlations = stats_api$result(),
       distribution_context(
         active_frame(),
         input$cmp_measurement,
@@ -1930,6 +1994,13 @@ register_collection <- function(input, output, session, analysis) {
       collection_state$open_message <- "That piece is not in the current filtered set."
       return()
     }
+    if (!is.null(input$backup_nav) && identical(input$cmp_dataset, "upload")) {
+      backup_selection(list(serial = backup_selection()$serial + 1L, source = "upload", id = id))
+      updateRadioButtons(session, "data_source", selected = "upload")
+      bslib::nav_select("backup_nav", "transforms", session = session)
+      collection_state$open_message <- NULL
+      return()
+    }
     dir <- if ("bundle_dir" %in% names(row)) as.character(row$bundle_dir[[1]]) else NA_character_
     if (length(dir) != 1 || is.na(dir) || !nzchar(dir) || !dir.exists(dir)) {
       if (!is.null(input$backup_nav) && identical(input$cmp_dataset, "reference")) {
@@ -1975,7 +2046,7 @@ register_collection <- function(input, output, session, analysis) {
   observeEvent(input$cmp_open, {
     ids <- as.character(input$cmp_inspect %||% character())
     ids <- ids[nzchar(ids)]
-    ids <- intersect(ids, preset_selector_ids(preset_state()))
+    ids <- intersect(ids, inspection_ids())
     if (length(ids) != 1) {
       collection_state$open_message <- "Select one piece from the active question to open it."
       return()
@@ -1985,7 +2056,7 @@ register_collection <- function(input, output, session, analysis) {
 
   observeEvent(input$preset_open_piece, {
     id <- as.character(input$preset_open_piece)
-    if (!id %in% preset_selector_ids(preset_state())) {
+    if (!id %in% inspection_ids()) {
       collection_state$open_message <- "That piece is not in the active question."
       return()
     }

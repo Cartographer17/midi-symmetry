@@ -2,10 +2,8 @@
 # These functions load tables produced by `midi-symmetry state-export`.
 # They do not rescore, re-threshold, or rewrite Step 10 / Step 11 fields.
 #
-# Python assumption: the Shiny process runs `midi-symmetry` (from
-# `pip install -e .`) or `python3 -m midi_symmetry` when that console script
-# is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
-# verified locally. Cloud deployment is not claimed.
+# The app uses the bundled engine when present, or the installed local engine.
+# MIDI_SYMMETRY_BIN can name an explicit state-export executable.
 
 running_on_shinyapps <- function() {
   if (isTRUE(getOption("midi_symmetry.on_shinyapps", FALSE))) return(TRUE)
@@ -17,6 +15,11 @@ running_on_shinyapps <- function() {
 RESEARCHER_EXPORT_FILES <- c(
   "song.csv", "states.csv", "transitions.csv", "manifest.json"
 )
+MIDI_UPLOAD_MAX_BYTES <- 5L * 1024L^2L
+MIDI_UPLOAD_MAX_FILES <- 5L
+MIDI_UPLOAD_TIMEOUT <- 15L
+MIDI_UPLOAD_BATCH_TIMEOUT <- 30L
+MIDI_UPLOAD_UNAVAILABLE <- "MIDI analysis is unavailable here. Import a prepared collection ZIP."
 
 researcher_privacy_note <- function() {
   paste(
@@ -28,7 +31,7 @@ researcher_privacy_note <- function() {
 
 researcher_limitations <- function() {
   c(
-    "This MVP supports one uploaded MIDI at a time.",
+    "The engine processes one uploaded MIDI at a time and keeps each result separately.",
     "Local analysis uses 8 equal-time windows of that item's own note span. Eight is the analyzer setting, not an optimality claim.",
     "The current parser exposes one beats_per_bar value for the performance. Changing time signatures are not modeled as a time-varying meter in this MVP.",
     "No listener or perceptual validation is implied. The 23/23 synthetic oracle is not a perceptual-validation claim.",
@@ -37,7 +40,7 @@ researcher_limitations <- function() {
     "The Module 3 overlay compares the uploaded structural summary with the existing corpus. It does not turn the uploaded file into a corpus member, and the corpus is not a normative population.",
     "A prepared collection ZIP imports per-item analysis. It is not a single combined song.csv.",
     "Live audio transcription is off in this app. An installed transcription package does not enable it.",
-    "The one-file MIDI upload calls a local Python command and was verified locally. A standard shinyapps.io process does not provide that command."
+    "The same Python analysis engine was verified locally. Hosted MIDI upload requires an available engine on the server."
   )
 }
 
@@ -63,12 +66,12 @@ researcher_source_ui <- function() {
         "Uploaded MIDI applies to Symmetry state, Transitions, and Across songs."
       ),
       conditionalPanel(
-        condition = "input.data_source == 'upload' && !output.on_shinyapps",
+        condition = "input.data_source == 'upload' && output.midi_upload_available",
         fileInput(
           "midi_file",
-          "One MIDI file (.mid or .midi)",
+          "MIDI files (.mid or .midi)",
           accept = c(".mid", ".midi", "audio/midi", "audio/x-midi"),
-          multiple = FALSE
+          multiple = TRUE
         ),
         p(class = "upload-note", researcher_privacy_note()),
         uiOutput("upload_status"),
@@ -80,12 +83,8 @@ researcher_source_ui <- function() {
         )
       ),
       conditionalPanel(
-        condition = "input.data_source == 'upload' && output.on_shinyapps",
-        p(
-          class = "upload-note",
-          "This hosted app does not analyze one MIDI file on the server. ",
-          "Import a prepared collection ZIP instead. Live audio transcription stays off."
-        )
+        condition = "input.data_source == 'upload' && output.midi_upload_available === false",
+        p(class = "upload-note", MIDI_UPLOAD_UNAVAILABLE)
       ),
       conditionalPanel(
         condition = "input.data_source == 'collection'",
@@ -131,19 +130,18 @@ upload_point_label <- function(display_name) {
 }
 
 validate_midi_upload <- function(datapath, filename) {
-  if (!is.null(filename) && length(filename) > 1) {
-    return("This MVP accepts one MIDI file at a time.")
-  }
-  ext <- tolower(tools::file_ext(if (is.null(filename) || !length(filename)) "" else filename[[1]]))
-  if (!nzchar(ext) || !ext %in% c("mid", "midi")) {
-    return("This MVP accepts one .mid or .midi file.")
-  }
-  if (is.null(datapath) || length(datapath) != 1 || !nzchar(as.character(datapath[[1]]))) {
+  if (length(filename) != 1L || is.na(filename) ||
+      !tolower(tools::file_ext(filename)) %in% c("mid", "midi")) {
     return("Choose one .mid or .midi file.")
   }
-  if (!file.exists(datapath[[1]])) {
+  if (length(datapath) != 1L || is.na(datapath) || !nzchar(datapath)) {
+    return("Choose one .mid or .midi file.")
+  }
+  info <- file.info(datapath)
+  if (is.na(info$size) || isTRUE(info$isdir)) {
     return("The uploaded file is not available. Choose it again.")
   }
+  if (info$size > MIDI_UPLOAD_MAX_BYTES) return("The MIDI file exceeds the 5 MB limit.")
   NULL
 }
 
@@ -170,6 +168,11 @@ midi_symmetry_command <- function() {
   if (nzchar(override)) {
     return(list(cmd = override, prefix = character()))
   }
+  bundled <- file.path(c(getwd(), file.path(getwd(), "shiny")), "engine", "bin", "python3.12")
+  bundled <- bundled[file.access(bundled, mode = 1L) == 0L]
+  if (length(bundled)) {
+    return(list(cmd = bundled[[1]], prefix = c("-I", "-B", "-m", "midi_symmetry")))
+  }
   found <- Sys.which("midi-symmetry")
   if (nzchar(found)) {
     return(list(cmd = unname(found), prefix = character()))
@@ -180,9 +183,21 @@ midi_symmetry_command <- function() {
   list(cmd = unname(py), prefix = c("-m", "midi_symmetry"))
 }
 
+midi_symmetry_can_export <- function() {
+  spec <- midi_symmetry_command()
+  if (is.null(spec)) return(FALSE)
+  tryCatch({
+    result <- suppressWarnings(system2(spec$cmd,
+      args = c(spec$prefix, "state-export", "--help"),
+      stdout = FALSE, stderr = FALSE, timeout = 5L
+    ))
+    isTRUE(result == 0L)
+  }, error = function(e) FALSE)
+}
+
 # system2() quotes only the executable, then joins args with spaces.
-# Quote path and name values so each arrives as one shell argument.
-# Leave the python -m prefix and the fixed flags unquoted.
+# Quote paths and values as complete arguments. The joined display-name
+# option also keeps a leading dash in a filename from becoming an option.
 state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name) {
   c(
     prefix,
@@ -192,20 +207,18 @@ state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name)
     shQuote(as.character(out_dir)[[1]]),
     "--song-id",
     shQuote(as.character(song_id)[[1]]),
-    "--display-name",
-    shQuote(as.character(display_name)[[1]])
+    shQuote(paste0("--display-name=", as.character(display_name)[[1]]))
   )
 }
 
-run_state_export <- function(midi_path, out_dir, song_id, display_name) {
+run_state_export <- function(midi_path, out_dir, song_id, display_name, timeout = MIDI_UPLOAD_TIMEOUT) {
   spec <- midi_symmetry_command()
   if (is.null(spec)) {
     return(list(
       ok = FALSE,
       message = paste(
         "The midi-symmetry command was not found.",
-        "Install the Python package in the environment that runs this app (pip install -e .).",
-        "This app was verified locally only."
+        "Install it locally with pip install -e . or import a prepared collection ZIP."
       )
     ))
   }
@@ -213,7 +226,7 @@ run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   args <- state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name)
   out <- tryCatch(
     suppressWarnings(
-      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE)
+      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE, timeout = timeout)
     ),
     error = function(e) {
       structure(
@@ -224,6 +237,9 @@ run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   )
   status <- attr(out, "status")
   if (is.null(status)) status <- 0L
+  if (identical(as.integer(status), 124L)) {
+    return(list(ok = FALSE, message = "Analysis reached its time limit. Try a shorter MIDI or import a prepared collection."))
+  }
   if (!identical(as.integer(status), 0L)) {
     return(list(ok = FALSE, message = friendly_python_error(out)))
   }
@@ -455,133 +471,168 @@ uploaded_summary_card <- function(song, display_name, x = NULL, y = NULL) {
 }
 
 register_researcher_upload <- function(input, output, session) {
-  output$on_shinyapps <- reactive(running_on_shinyapps())
+  output$on_shinyapps <- shiny::createRenderFunction(running_on_shinyapps)
   outputOptions(output, "on_shinyapps", suspendWhenHidden = FALSE)
-  upload_state <- reactiveValues(
-    status = "idle",
-    message = NULL,
-    song = NULL,
-    states = NULL,
-    transitions = NULL,
-    manifest = NULL,
-    display_name = NULL,
-    song_id = NULL,
-    dir = NULL,
-    origin = NULL,
-    generation = 0L,
-    fixture_loaded = FALSE
-  )
+  engine_available <- reactive(midi_symmetry_can_export())
+  output$midi_upload_available <- shiny::createRenderFunction(engine_available)
+  outputOptions(output, "midi_upload_available", suspendWhenHidden = FALSE)
+
+  entries <- reactiveVal(list())
+  failures <- reactiveVal(character())
+  upload_number <- 0L
   session_dir <- tempfile("midi-symmetry-session-")
-  dir.create(session_dir, recursive = TRUE, showWarnings = FALSE)
+  dir.create(session_dir, mode = "0700")
   session$onSessionEnded(function() {
     unlink(session_dir, recursive = TRUE, force = TRUE)
   })
 
-  clear_upload_tables <- function() {
-    upload_state$song <- NULL
-    upload_state$states <- NULL
-    upload_state$transitions <- NULL
-    upload_state$manifest <- NULL
-    upload_state$song_id <- NULL
-    upload_state$dir <- NULL
-    upload_state$generation <- upload_state$generation + 1L
+  catalog <- reactive({
+    songs <- entries()
+    bind_rows(lapply(names(songs), function(id) {
+      bundle <- songs[[id]]
+      mutate(bundle$song,
+        item_id = id,
+        source_id = id,
+        display_name = bundle$display_name,
+        group_label = "Uploaded MIDI",
+        result_origin = "direct_upload",
+        input_kind = "original_midi",
+        midi_md5 = as.character(bundle$song[["midi_md5"]] %||% NA_character_),
+        timing_source = as.character(bundle$manifest$timing_source %||% NA_character_),
+        timing_note = as.character(bundle$manifest$timing_note %||% NA_character_),
+        bundle_dir = bundle$dir
+      )
+    }))
+  })
+  latest_id <- reactive(tail(names(entries()), 1L))
+  piece <- function(id) {
+    songs <- entries()
+    if (length(id) == 1L && id %in% names(songs)) songs[[id]]
   }
+  active <- reactive(piece(input$backup_piece) %||% piece(latest_id()))
+  using_upload <- reactive({
+    identical(input$data_source, "upload") && !is.null(active())
+  })
 
-  apply_bundle <- function(bundle, dir) {
-    upload_state$status <- "ok"
-    upload_state$message <- NULL
+  # Older app panels consume this single-song snapshot. Song List and its tabs
+  # use the catalog and a lookup by selected item ID.
+  upload_state <- reactiveValues(generation = 0L)
+  observeEvent(list(active(), failures()), {
+    bundle <- active()
+    upload_state$status <- if (!is.null(bundle)) "ok" else if (length(failures())) "error" else "idle"
+    upload_state$message <- if (length(failures())) paste(failures(), collapse = " ")
     upload_state$song <- bundle$song
     upload_state$states <- bundle$states
     upload_state$transitions <- bundle$transitions
     upload_state$manifest <- bundle$manifest
     upload_state$display_name <- bundle$display_name
     upload_state$song_id <- bundle$song_id
-    upload_state$dir <- dir
-    upload_state$origin <- "newly_processed"
+    upload_state$dir <- bundle$dir
+    upload_state$origin <- if (!is.null(bundle)) "newly_processed"
     upload_state$generation <- upload_state$generation + 1L
-  }
-
-  apply_failure <- function(message) {
-    upload_state$status <- "error"
-    upload_state$message <- if (is.null(message) || !nzchar(message)) {
-      "The MIDI file could not be analyzed."
-    } else {
-      message
-    }
-    clear_upload_tables()
-  }
+  })
 
   observe({
     fixture <- getOption("midi_symmetry.test_upload_dir", default = NULL)
     if (is.null(fixture) || !nzchar(as.character(fixture))) return()
-    if (isTRUE(upload_state$fixture_loaded)) return()
-    upload_state$fixture_loaded <- TRUE
     bundle <- tryCatch(load_researcher_bundle(fixture), error = function(e) {
       list(ok = FALSE, message = "The analysis result could not be read.")
     })
-    if (!isTRUE(bundle$ok)) {
-      apply_failure(bundle$message)
-      return()
+    if (isTRUE(bundle$ok)) {
+      entries(stats::setNames(list(bundle), bundle$song_id))
+    } else {
+      failures(bundle$message)
     }
-    apply_bundle(bundle, fixture)
   }, priority = 100)
+
+  analyze_upload <- function(datapath, filename, id, timeout) {
+    fail <- function(message) list(ok = FALSE, message = message)
+    validation_error <- validate_midi_upload(datapath, filename)
+    if (!is.null(validation_error)) return(fail(validation_error))
+    item_dir <- file.path(session_dir, id)
+    if (!dir.create(item_dir, showWarnings = FALSE, mode = "0700")) {
+      return(fail("The uploaded file could not be stored for this session."))
+    }
+    midi_copy <- file.path(item_dir, paste0("input.", tolower(tools::file_ext(filename))))
+    keep <- FALSE
+    on.exit({
+      unlink(midi_copy)
+      if (!keep) unlink(item_dir, recursive = TRUE, force = TRUE)
+    }, add = TRUE)
+    if (!isTRUE(file.copy(datapath, midi_copy))) {
+      return(fail("The uploaded file could not be stored for this session."))
+    }
+
+    result <- run_state_export(
+      midi_copy, file.path(item_dir, "analysis"), id, display_upload_name(filename), timeout = timeout
+    )
+    keep <- isTRUE(result$ok)
+    result
+  }
 
   observeEvent(input$midi_file, {
     info <- input$midi_file
-    if (is.null(info)) return()
+    if (!is.data.frame(info) || !NROW(info) || !all(c("name", "datapath") %in% names(info))) return()
     updateRadioButtons(session, "data_source", selected = "upload")
-    err <- validate_midi_upload(info$datapath, info$name)
-    if (!is.null(err)) {
-      apply_failure(err)
+    if (!isTRUE(engine_available())) {
+      failures(MIDI_UPLOAD_UNAVAILABLE)
       return()
     }
-    tryCatch({
-      midi_copy <- file.path(session_dir, paste0("upload.", tolower(tools::file_ext(info$name))))
-      copied <- file.copy(info$datapath, midi_copy, overwrite = TRUE)
-      if (!isTRUE(copied)) {
-        apply_failure("The uploaded file could not be stored for this session.")
-        return()
-      }
-      out_dir <- file.path(session_dir, "out")
-      shown <- display_upload_name(info$name)
-      result <- run_state_export(midi_copy, out_dir, safe_song_id(info$name), shown)
-      if (!isTRUE(result$ok)) {
-        apply_failure(result$message)
-        return()
-      }
-      apply_bundle(result$bundle, out_dir)
-    }, error = function(e) {
-      apply_failure("The MIDI file could not be analyzed in this session.")
-    })
-  }, ignoreInit = TRUE)
+    if (nrow(info) > MIDI_UPLOAD_MAX_FILES) {
+      failures(sprintf("Choose up to %d MIDI files at a time.", MIDI_UPLOAD_MAX_FILES))
+      return()
+    }
 
-  using_upload <- reactive({
-    identical(input$data_source, "upload") && identical(upload_state$status, "ok")
-  })
+    songs <- entries()
+    errors <- character()
+    deadline <- proc.time()[["elapsed"]] + MIDI_UPLOAD_BATCH_TIMEOUT
+    withProgress(message = "Analyzing MIDI", value = 0, {
+      for (i in seq_len(nrow(info))) {
+        filename <- info$name[[i]]
+        shown <- display_upload_name(if (is.na(filename)) NULL else filename)
+        setProgress(value = (i - 1L) / nrow(info), detail = shown)
+        upload_number <<- upload_number + 1L
+        id <- paste0("upload-", upload_number)
+        time_left <- deadline - proc.time()[["elapsed"]]
+        if (time_left <= 0) {
+          errors <- c(errors, paste0(shown, ": The batch reached its time limit. Upload this file again."))
+          next
+        }
+        result <- tryCatch({
+          analyze_upload(info$datapath[[i]], filename, id, ceiling(min(time_left, MIDI_UPLOAD_TIMEOUT)))
+        }, error = function(e) {
+          list(ok = FALSE, message = "The MIDI file could not be analyzed in this session.")
+        })
+        if (isTRUE(result$ok)) {
+          songs[[id]] <- result$bundle
+        } else {
+          errors <- c(errors, paste0(shown, ": ", result$message))
+        }
+      }
+      setProgress(value = 1)
+    })
+    entries(songs)
+    failures(errors)
+  }, ignoreInit = TRUE)
 
   output$upload_status <- renderUI({
     if (!identical(input$data_source, "upload")) return(NULL)
-    if (identical(upload_state$status, "error")) {
-      return(div(
-        id = "upload-error",
-        class = "caveat",
-        role = "alert",
-        p(tags$strong("Could not analyze this file."), " ", upload_state$message)
-      ))
-    }
-    if (identical(upload_state$status, "ok")) {
-      return(div(
-        id = "upload-ok",
-        class = "upload-note",
-        p(
-          tags$strong("Analyzed for this session:"),
-          " ",
-          display_upload_name(upload_state$display_name),
-          ". Thresholds are the documented defaults and were not fitted to this file."
-        )
-      ))
-    }
-    p(class = "upload-note", "Choose one .mid or .midi file. Nothing is uploaded yet.")
+    count <- length(entries())
+    problems <- failures()
+    tagList(
+      if (count) {
+        p(id = "upload-ok", class = "upload-note", role = "status",
+          sprintf("%d %s ready in this session.", count, if (count == 1L) "song" else "songs"))
+      },
+      if (length(problems)) {
+        div(id = "upload-error", class = "caveat", role = "alert",
+          p(tags$strong("Could not analyze some uploads.")),
+          tags$ul(lapply(problems, tags$li)))
+      },
+      if (!count && !length(problems)) {
+        p(class = "upload-note", sprintf("Choose up to %d .mid or .midi files to analyze in this session.", MIDI_UPLOAD_MAX_FILES))
+      }
+    )
   })
 
   output$download_panel <- renderUI({
@@ -598,34 +649,37 @@ register_researcher_upload <- function(input, output, session) {
   output$dl_song <- downloadHandler(
     filename = function() "uploaded_song_summary.csv",
     content = function(file) {
-      req(using_upload(), upload_state$dir)
-      copy_derived_table(upload_state$dir, "song.csv", file)
+      req(using_upload())
+      copy_derived_table(active()$dir, "song.csv", file)
     }
   )
   output$dl_states <- downloadHandler(
     filename = function() "uploaded_symmetry_states.csv",
     content = function(file) {
-      req(using_upload(), upload_state$dir)
-      copy_derived_table(upload_state$dir, "states.csv", file)
+      req(using_upload())
+      copy_derived_table(active()$dir, "states.csv", file)
     }
   )
   output$dl_transitions <- downloadHandler(
     filename = function() "uploaded_symmetry_transitions.csv",
     content = function(file) {
-      req(using_upload(), upload_state$dir)
-      copy_derived_table(upload_state$dir, "transitions.csv", file)
+      req(using_upload())
+      copy_derived_table(active()$dir, "transitions.csv", file)
     }
   )
   output$dl_zip <- downloadHandler(
     filename = function() "uploaded_symmetry_bundle.zip",
     content = function(file) {
-      req(using_upload(), upload_state$dir)
-      write_researcher_zip(upload_state$dir, file)
+      req(using_upload())
+      write_researcher_zip(active()$dir, file)
     }
   )
 
   list(
     using_upload = using_upload,
-    upload_state = upload_state
+    upload_state = upload_state,
+    catalog = catalog,
+    piece = piece,
+    latest_id = latest_id
   )
 }

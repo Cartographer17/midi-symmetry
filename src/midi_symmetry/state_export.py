@@ -22,6 +22,7 @@ from midi_symmetry.notes import MidiPerformance, parse_midi
 from midi_symmetry.schema import EXTRACT_SCHEMA_VERSION, SCHEMA_VERSION
 from midi_symmetry.symmetry_state import analyze_state_series
 from midi_symmetry.thresholds import ACTIVE_MIN, AMBIGUITY_GAP, BROKEN_MAX, WEAK_DROP
+from midi_symmetry.timing import classify_timing_source, timing_note
 from midi_symmetry.validation.io import write_csv, write_json
 
 MIDI_SUFFIXES = {".mid", ".midi"}
@@ -196,10 +197,12 @@ def export_one_midi(
     *,
     song_id: str | None = None,
     display_name: str | None = None,
+    include_timing: bool = False,
 ) -> dict[str, Any]:
-    """Parse ``source`` once and write song.csv, states.csv, transitions.csv, manifest.json.
+    """Write song.csv, states.csv, transitions.csv, and manifest.json.
 
     Returns the manifest plus the in-memory ``song``, ``states``, and ``transitions`` rows.
+    Standalone uploads can classify file timing. Collections record provenance separately.
     """
     path = Path(source)
     dest = Path(out_dir)
@@ -266,6 +269,10 @@ def export_one_midi(
         n_pitched=n_pitched,
         song_summary_n_windows=song_row.get("n_windows"),
     )
+    if include_timing:
+        timing_source = classify_timing_source(path)
+        manifest["timing_source"] = timing_source
+        manifest["timing_note"] = timing_note(timing_source)
 
     dest.mkdir(parents=True, exist_ok=True)
     _clear_outputs(dest)
@@ -329,6 +336,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             args.out_dir,
             song_id=args.song_id,
             display_name=args.display_name,
+            include_timing=True,
         )
     except StateExportError as exc:
         print(f"error: {exc}", file=sys.stderr)

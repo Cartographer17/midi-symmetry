@@ -64,7 +64,7 @@ server <- function(input, output, session) {
   upload_api <- register_researcher_upload(input, output, session)
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state
-  collection_api <- register_collection(input, output, session, analysis)
+  collection_api <- register_collection(input, output, session, analysis, uploads = upload_api)
   register_backup(input, output, session, analysis, collection_api, upload_api)
 
   cors_active <- reactive({

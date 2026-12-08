@@ -32,9 +32,7 @@ Basic Pitch is Spotify software under the Apache License 2.0. The adapter is `sr
 
 The app imports the ZIP. It checks that each ready item's `song.csv`, `states.csv`, `transitions.csv`, and `manifest.json` refer to the same item. Ready items can be compared and opened. Failed items stay visible.
 
-Live audio transcription inside the app is off. Installing a transcription package does not turn it on. A hosted worker would have to complete transcription and the symmetry analysis on a real input before that control could be enabled. That has not been done.
-
-On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
+Choose **Uploaded MIDI** to process original MIDI files directly. The app analyzes files for the current session with the existing `state-export` command. It keeps successful songs available when another file fails. You can open their per-window results or use the Uploaded MIDI dataset in Analyzer Kit. The hosted build needs a staged runtime to expose this picker. Audio transcription uses the local batch workflow above.
 
 ## Questions in Analyzer Kit
 
@@ -46,6 +44,8 @@ Analyzer Kit displays one comparison question at a time. The dataset selector an
 4. **Where do transcriptions of one recording disagree?** Pairs need a shared source id and two method labels. A recording with only one method is listed as unavailable. The difference is a song-level score, not a window-number comparison. Disagreement is not ground truth.
 5. **How do two measurements move together?** Pearson r and Spearman rho are supporting summaries of the pieces that have both values. They are not a headline result. The association uses the finite pairs in the active dataset after filtering.
 6. **What do the listening proxies show?** Choose MSD song popularity or the Echo Nest Taste Profile play or listener count. The histogram uses available values for that measure. Historical counts and popularity describe different samples. Imported pieces are not joined to those fields.
+7. **Linear regression.** Choose an outcome and one to four predictors. View observed versus fitted values or the coefficient table. The fit is descriptive and uses the complete cases. The cohort export includes row inclusion and fitted values for inspection.
+8. **Correlation matrix.** Choose two to six measurements and Pearson or Spearman correlation. Every cell uses the same complete cases. The table and cohort downloads identify the measurement sources and usable sample.
 
 The scored reference extract is 2,481 track rows and 2,307 distinct MIDI hashes.
 
@@ -93,11 +93,16 @@ Velocity weighting follows the analyzer's existing duration-by-velocity weight. 
 
 ## Publish to shinyapps.io
 
-Publish from the repository root after registering the account on the machine that holds the shinyapps.io credentials.
+Publish from the repository root after registering the account on the machine that holds the shinyapps.io credentials. The reference views and prepared ZIP importer can run from `shiny/` alone. To include raw MIDI processing, stage a relocatable Linux x86-64 CPython 3.12 runtime and the engine in a fresh copy of the app directory. Run the staging script from a build environment with `mido` and `packaging` installed.
 
 ```bash
-Rscript scripts/deploy_shinyapps.R ACCOUNT APP_NAME
+python scripts/stage_shiny_midi_engine.py \
+  --app-dir /path/to/staged/shiny \
+  --runtime-python /path/to/relocatable/python3.12
+Rscript scripts/deploy_shinyapps.R ACCOUNT APP_NAME /path/to/staged/shiny
 ```
+
+Staging runs an actual MIDI export before moving the engine into the app directory. The hosted process uses that bundled interpreter. It does not download packages when someone uploads a file. A normal local run also supports a Python environment with `midi-symmetry` installed.
 
 `ACCOUNT` and `APP_NAME` are the shinyapps.io account and the application name you choose. After that command succeeds, the public address has this form:
 
@@ -113,7 +118,7 @@ The `shiny/` directory is the app. It includes the song table and `data/validati
 bash scripts/check_isolated_shiny.sh
 ```
 
-The directory is about 8 MB, most of it the song table and the existing validation figures. Loading the 2,481-row song table and the plot widgets is modest. A default shinyapps.io instance (1 GB) is enough for this app. Do not upload ONNX checkpoints, audio, or the Python environment with the app. The published app serves the reference corpus and imported collections. It does not run Basic Pitch, and the one-file MIDI upload cannot call the Python engine there.
+The deployment includes the reference data, example ZIP, and any staged MIDI runtime. Basic Pitch and its audio model are local batch dependencies.
 
 ## Presenter path
 

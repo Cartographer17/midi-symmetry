@@ -214,7 +214,7 @@ Metadata coverage on the 2481 scored rows: `song_hotttnesss` N=1306; Taste Profi
 
 ## Explore the analysis (R Shiny)
 
-**MIDI Symmetry Explorer** presents built-in examples, a scored reference corpus, and imported prepared collections. A local installation with the Python engine can analyze one uploaded MIDI for the current session. Start in Song List to browse examples or load a prepared collection.
+**MIDI Symmetry Explorer** presents built-in examples, a scored reference corpus, and imported prepared collections. With the Python engine available, Song List analyzes uploaded MIDI files and makes the successful results available throughout the session.
 
 ```r
 source("shiny/install.R")          # shiny, bslib, ggplot2, dplyr, plotly, DT, …
@@ -401,4 +401,4 @@ Coverage includes rotation vs reflection, transposition vs inversion, the 15-key
 - Breaking scores describe changes in measured patterns. Judgments about musical quality and section boundaries require other evidence.
 - The 23/23 synthetic state oracle is a compatibility check on toy pieces. It is not a perceptual validation.
 - The analysis engine reads MIDI. Audio inputs go through local transcription before analysis.
-- The hosted Shiny app accepts prepared collections. Analyzing a raw MIDI upload requires the local engine.
+- With a staged Python runtime, the hosted Shiny app analyzes raw MIDI uploads. It also imports prepared collections produced by the local MIDI or audio workflow.

@@ -19,6 +19,7 @@ backup_guide_ui <- function(analysis) {
         list(
           "Open Song List. Choose Built-in examples to browse curated analyses with histories or search the Reference corpus.",
           "Choose Prepared collection, then Load example collection or Import a prepared collection ZIP. Open Import details if an item fails.",
+          "Choose Uploaded MIDI to analyze up to five .mid or .midi files at a time (5 MiB per file). Successful songs stay available throughout the session, including under Uploaded MIDI (session) in Analyzer Kit.",
           "Click a row or use Selected song. The same selection appears when you open its analysis pages."
         ),
         "Load the example collection and select symmetric.mid. The bundle contains four ready analyses and one intentionally invalid MIDI."
@@ -43,10 +44,20 @@ backup_guide_ui <- function(analysis) {
         "Compare Rock and Pop in the Reference corpus. In the bundled collection, compare the cached MT3 and Onsets and Frames versions of Bach’s BWV 850 excerpt with Pitch-class distribution transposition."
       ),
       guide_workflow_panel(
+        "Ask a statistical question",
+        list(
+          "In Analyzer Kit, choose a dataset. Use Filter reference cohort to narrow by genre, recorded data coverage, or year. Every result for that dataset uses the same filters.",
+          "Open Start from a research question and choose an example, or select Linear regression or Correlation matrix and choose your own measurements.",
+          "Check the usable row and MIDI hash counts. Use Table for coefficients or correlations. Download cohort rows to inspect which observations entered the result."
+        ),
+        "Choose How does MSD song popularity vary with MIDI structure and year? Open Table to see the fitted coefficients, then download the cohort rows to check missing values."
+      ),
+      guide_workflow_panel(
         "Export results and reopen a collection",
         list(
           "Use Download transform table or Download transitions CSV in Transform Results, Download CSV in Combined Data, or Download measurement table for the active Analyzer Kit question.",
           "Select songs in Analyzer Kit to enable side-by-side rows or analysis files where available. Keep the original prepared collection ZIP for reopening.",
+          "For an uploaded MIDI, return to Song List, select the song, and use the analysis ZIP or CSV buttons to keep its results before the session ends.",
           "Use Song List → Prepared collection → Import a prepared collection ZIP to load that archive in another session."
         ),
         "Use Download example ZIP, import it again, and export the Repetition table for symmetric.mid."
@@ -54,13 +65,13 @@ backup_guide_ui <- function(analysis) {
       guide_workflow_panel(
         "Prepare MIDI or audio analyses",
         list(
-          tagList("Install the local engine from the checkout with ", tags$code("python -m pip install -e ."), ". For one MIDI, choose Uploaded MIDI in the local app."),
+          tagList("Choose Uploaded MIDI in Song List for direct MIDI analysis. To run the app locally, install the Python engine from the checkout with ", tags$code("python -m pip install -e ."), "."),
           tagList("For a batch, make a jobs CSV with ", tags$code("path"), ", ", tags$code("source_id"), ", and ", tags$code("kind"), ". Use ", tags$code("midi"), ", ", tags$code("saved_midi"), ", or ", tags$code("audio"), " for the kind. Give versions of one recording the same source ID and distinct ", tags$code("transcription_method"), " labels."),
           tagList(
             "Run the batch command below. For audio, install Basic Pitch in the same Python environment and append ", tags$code("--basic-pitch-model /path/to/model.onnx"), ".",
             tags$pre(tags$code("midi-symmetry collection-batch --jobs jobs.csv --out-dir collection --zip collection.zip"))
           ),
-          "Import collection.zip in Shiny. The hosted app supports prepared ZIP import. Live audio transcription and one-file MIDI analysis require local processing."
+          "Import collection.zip in Shiny. Direct uploads support MIDI. Transcribe audio with the local batch workflow first, then import the ZIP."
         ),
         tagList("Save these jobs as jobs.csv in the checkout to prepare the two included MIDI files.",
           tags$pre(tags$code("path,source_id,kind\nsamples/symmetric.mid,symmetric,midi\nsamples/asymmetric.mid,asymmetric,midi")))

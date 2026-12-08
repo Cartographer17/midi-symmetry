@@ -83,14 +83,15 @@ backup_songs_ui <- function(analysis) {
           tags$details(tags$summary("Import details"), uiOutput("collection_import_status"))
         ),
         conditionalPanel(
-          "input.data_source == 'upload' && !output.on_shinyapps",
-          fileInput("midi_file", "Choose one MIDI file", accept = c(".mid", ".midi")),
+          "input.data_source == 'upload' && output.midi_upload_available === true",
+          fileInput("midi_file", "Choose MIDI files", accept = c(".mid", ".midi"), multiple = TRUE),
+          p(class = "backup-note", "Successful analyses stay in this session and are available in Analyzer Kit."),
           uiOutput("upload_status"),
           uiOutput("download_panel")
         ),
         conditionalPanel(
-          "input.data_source == 'upload' && output.on_shinyapps",
-          p("MIDI processing requires the local Python engine. Import a prepared collection ZIP here.")
+          "input.data_source == 'upload' && output.midi_upload_available === false",
+          p("The MIDI engine is unavailable. You can still open a prepared collection ZIP.")
         )
       ),
       backup_card(
@@ -102,6 +103,7 @@ backup_songs_ui <- function(analysis) {
     ),
     backup_help(
       p("Select a song from the list. The analysis pages follow that selection, and the song status shows which histories are available."),
+      p("Uploaded MIDI analyzes .mid and .midi files with the existing engine. Use a prepared collection for audio transcribed outside the app."),
       p("Reference corpus views use measurements calculated from LMD files, MSD recording metadata, Tagtraum CD2 genres, and Echo Nest Taste Profile totals. Unavailable fields have no linked value."),
       p(strong("Try it. "), "Load the example collection and select symmetric.mid. See User Guide for choosing a source or importing your own collection.")
     )
@@ -349,7 +351,7 @@ backup_transform_rows <- function(states, group) {
 
 backup_combined_rows <- function(piece) {
   metadata_keys <- c(
-    "item_id", "song_id", "source_id", "display_name", "title", "artist", "year",
+    "item_id", "song_id", "source_id", "display_name", "title", "artist", "year", "midi_md5",
     "release", "genre", "genre_source", "msd_track_id", "msd_song_id", "match_score",
     "group_label", "result_origin", "input_kind", "timing_source", "timing_note",
     "transcription_method", "transcription_version", "model_id", "attribution",
@@ -422,11 +424,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
   catalog <- reactive({
     switch(source(),
       collection = collection$collection_state$table %||% tibble(),
-      upload = {
-        if (!upload$using_upload()) return(tibble())
-        state <- upload$upload_state
-        mutate(state$song, item_id = state$song_id, display_name = state$display_name, result_origin = "Local MIDI")
-      },
+      upload = upload$catalog(),
       if (identical(input$backup_catalog, "reference")) reference else examples
     )
   })
@@ -441,14 +439,20 @@ register_backup <- function(input, output, session, analysis, collection, upload
   })
 
   seen_selection <- reactiveVal(0L)
-  observeEvent(list(piece_choices(), collection$backup_selection()$serial), {
+  seen_upload <- reactiveVal(NULL)
+  observeEvent(list(piece_choices(), collection$backup_selection()$serial, upload$latest_id()), {
     choices <- piece_choices()
     ids <- unname(choices)
     requested <- collection$backup_selection()
     matches <- requested$serial > seen_selection() && identical(requested$source, source()) && length(requested$id) && requested$id %in% ids
+    recent <- if (identical(source(), "upload")) upload$latest_id()
+    select_recent <- length(recent) && recent %in% ids && !identical(recent, seen_upload())
+    if (select_recent) seen_upload(recent)
     picked <- if (matches) {
       seen_selection(requested$serial)
       requested$id
+    } else if (select_recent) {
+      recent
     } else if (length(input$backup_piece) && input$backup_piece %in% ids) {
       input$backup_piece
     } else {
@@ -471,9 +475,8 @@ register_backup <- function(input, output, session, analysis, collection, upload
   })
 
   observeEvent(source(), {
-    if (source() != "upload") {
-      updateRadioButtons(session, "cmp_dataset", selected = if (source() == "collection") "collection" else "reference")
-    }
+    dataset <- switch(source(), collection = "collection", upload = "upload", "reference")
+    updateRadioButtons(session, "cmp_dataset", selected = dataset)
   })
 
   selected <- reactive({
@@ -496,9 +499,11 @@ register_backup <- function(input, output, session, analysis, collection, upload
         note <- bundle$message
       }
     } else if (source() == "upload") {
-      states <- upload$upload_state$states
-      transitions <- upload$upload_state$transitions
-      timing <- as.character(upload$upload_state$manifest$timing_source %||% timing)
+      bundle <- upload$piece(id)
+      if (!is.null(bundle)) {
+        states <- bundle$states
+        transitions <- bundle$transitions
+      }
     } else if (is_reference) {
       legacy <- reference_window_rows(analysis$windows, song)
     } else {
@@ -556,7 +561,8 @@ register_backup <- function(input, output, session, analysis, collection, upload
 
   output$backup_songs <- DT::renderDT({
     rows <- catalog()
-    shiny::validate(shiny::need(nrow(rows) > 0, "Import a collection or choose another source."))
+    empty <- if (source() == "upload") "Choose MIDI files to analyze." else "Import a collection or choose another source."
+    shiny::validate(shiny::need(nrow(rows) > 0, empty))
     is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
     if (is_reference) {
       view <- input$backup_reference_view %||% "genre"
@@ -586,7 +592,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
       names(show) <- names(fields)
     }
     if ("Analysis origin" %in% names(show)) {
-      origin <- c(newly_processed = "Prepared analysis", cached = "Cached analysis")
+      origin <- c(newly_processed = "Prepared analysis", cached = "Cached analysis", direct_upload = "Uploaded MIDI")
       friendly <- unname(origin[show[["Analysis origin"]]])
       show[["Analysis origin"]] <- coalesce(friendly, show[["Analysis origin"]])
     }

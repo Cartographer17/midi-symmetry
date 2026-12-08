@@ -381,7 +381,7 @@ test_that("boxplot layers stay grouped when every piece has its own tooltip", {
   expect_equal(sort(boxes$middle), sort(c(stats::median(c(1, 2, 3, 4)), stats::median(c(10, 12, 14, 16)))))
 })
 
-test_that("hosted mode hides one-file MIDI processing and keeps ZIP import", {
+test_that("hosted MIDI upload follows engine availability and keeps ZIP import", {
   expect_false(running_on_shinyapps())
   expect_false(hosted_audio_enabled())
   options(midi_symmetry.on_shinyapps = TRUE)
@@ -389,10 +389,13 @@ test_that("hosted mode hides one-file MIDI processing and keeps ZIP import", {
   expect_true(running_on_shinyapps())
   expect_false(hosted_audio_enabled())
   html <- paste(as.character(researcher_source_ui()), collapse = "\n")
-  expect_match(html, "!output.on_shinyapps", fixed = TRUE)
-  expect_match(html, "does not analyze one MIDI file", fixed = TRUE)
+  expect_match(html, "output.midi_upload_available", fixed = TRUE)
+  expect_match(html, MIDI_UPLOAD_UNAVAILABLE, fixed = TRUE)
   expect_match(html, "collection_zip", fixed = TRUE)
   expect_match(html, "Live audio transcription: off.", fixed = TRUE)
+  backup <- paste(as.character(backup_songs_ui(analysis)), collapse = "\n")
+  expect_match(backup, "output.midi_upload_available", fixed = TRUE)
+  expect_match(backup, "collection_zip", fixed = TRUE)
 })
 
 test_that("tempo changes and missing eligibility do not claim alignment", {

@@ -1,0 +1,84 @@
+test_that("valid MIDI files are retained separately from upload failures", {
+  skip_if_not(midi_symmetry_can_export(), "The state-export CLI is unavailable")
+  withr::local_options(list(midi_symmetry.on_shinyapps = TRUE))
+  symmetric <- normalizePath(file.path(shiny_dir, "..", "samples", "symmetric.mid"), mustWork = TRUE)
+  asymmetric <- normalizePath(file.path(shiny_dir, "..", "samples", "asymmetric.mid"), mustWork = TRUE)
+  corrupt <- tempfile(fileext = ".mid")
+  writeBin(charToRaw("not MIDI"), corrupt)
+  on.exit(unlink(corrupt), add = TRUE)
+
+  # Two note events on the MIDI tick grid, with no tempo or meter metadata.
+  assumed <- tempfile(fileext = ".midi")
+  hex <- paste(
+    "4d 54 68 64 00 00 00 06 00 00 00 01 01 e0",
+    "4d 54 72 6b 00 00 00 16",
+    "00 90 3c 40 83 60 80 3c 40 00 90 40 40 83 60 80 40 40 00 ff 2f 00"
+  )
+  writeBin(as.raw(strtoi(strsplit(hex, " ")[[1]], base = 16L)), assumed)
+  on.exit(unlink(assumed), add = TRUE)
+
+  upload_server <- function(input, output, session) {
+    upload <- register_researcher_upload(input, output, session)
+  }
+  checked <- new.env()
+  testServer(upload_server, {
+    session$setInputs(data_source = "upload")
+    expect_true(output$on_shinyapps)
+    expect_true(output$midi_upload_available)
+    expect_equal(nrow(upload$catalog()), 0L)
+
+    session$setInputs(midi_file = data.frame(
+      name = c("same name.mid", "corrupt.mid", "same name.mid"),
+      datapath = c(symmetric, corrupt, asymmetric)
+    ))
+    rows <- upload$catalog()
+    expect_equal(rows$display_name, rep("same name.mid", 2L))
+    expect_equal(n_distinct(rows$item_id), 2L)
+    expect_equal(rows$midi_md5, unname(tools::md5sum(c(symmetric, asymmetric))))
+    expect_equal(rows$timing_source, rep("supplied", 2L))
+    expect_equal(upload$latest_id(), rows$item_id[[2]])
+    expect_match(as.character(output$upload_status$html), "corrupt.mid: Could not parse")
+    expect_null(upload$piece("upload-2"))
+
+    first <- upload$piece(rows$item_id[[1]])
+    expect_equal(nrow(first$states), 8L)
+    expect_equal(nrow(first$transitions), 8L)
+    expect_equal(first$states$S_reflection, rep(1, 8L))
+    checked$session_dir <- dirname(dirname(first$dir))
+    expect_false(file.exists(file.path(dirname(first$dir), "input.mid")))
+
+    session$setInputs(backup_piece = rows$item_id[[1]])
+    exported <- readr::read_csv(output$dl_states, show_col_types = FALSE)
+    expect_equal(unique(exported$song_id), first$song_id)
+    expect_equal(exported$S_reflection, rep(1, 8L))
+
+    session$setInputs(midi_file = data.frame(name = "--new.MIDI", datapath = assumed))
+    expect_equal(nrow(upload$catalog()), 3L)
+    expect_equal(upload$piece(upload$latest_id())$display_name, "--new.MIDI")
+    expect_equal(upload$piece(upload$latest_id())$manifest$timing_source, "assumed-default")
+    expect_equal(upload$piece(rows$item_id[[1]])$states, first$states)
+
+    session$setInputs(midi_file = data.frame(name = "failed-again.mid", datapath = corrupt))
+    expect_equal(nrow(upload$catalog()), 3L)
+    expect_match(as.character(output$upload_status$html), "failed-again.mid: Could not parse")
+    expect_false(dir.exists(file.path(checked$session_dir, "upload-5")))
+  })
+  expect_false(dir.exists(checked$session_dir))
+
+  testServer(upload_server, {
+    session$setInputs(data_source = "upload")
+    expect_equal(nrow(upload$catalog()), 0L)
+    expect_null(upload$latest_id())
+    expect_false(upload$using_upload())
+  })
+})
+
+test_that("MIDI upload validates the actual server-side size", {
+  oversized <- tempfile(fileext = ".mid")
+  con <- file(oversized, open = "wb")
+  seek(con, where = MIDI_UPLOAD_MAX_BYTES, rw = "write")
+  writeBin(as.raw(0L), con)
+  close(con)
+  on.exit(unlink(oversized), add = TRUE)
+  expect_match(validate_midi_upload(oversized, "oversized.mid"), "exceeds the 5 MB limit")
+})
