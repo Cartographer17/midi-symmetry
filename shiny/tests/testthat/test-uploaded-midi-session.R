@@ -119,6 +119,7 @@ test_that("MIDI upload validates the actual server-side size", {
 
 test_that("trying a bundled example applies the current MIDI settings", {
   skip_if_not(midi_symmetry_can_export(), "The state-export CLI is unavailable")
+  withr::local_dir(shiny_dir)
   testServer(function(input, output, session) {
     upload <- register_researcher_upload(input, output, session)
   }, {
@@ -126,6 +127,7 @@ test_that("trying a bundled example applies the current MIDI settings", {
       backup_midi_example = "asymmetric.mid")
     session$setInputs(backup_analyze_example = 1)
     bundle <- upload$piece(upload$latest_id())
+    expect_true(isTRUE(bundle$ok))
     expect_equal(bundle$display_name, "asymmetric.mid")
     expect_equal(nrow(bundle$states), 16L)
     expect_equal(bundle$manifest$rhythm_bins, 48L)
