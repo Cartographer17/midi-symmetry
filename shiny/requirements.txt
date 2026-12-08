@@ -1,0 +1,5 @@
+# rsconnect 1.12 does not record a Python environment for this R app, so
+# shinyapps.io does not install this file. mido and packaging are vendored in
+# shiny/engine/_vendor and the app puts that folder on PYTHONPATH.
+# Audio transcription packages are intentionally absent.
+mido>=1.3.0

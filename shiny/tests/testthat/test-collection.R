@@ -389,8 +389,9 @@ test_that("hosted mode hides one-file MIDI processing and keeps ZIP import", {
   expect_true(running_on_shinyapps())
   expect_false(hosted_audio_enabled())
   html <- paste(as.character(researcher_source_ui()), collapse = "\n")
-  expect_match(html, "!output.on_shinyapps", fixed = TRUE)
-  expect_match(html, "does not analyze one MIDI file", fixed = TRUE)
+  expect_match(html, "MIDI files (.mid or .midi)", fixed = TRUE)
+  expect_match(html, "does not process audio", fixed = TRUE)
+  expect_true(hosted_midi_enabled())
   expect_match(html, "collection_zip", fixed = TRUE)
   expect_match(html, "Live audio transcription: off.", fixed = TRUE)
 })
@@ -492,6 +493,36 @@ test_that("the active collection comparison agrees across summary, records, and 
   })
 })
 
+test_that("side-by-side and analysis downloads stay closed until a selection exists", {
+  html <- paste(as.character(collection_comparison_ui(analysis)), collapse = "\n")
+  viewer <- paste(as.character(combined_viewer_ui()), collapse = "\n")
+  expect_match(viewer, "viewer_export", fixed = TRUE)
+  expect_match(viewer, "not stored for this piece", fixed = TRUE)
+  expect_match(html, "Open occupation", fixed = TRUE)
+  expect_match(viewer, "structural measurements", fixed = TRUE)
+  empty <- side_export_ready(list(ok = TRUE, side = tibble::tibble()))
+  expect_false(empty$ok)
+  expect_false(bundle_export_ready(list(ok = TRUE, side = tibble::tibble(bundle_dir = NA_character_)))$ok)
+
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Rock",
+      cmp_group_b = "Pop",
+      cmp_query = "",
+      cmp_inspect = character()
+    )
+    session$flushReact()
+    session$flushReact()
+    expect_identical(output$cmp_side_ready, "FALSE")
+    expect_identical(output$cmp_bundle_ready, "FALSE")
+    expect_error(output$cmp_dl_side, class = "shiny.silent.error")
+    expect_error(output$cmp_dl_bundles, class = "shiny.silent.error")
+  })
+})
+
 test_that("validate is shiny's and the comparison table survives a jsonlite mask", {
   expect_false("package:jsonlite" %in% search())
   expect_identical(validate, shiny::validate)
@@ -556,12 +587,12 @@ test_that("an unopened collection halts Modules 1 and 2, and a ready item downlo
     expect_false(isTRUE(collection_api$using_item()))
     expect_error(
       states_sel(),
-      "Open one ready item from Across songs.",
+      "Open one ready item from Song list & import.",
       class = "shiny.silent.error"
     )
     expect_error(
       trans_sel(),
-      "Open one ready item from Across songs.",
+      "Open one ready item from Song list & import.",
       class = "shiny.silent.error"
     )
 
@@ -574,4 +605,159 @@ test_that("an unopened collection halts Modules 1 and 2, and a ready item downlo
     expect_true(any(grepl("states.csv$", listed$Name)))
     expect_true(any(grepl("transitions.csv$", listed$Name)))
   })
+})
+
+test_that("a saved collection ZIP imports in a fresh session with the same ids and groups", {
+  root <- file.path(tempdir(), "subset-export-source")
+  unlink(root, recursive = TRUE)
+  build_prepared_collection(root)
+  options(midi_symmetry.test_collection_dir = root)
+  on.exit(options(midi_symmetry.test_collection_dir = NULL), add = TRUE)
+
+  zip_path <- NULL
+  testServer(server, {
+    session$setInputs(
+      data_source = "collection",
+      cmp_dataset = "collection",
+      cmp_preset = "distribution",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      cmp_group_a = "Takes",
+      cmp_group_b = "Alts",
+      cmp_query = ""
+    )
+    session$flushReact()
+    session$flushReact()
+    ids <- collection_api$inspect_choices()
+    expect_true(all(c("take_a", "take_b", "alt_c") %in% ids))
+    session$setInputs(cmp_inspect = c("take_a", "alt_c"))
+    session$flushReact()
+    stable <- file.path(tempdir(), "saved-subset-keep.zip")
+    file.copy(output$cmp_export, stable, overwrite = TRUE)
+    zip_path <<- stable
+  })
+  expect_true(file.exists(zip_path))
+  listed <- utils::unzip(zip_path, list = TRUE)$Name
+  expect_true("question.csv" %in% listed)
+  expect_true("collection_manifest.json" %in% listed)
+
+  options(midi_symmetry.test_collection_dir = NULL)
+  info <- file.info(zip_path)
+  testServer(server, {
+    session$setInputs(
+      collection_zip = data.frame(
+        name = "saved-subset.zip",
+        size = info$size,
+        type = "application/zip",
+        datapath = zip_path,
+        stringsAsFactors = FALSE
+      ),
+      data_source = "collection",
+      cmp_dataset = "collection"
+    )
+    session$flushReact()
+    session$setInputs(
+      collection_zip = data.frame(
+        name = "saved-subset.zip",
+        size = info$size,
+        type = "application/zip",
+        datapath = zip_path,
+        stringsAsFactors = FALSE
+      )
+    )
+    session$flushReact()
+    report <- collection_api$collection_state$report
+    expect_true(isTRUE(report$ok))
+    ready <- Filter(function(item) isTRUE(item$ready), report$items)
+    got <- vapply(ready, function(item) item$item_id, character(1))
+    groups <- vapply(ready, function(item) item$group, character(1))
+    expect_equal(sort(got), c("alt_c", "take_a"))
+    names(groups) <- got
+    expect_equal(unname(groups[c("take_a", "alt_c")]), c("Takes", "Alts"))
+  })
+})
+
+zip_file_input <- function(path) {
+  info <- file.info(path)
+  data.frame(
+    name = basename(path),
+    size = info$size,
+    type = "application/zip",
+    datapath = path,
+    stringsAsFactors = FALSE
+  )
+}
+
+ready_id_group <- function(report) {
+  ready <- Filter(function(item) isTRUE(item$ready), report$items)
+  ids <- vapply(ready, function(item) as.character(item$item_id), character(1))
+  groups <- vapply(ready, function(item) as.character(item$group), character(1))
+  names(groups) <- ids
+  list(ids = ids, groups = groups)
+}
+
+test_that("grouped and ungrouped ZIPs import, an invalid ZIP stays readable, and an export reimports", {
+  grouped <- file.path(shiny_dir, "data", "collections", "grouped-demo.zip")
+  ungrouped <- file.path(shiny_dir, "data", "collections", "ungrouped-demo.zip")
+  invalid <- file.path(shiny_dir, "..", "examples", "collections", "invalid-import.zip")
+  skip_if(!file.exists(grouped) || !file.exists(ungrouped) || !file.exists(invalid), "demo ZIPs are outside this checkout")
+  grouped <- normalizePath(grouped, mustWork = TRUE)
+  ungrouped <- normalizePath(ungrouped, mustWork = TRUE)
+  invalid <- normalizePath(invalid, mustWork = TRUE)
+
+  import_zip <- function(path) {
+    report <- NULL
+    status <- NULL
+    first <- zip_file_input(path)
+    second <- first
+    second$name <- paste0("again-", first$name)
+    testServer(server, {
+      session$flushReact()
+      session$setInputs(collection_zip = first, data_source = "collection", cmp_dataset = "collection")
+      session$flushReact()
+      session$setInputs(collection_zip = second)
+      session$flushReact()
+      session$flushReact()
+      report <<- collection_api$collection_state$report
+      status <<- paste(as.character(output$collection_import_status), collapse = "\n")
+    })
+    list(report = report, status = status)
+  }
+
+  grouped_in <- import_zip(grouped)
+  grouped_ready <- ready_id_group(grouped_in$report)
+  expect_true(any(grepl("^sample-", grouped_ready$ids)))
+  expect_true(any(grepl("^maestro-", grouped_ready$ids)))
+  expect_true("Example" %in% unname(grouped_ready$groups))
+  expect_true("Piano" %in% unname(grouped_ready$groups))
+  expect_false(any(grepl("^not-midi", grouped_ready$ids)))
+
+  ungrouped_in <- import_zip(ungrouped)
+  ungrouped_ready <- ready_id_group(ungrouped_in$report)
+  expect_true(length(ungrouped_ready$ids) >= 1L)
+  expect_false(any(ungrouped_ready$groups %in% c("Example", "Piano"), na.rm = TRUE))
+
+  invalid_in <- import_zip(invalid)
+  expect_false(isTRUE(invalid_in$report$ok))
+  expect_match(invalid_in$status, "must not contain", fixed = TRUE)
+  expect_false(grepl("Error in", invalid_in$status, fixed = TRUE))
+
+  exported <- NULL
+  testServer(server, {
+    session$setInputs(saved_analysis = grouped, data_source = "collection", cmp_dataset = "collection", cmp_query = "")
+    session$flushReact()
+    session$setInputs(saved_analysis = grouped)
+    session$flushReact()
+    session$flushReact()
+    ids <- collection_api$inspect_choices()
+    session$setInputs(cmp_inspect = ids)
+    session$flushReact()
+    stable <- file.path(tempdir(), "grouped-export-keep.zip")
+    file.copy(output$cmp_export, stable, overwrite = TRUE)
+    exported <<- stable
+  })
+  expect_true(file.exists(exported))
+  again <- import_zip(exported)
+  again_ready <- ready_id_group(again$report)
+  expect_equal(sort(again_ready$ids), sort(grouped_ready$ids))
+  expect_equal(again_ready$groups[sort(names(again_ready$groups))], grouped_ready$groups[sort(names(grouped_ready$groups))])
 })

@@ -66,7 +66,7 @@ local({
 
   stopifnot(grepl("system2", paste(deparse(run_state_export), collapse = "\n"), fixed = TRUE))
   stopifnot(grepl("current Shiny session", researcher_privacy_note(), fixed = TRUE))
-  stopifnot(any(grepl("one uploaded MIDI", researcher_limitations(), ignore.case = TRUE)))
+  stopifnot(any(grepl("\\.mid and \\.midi", researcher_limitations(), ignore.case = TRUE)))
   base_stats <- structural_association(
     analysis$songs, "rhythmic_rotational_symmetry", "pitch_transpositional_symmetry"
   )
@@ -88,27 +88,29 @@ local({
   stopifnot(grepl("Built-in examples", paste(as.character(ui), collapse = "\n"), fixed = TRUE))
   stopifnot(grepl("Uploaded MIDI", paste(as.character(ui), collapse = "\n"), fixed = TRUE))
 
-  bin <- Sys.which("midi-symmetry")
-  if (nzchar(bin)) {
-    sample <- normalizePath(file.path(getwd(), "..", "samples", "symmetric.mid"), mustWork = FALSE)
-    if (!file.exists(sample)) {
-      sample <- normalizePath(file.path(getwd(), "samples", "symmetric.mid"), mustWork = FALSE)
-    }
-    if (file.exists(sample)) {
-      out <- tempfile("smoke-state-export-")
-      dir.create(out)
-      exported <- run_state_export(sample, out, "symmetric", "symmetric.mid")
-      if (!isTRUE(exported$ok)) {
-        message("smoke upload failed: ", exported$message)
-      }
-      stopifnot(isTRUE(exported$ok))
-      stopifnot(nrow(exported$bundle$states) == 8)
-      stopifnot(nrow(exported$bundle$song) == 1)
-      unlink(out, recursive = TRUE)
-      cat("smoke upload: state-export ok for samples/symmetric.mid\n")
-    }
+  engine_root <- vendored_engine_dir()
+  sample <- if (!is.null(engine_root)) {
+    file.path(engine_root, "midi_symmetry", "samples", "symmetric.mid")
   } else {
-    cat("smoke note: midi-symmetry was not on PATH; the upload CLI was not executed.\n")
+    ""
+  }
+  if (!file.exists(sample)) {
+    sample <- normalizePath(file.path(getwd(), "..", "samples", "symmetric.mid"), mustWork = FALSE)
+  }
+  if (!is.null(engine_python()) && file.exists(sample)) {
+    out <- tempfile("smoke-state-export-")
+    dir.create(out)
+    exported <- run_state_export(sample, out, "symmetric", "symmetric.mid")
+    if (!isTRUE(exported$ok)) {
+      message("smoke upload failed: ", exported$message)
+    }
+    stopifnot(isTRUE(exported$ok))
+    stopifnot(nrow(exported$bundle$states) == 8)
+    stopifnot(nrow(exported$bundle$song) == 1)
+    unlink(out, recursive = TRUE)
+    cat("smoke upload: state-export ok for the vendored engine\n")
+  } else {
+    cat("smoke note: Python or the vendored sample was not available; the upload CLI was not executed.\n")
   }
 
   cat(sprintf(

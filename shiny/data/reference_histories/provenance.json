@@ -1,0 +1,18 @@
+{
+  "product": "reference state and transition histories",
+  "engine": "midi_symmetry.state_export.export_one_midi",
+  "engine_version": "0.8.0",
+  "git_commit": "4e2fbcfc231f2d73cf3d03d183569655af6c97fa",
+  "created_utc": "2026-12-08T02:54:09Z",
+  "lmd_source": "http://hog.ee.columbia.edu/craffel/lmd/lmd_matched.tar.gz",
+  "lmd_archive": "lmd_matched.tar.gz",
+  "n_track_assignments": 2481,
+  "n_distinct_midi_hashes": 2307,
+  "n_processed_hashes": 2307,
+  "n_failed_hashes": 0,
+  "n_failed_track_assignments": 0,
+  "n_state_rows": 19848,
+  "n_transition_rows": 19848,
+  "n_windows": 8,
+  "note": "One engine run per distinct MIDI hash. Rows are copied onto every MSD track assignment that shares that hash. windows.csv remains the older production-window product."
+}

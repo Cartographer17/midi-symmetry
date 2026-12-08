@@ -37,7 +37,9 @@ dt_bootstrap5_dep <- htmltools::htmlDependency(
 )
 
 ui <- page_navbar(
+  id = "main_nav",
   title = "midi-symmetry",
+  selected = "Song list & import",
   theme = theme,
   header = tagList(
     htmltools::attachDependencies(
@@ -46,22 +48,24 @@ ui <- page_navbar(
         tags$link(rel = "stylesheet", type = "text/css", href = "custom.css")
       ),
       list(global_shim_dep, dt_bootstrap5_dep)
-    ),
-    researcher_source_ui()
+    )
   ),
   fillable = FALSE,
-  nav_panel("Overview", overview_tab_ui(analysis)),
-  # Module 1 — Local Symmetry Explorer: "What mathematical structure is present here?"
-  nav_panel("Symmetry state", state_tab_ui(analysis)),
-  # Module 2 — Symmetry Dynamics Explorer: "How does structure evolve through the song?"
-  nav_panel("Transitions", transitions_tab_ui(analysis)),
-  # Module 3 — Across-Song Relationship Explorer: "What patterns and relationships appear across many songs?"
-  nav_panel("Across songs", structural_tab_ui(analysis)),
-  nav_panel("Validation", verdicts_tab_ui(analysis)),
-  nav_panel("Algorithms", algorithms_tab_ui()),
-  nav_panel("Scores", scores_tab_ui()),
+  nav_panel("Song list & import", structural_tab_ui(analysis)),
+  # Occupation analysis is the Symmetry state timeline for the selected song.
+  # Older corpus studies (Legacy Part 1) stay under the User guide.
+  nav_panel("Occupation analysis", song_history_ui(analysis)),
+  nav_panel("Continuation analysis", continuation_ui(analysis)),
+  nav_panel("Transform results", transform_results_ui(analysis)),
+  nav_panel("Analyzer kit", analyzer_section_ui(analysis)),
+  nav_panel("Combined data viewer", combined_viewer_ui()),
   nav_menu(
-    "Legacy Part 1",
+    "User guide",
+    nav_panel("Demo path", user_guide_ui()),
+    nav_panel("Overview", overview_tab_ui(analysis)),
+    nav_panel("Validation", verdicts_tab_ui(analysis)),
+    nav_panel("Algorithms", algorithms_tab_ui()),
+    nav_panel("Scores", scores_tab_ui()),
     nav_panel("Data / popularity", data_tab_ui(analysis)),
     nav_panel("Popularity analysis", layout_sidebar(
       sidebar = sidebar(
@@ -107,10 +111,32 @@ empty_plot <- function(msg) {
 }
 
 server <- function(input, output, session) {
+  tryCatch(check_engine_once(), error = function(e) message("unavailable: ", conditionMessage(e)))
   upload_api <- register_researcher_upload(input, output, session)
   using_upload <- upload_api$using_upload
   upload_state <- upload_api$upload_state
   collection_api <- register_collection(input, output, session, analysis)
+
+  observeEvent(input$go_continuation, {
+    updateNavbarPage(session, "main_nav", selected = "Continuation analysis")
+  }, ignoreInit = TRUE)
+  observeEvent(input$go_song_history, {
+    updateNavbarPage(session, "main_nav", selected = "Occupation analysis")
+  }, ignoreInit = TRUE)
+
+  output$window_detail_reading <- renderUI({
+    if (identical(collection_api$collection_state$history_focus, "trajectory")) {
+      rows <- collection_api$collection_state$trajectory
+      n_flag <- if (is.null(rows) || !nrow(rows) || !"onset_note" %in% names(rows)) 0L else sum(grepl("without supporting", rows$onset_note))
+      return(p(sprintf("%s windows have a symmetry reading without supporting note onsets.", n_flag)))
+    }
+    st <- window_state()
+    if (is.null(st) || !nrow(st)) return(p("Select a window in Song history. That window stays selected here."))
+    p(sprintf(
+      "Window %s of the open piece. The Song history timeline uses this same window.",
+      selected_window_index()
+    ))
+  })
 
   cors_active <- reactive({
     if (identical(input$unit, "midi") && nrow(analysis$correlations_midi) > 0) {
@@ -301,9 +327,22 @@ server <- function(input, output, session) {
     tags$ul(c(extra, items))
   })
 
+  output$window_kpis <- renderUI({
+    windows <- reference_windows()
+    if (is.null(windows) || !nrow(windows)) {
+      return(p(class = "caveat", "No window table is bundled."))
+    }
+    bslib::layout_column_wrap(
+      width = 1 / 3,
+      kpi_card("Windows loaded", nrow(windows)),
+      kpi_card("Unique files", length(unique(windows$midi_md5))),
+      kpi_card("Mean B_t", sprintf("%.3f", mean(windows$contextual_breaking, na.rm = TRUE)))
+    )
+  })
+
   output$window_table <- DT::renderDT({
-    req(analysis$windows)
-    show <- analysis$windows
+    show <- reference_windows()
+    shiny::validate(shiny::need(!is.null(show) && nrow(show) > 0, "No window table is bundled."))
     keep <- intersect(
       c(
         "msd_track_id", "midi_md5", "window_index", "start_time", "end_time",
@@ -348,15 +387,29 @@ server <- function(input, output, session) {
     }
   }, ignoreInit = TRUE)
 
+  opened_collection_active <- reactive({
+    st <- collection_api$collection_state
+    isTRUE(st$opened) &&
+      identical(st$history_focus, "states") &&
+      !is.null(st$states) &&
+      nrow(st$states) > 0 &&
+      !identical(input$data_source, "builtin") &&
+      !identical(input$data_source, "upload")
+  })
+
   active_states <- reactive({
     if (isTRUE(using_upload())) return(upload_state$states)
-    if (isTRUE(collection_api$using_item())) return(collection_api$collection_state$states)
+    if (isTRUE(opened_collection_active()) || isTRUE(collection_api$using_item())) {
+      return(collection_api$collection_state$states)
+    }
     analysis$validation$states
   })
 
   active_transitions <- reactive({
     if (isTRUE(using_upload())) return(upload_state$transitions)
-    if (isTRUE(collection_api$using_item())) return(collection_api$collection_state$transitions)
+    if (isTRUE(opened_collection_active()) || isTRUE(collection_api$using_item())) {
+      return(collection_api$collection_state$transitions)
+    }
     analysis$validation$transitions
   })
 
@@ -367,8 +420,8 @@ server <- function(input, output, session) {
       if (is.null(id) || !nzchar(id)) return(NA_character_)
       return(as.character(id))
     }
-    if (identical(input$data_source, "collection")) {
-      if (!isTRUE(collection_api$using_item())) return(NA_character_)
+    if (identical(input$data_source, "collection") || isTRUE(opened_collection_active())) {
+      if (!isTRUE(collection_api$collection_state$opened)) return(NA_character_)
       id <- collection_api$collection_state$song_id
       if (is.null(id) || !nzchar(id)) return(NA_character_)
       return(as.character(id))
@@ -383,17 +436,19 @@ server <- function(input, output, session) {
     if (!is.null(upload_state$message) && nzchar(upload_state$message)) {
       return(upload_state$message)
     }
-    "Choose one .mid or .midi file."
+    "Choose one or more .mid or .midi files."
   })
 
   prepared_waiting_message <- reactive({
     if (!is.null(collection_api$collection_state$open_message) && nzchar(collection_api$collection_state$open_message)) {
       return(collection_api$collection_state$open_message)
     }
-    "Open one ready item from Across songs."
+    "Open one ready item from Song list & import."
   })
 
   states_sel <- reactive({
+    collection_api$collection_state$generation
+    collection_api$collection_state$opened_item_id
     if (identical(input$data_source, "upload") && !isTRUE(using_upload())) {
       shiny::validate(shiny::need(FALSE, upload_waiting_message()))
     }
@@ -494,7 +549,7 @@ server <- function(input, output, session) {
       ))
     }
     if (identical(input$data_source, "collection")) {
-      return(p("Open one ready item from Across songs."))
+      return(p("Open one ready item from Song list & import."))
     }
     NULL
   })
@@ -521,7 +576,7 @@ server <- function(input, output, session) {
       ))
     }
     if (identical(input$data_source, "collection")) {
-      return(p("Open one ready item from Across songs."))
+      return(p("Open one ready item from Song list & import."))
     }
     NULL
   })
@@ -776,7 +831,7 @@ server <- function(input, output, session) {
   structural_stats <- reactive({
     req(input$struct_x, input$struct_y)
     corpus_association_ignoring_overlay(
-      structural_frame(),
+      collection_api$analyzer_rows(),
       if (isTRUE(using_upload())) upload_state$song else NULL,
       input$struct_x,
       input$struct_y
@@ -791,7 +846,7 @@ server <- function(input, output, session) {
     s <- structural_stats()
     tagList(
       tags$ul(
-        tags$li(sprintf("N = %s finite corpus pairs.", s$n)),
+        tags$li(sprintf("Scope: active filters. N = %s finite pairs.", s$n)),
         tags$li(HTML(sprintf("Pearson <em>r</em> = %s.", fmt_num(s$pearson)))),
         tags$li(HTML(sprintf("Spearman ρ = %s.", fmt_num(s$spearman))))
       ),
@@ -838,7 +893,8 @@ server <- function(input, output, session) {
 
   output$struct_scatter <- renderPlotly({
     req(input$struct_x, input$struct_y)
-    pts <- structural_points(structural_frame(), input$struct_x, input$struct_y)
+    plotted <- tryCatch({
+    pts <- structural_points(collection_api$analyzer_rows(), input$struct_x, input$struct_y)
     if (nrow(pts) < 3) return(empty_plot("Not enough finite pairs for this structural pair"))
     bits <- rep("", nrow(pts))
     add_bit <- function(acc, values) {
@@ -878,6 +934,7 @@ server <- function(input, output, session) {
       }
     }
     ggplotly(p, tooltip = "text") %>% layout(margin = list(t = 24))
+    }, error = function(e) empty_plot("This comparison could not be drawn."))
   })
 
   output$overview_verdicts <- renderUI({

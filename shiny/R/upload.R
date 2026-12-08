@@ -2,10 +2,19 @@
 # These functions load tables produced by `midi-symmetry state-export`.
 # They do not rescore, re-threshold, or rewrite Step 10 / Step 11 fields.
 #
-# Python assumption: the Shiny process runs `midi-symmetry` (from
-# `pip install -e .`) or `python3 -m midi_symmetry` when that console script
-# is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
-# verified locally. Cloud deployment is not claimed.
+# Python assumption: the app runs `python3 -m midi_symmetry` (or `python` if
+# `python3` is absent) with PYTHONPATH set to shiny/engine and
+# shiny/engine/_vendor. The vendor folder holds mido and packaging, so the
+# hosted app does not need pip. MIDI_SYMMETRY_BIN overrides the executable.
+
+HOSTED_MIDI_ENABLED <- TRUE
+
+hosted_midi_enabled <- function() {
+  isTRUE(HOSTED_MIDI_ENABLED)
+}
+
+MIDI_UPLOAD_MAX_BYTES <- 8L * 1024L * 1024L
+MIDI_UPLOAD_MAX_FILES <- 20L
 
 running_on_shinyapps <- function() {
   if (isTRUE(getOption("midi_symmetry.on_shinyapps", FALSE))) return(TRUE)
@@ -28,7 +37,7 @@ researcher_privacy_note <- function() {
 
 researcher_limitations <- function() {
   c(
-    "This MVP supports one uploaded MIDI at a time.",
+    "MIDI upload accepts .mid and .midi files, up to 20 files and 8 MB each.",
     "Local analysis uses 8 equal-time windows of that item's own note span. Eight is the analyzer setting, not an optimality claim.",
     "The current parser exposes one beats_per_bar value for the performance. Changing time signatures are not modeled as a time-varying meter in this MVP.",
     "No listener or perceptual validation is implied. The 23/23 synthetic oracle is not a perceptual-validation claim.",
@@ -37,7 +46,7 @@ researcher_limitations <- function() {
     "The Module 3 overlay compares the uploaded structural summary with the existing corpus. It does not turn the uploaded file into a corpus member, and the corpus is not a normative population.",
     "A prepared collection ZIP imports per-item analysis. It is not a single combined song.csv.",
     "Live audio transcription is off in this app. An installed transcription package does not enable it.",
-    "The one-file MIDI upload calls a local Python command and was verified locally. A standard shinyapps.io process does not provide that command."
+    "Each uploaded MIDI is analyzed by the same Python engine as a prepared collection. Audio is not processed on the hosted app."
   )
 }
 
@@ -60,31 +69,26 @@ researcher_source_ui <- function() {
       p(
         class = "upload-note mb-2",
         "Built-in examples are the committed timelines and the 2,481-row corpus. ",
-        "Uploaded MIDI applies to Symmetry state, Transitions, and Across songs."
+        "Uploaded MIDI applies to Occupation analysis, Continuation analysis, and the song list."
       ),
       conditionalPanel(
-        condition = "input.data_source == 'upload' && !output.on_shinyapps",
+        condition = "input.data_source == 'upload'",
         fileInput(
           "midi_file",
-          "One MIDI file (.mid or .midi)",
+          "MIDI files (.mid or .midi)",
           accept = c(".mid", ".midi", "audio/midi", "audio/x-midi"),
-          multiple = FALSE
+          multiple = TRUE
         ),
+        p(class = "upload-note", "Choose one or more .mid or .midi files. This app does not process audio."),
+        uiOutput("engine_availability_note"),
         p(class = "upload-note", researcher_privacy_note()),
         uiOutput("upload_status"),
+        uiOutput("midi_batch_status"),
         uiOutput("download_panel"),
         tags$details(
           class = "upload-limits",
           tags$summary("Upload assumptions and limitations"),
           tags$ul(lapply(researcher_limitations(), tags$li))
-        )
-      ),
-      conditionalPanel(
-        condition = "input.data_source == 'upload' && output.on_shinyapps",
-        p(
-          class = "upload-note",
-          "This hosted app does not analyze one MIDI file on the server. ",
-          "Import a prepared collection ZIP instead. Live audio transcription stays off."
         )
       ),
       conditionalPanel(
@@ -131,15 +135,18 @@ upload_point_label <- function(display_name) {
 }
 
 validate_midi_upload <- function(datapath, filename) {
-  if (!is.null(filename) && length(filename) > 1) {
-    return("This MVP accepts one MIDI file at a time.")
-  }
   ext <- tolower(tools::file_ext(if (is.null(filename) || !length(filename)) "" else filename[[1]]))
   if (!nzchar(ext) || !ext %in% c("mid", "midi")) {
-    return("This MVP accepts one .mid or .midi file.")
+    return("This app processes .mid and .midi files. It does not process audio.")
+  }
+  if (!is.null(datapath) && length(datapath) == 1 && file.exists(datapath[[1]])) {
+    info <- file.info(datapath[[1]])
+    if (is.finite(info$size) && info$size > MIDI_UPLOAD_MAX_BYTES) {
+      return("This MIDI is larger than 8 MB.")
+    }
   }
   if (is.null(datapath) || length(datapath) != 1 || !nzchar(as.character(datapath[[1]]))) {
-    return("Choose one .mid or .midi file.")
+    return("Choose a .mid or .midi file.")
   }
   if (!file.exists(datapath[[1]])) {
     return("The uploaded file is not available. Choose it again.")
@@ -147,37 +154,126 @@ validate_midi_upload <- function(datapath, filename) {
   NULL
 }
 
-friendly_python_error <- function(text) {
+python_output_lines <- function(text) {
   raw <- paste(as.character(text), collapse = "\n")
   lines <- strsplit(raw, "\n", fixed = TRUE)[[1]]
   lines <- trimws(lines)
-  lines <- lines[nzchar(lines)]
-  err <- lines[grepl("^error:", lines, ignore.case = TRUE)]
-  if (length(err)) {
-    msg <- sub("^[Ee]rror:\\s*", "", err[[length(err)]])
-    msg <- trimws(msg)
-    if (nzchar(msg)) return(msg)
+  lines[nzchar(lines)]
+}
+
+python_exception_line <- function(text) {
+  lines <- python_output_lines(text)
+  if (!length(lines)) return("the engine failed to import.")
+  lines[[length(lines)]]
+}
+
+friendly_python_error <- function(text) {
+  python_exception_line(text)
+}
+
+vendored_engine_dir <- function() {
+  here <- normalizePath(getwd(), mustWork = FALSE)
+  for (step in seq_len(4)) {
+    direct <- file.path(here, "engine", "midi_symmetry", "__main__.py")
+    nested <- file.path(here, "shiny", "engine", "midi_symmetry", "__main__.py")
+    if (file.exists(direct)) return(normalizePath(file.path(here, "engine"), mustWork = TRUE))
+    if (file.exists(nested)) return(normalizePath(file.path(here, "shiny", "engine"), mustWork = TRUE))
+    parent <- dirname(here)
+    if (identical(parent, here)) break
+    here <- parent
   }
-  kept <- lines[!grepl("Traceback|File \"|^Error", lines)]
-  if (!length(kept)) {
-    return("The MIDI file could not be analyzed.")
-  }
-  paste(utils::head(kept, 2), collapse = " ")
+  NULL
+}
+
+engine_python <- function() {
+  py <- Sys.which("python3")
+  if (!nzchar(py)) py <- Sys.which("python")
+  if (!nzchar(py)) return(NULL)
+  unname(py)
+}
+
+engine_pythonpath <- function(root = vendored_engine_dir()) {
+  if (is.null(root) || !nzchar(root)) return(NULL)
+  vendor <- file.path(root, "_vendor")
+  parts <- c(root)
+  if (dir.exists(vendor)) parts <- c(parts, vendor)
+  paste(normalizePath(parts, mustWork = TRUE), collapse = .Platform$path.sep)
 }
 
 midi_symmetry_command <- function() {
   override <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = "")
   if (nzchar(override)) {
-    return(list(cmd = override, prefix = character()))
+    return(list(cmd = override, prefix = character(), pythonpath = NULL))
   }
-  found <- Sys.which("midi-symmetry")
-  if (nzchar(found)) {
-    return(list(cmd = unname(found), prefix = character()))
+  py <- engine_python()
+  if (is.null(py)) return(NULL)
+  list(cmd = py, prefix = c("-m", "midi_symmetry"), pythonpath = engine_pythonpath())
+}
+
+engine_status <- new.env(parent = emptyenv())
+
+engine_unavailable_message <- function(reason) {
+  reason <- trimws(paste(as.character(reason %||% ""), collapse = " "))
+  if (!nzchar(reason)) reason <- "the engine did not start."
+  paste0("MIDI processing unavailable on this server: ", reason)
+}
+
+log_engine_status <- function() {
+  if (isTRUE(engine_status$ok) && nzchar(engine_status$startup_line %||% "")) {
+    message(engine_status$startup_line)
+  } else {
+    message("unavailable: ", engine_status$reason %||% "the engine did not start.")
+    tb <- engine_status$traceback %||% ""
+    if (nzchar(tb) && !identical(tb, engine_status$reason)) message(tb)
   }
-  py <- Sys.which("python3")
-  if (!nzchar(py)) py <- Sys.which("python")
-  if (!nzchar(py)) return(NULL)
-  list(cmd = unname(py), prefix = c("-m", "midi_symmetry"))
+  engine_status
+}
+
+check_engine_once <- function() {
+  if (isTRUE(engine_status$checked)) return(engine_status)
+  engine_status$checked <- TRUE
+  engine_status$ok <- FALSE
+  engine_status$reason <- NULL
+  engine_status$startup_line <- NULL
+  engine_status$traceback <- NULL
+  py <- tryCatch(engine_python(), error = function(e) NULL)
+  pythonpath <- tryCatch(engine_pythonpath(), error = function(e) NULL)
+  if (is.null(py) || !nzchar(py)) {
+    engine_status$reason <- "Python was not found."
+    return(log_engine_status())
+  }
+  if (is.null(pythonpath) || !nzchar(pythonpath)) {
+    engine_status$reason <- "the vendored engine folder is missing."
+    return(log_engine_status())
+  }
+  probe_code <- paste(
+    "import sys, importlib.metadata as md, midi_symmetry, mido",
+    "print(\"MIDI engine available: python %d.%d, mido %s\" % (sys.version_info[0], sys.version_info[1], md.version(\"mido\")))",
+    sep = "; "
+  )
+  probe <- tryCatch(
+    system2(
+      py,
+      c("-c", shQuote(probe_code)),
+      stdout = TRUE,
+      stderr = TRUE,
+      env = paste0("PYTHONPATH=", shQuote(pythonpath))
+    ),
+    error = function(e) structure(conditionMessage(e), status = 1L)
+  )
+  code <- attr(probe, "status")
+  if (is.null(code)) code <- 0L
+  lines <- trimws(as.character(probe))
+  lines <- lines[nzchar(lines)]
+  ready <- lines[grepl("^MIDI engine available: python ", lines)]
+  if (!identical(as.integer(code), 0L) || !length(ready)) {
+    engine_status$reason <- python_exception_line(probe)
+    engine_status$traceback <- paste(python_output_lines(probe), collapse = "\n")
+    return(log_engine_status())
+  }
+  engine_status$ok <- TRUE
+  engine_status$startup_line <- ready[[1]]
+  log_engine_status()
 }
 
 # system2() quotes only the executable, then joins args with spaces.
@@ -200,20 +296,17 @@ state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name)
 run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   spec <- midi_symmetry_command()
   if (is.null(spec)) {
-    return(list(
-      ok = FALSE,
-      message = paste(
-        "The midi-symmetry command was not found.",
-        "Install the Python package in the environment that runs this app (pip install -e .).",
-        "This app was verified locally only."
-      )
-    ))
+    return(list(ok = FALSE, message = engine_unavailable_message("Python was not found.")))
+  }
+  if (is.null(spec$pythonpath) && !nzchar(Sys.getenv("MIDI_SYMMETRY_BIN", unset = ""))) {
+    return(list(ok = FALSE, message = engine_unavailable_message("the vendored engine folder is missing.")))
   }
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   args <- state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name)
+  env <- if (!is.null(spec$pythonpath)) paste0("PYTHONPATH=", shQuote(spec$pythonpath)) else NULL
   out <- tryCatch(
     suppressWarnings(
-      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE)
+      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE, env = env)
     ),
     error = function(e) {
       structure(
@@ -225,6 +318,8 @@ run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   status <- attr(out, "status")
   if (is.null(status)) status <- 0L
   if (!identical(as.integer(status), 0L)) {
+    full <- paste(python_output_lines(out), collapse = "\n")
+    if (nzchar(full)) message(full)
     return(list(ok = FALSE, message = friendly_python_error(out)))
   }
   bundle <- load_researcher_bundle(out_dir)
@@ -454,6 +549,76 @@ uploaded_summary_card <- function(song, display_name, x = NULL, y = NULL) {
   )
 }
 
+import_midi_batch <- function(info, session_dir, upload_state) {
+  if (nrow(info) > MIDI_UPLOAD_MAX_FILES) {
+    upload_state$midi_batch_lines <- sprintf("Choose at most %d MIDI files.", MIDI_UPLOAD_MAX_FILES)
+    return()
+  }
+  root <- file.path(session_dir, paste0("midi-batch-", as.integer(Sys.time())))
+  dir.create(root, recursive = TRUE, showWarnings = FALSE)
+  lines <- character()
+  items <- list()
+  for (i in seq_len(nrow(info))) {
+    name <- as.character(info$name[[i]])
+    path <- as.character(info$datapath[[i]])
+    upload_state$midi_batch_lines <- sprintf("Processing %d of %d: %s", i, nrow(info), name)
+    err <- validate_midi_upload(path, name)
+    item_id <- safe_song_id(name)
+    if (!is.null(err)) {
+      lines <- c(lines, sprintf("%s — Failed: %s", name, err))
+      next
+    }
+    dest <- file.path(root, item_id)
+    result <- run_state_export(path, dest, item_id, display_upload_name(name))
+    if (!isTRUE(result$ok)) {
+      lines <- c(lines, sprintf("%s — Failed: %s", name, result$message %||% "The MIDI file could not be analyzed."))
+      next
+    }
+    lines <- c(lines, sprintf("%s — Ready", name))
+    items[[length(items) + 1L]] <- list(
+      item_id = item_id,
+      display_name = display_upload_name(name),
+      directory = item_id
+    )
+  }
+  upload_state$midi_batch_lines <- paste(lines, collapse = "\n")
+  if (!length(items)) return()
+  manifest <- list(
+    collection_id = "session-midi",
+    items = lapply(items, function(item) {
+      list(
+        item_id = item$item_id,
+        source_id = item$item_id,
+        directory = item$directory,
+        status = "ok",
+        error = "",
+        display_name = item$display_name,
+        group = "Upload",
+        result_origin = "newly_processed",
+        timing_source = "supplied",
+        timing_note = "Uploaded MIDI. Analyzed for this session. No verified reference match.",
+        transcription_method = "",
+        transcription_version = "",
+        model_id = "",
+        input_kind = "midi",
+        attribution = "",
+        velocity_policy = "midi_velocity",
+        input_sha256 = "",
+        alignment_eligible = FALSE,
+        alignment_note = "No verified reference match"
+      )
+    })
+  )
+  jsonlite::write_json(
+    manifest,
+    file.path(root, "collection_manifest.json"),
+    auto_unbox = TRUE,
+    pretty = TRUE
+  )
+  handler <- getOption("midi_symmetry.import_collection", NULL)
+  if (is.function(handler)) handler(root)
+}
+
 register_researcher_upload <- function(input, output, session) {
   output$on_shinyapps <- reactive(running_on_shinyapps())
   outputOptions(output, "on_shinyapps", suspendWhenHidden = FALSE)
@@ -529,6 +694,10 @@ register_researcher_upload <- function(input, output, session) {
   observeEvent(input$midi_file, {
     info <- input$midi_file
     if (is.null(info)) return()
+    if (nrow(info) > 1) {
+      import_midi_batch(info, session_dir, upload_state)
+      return()
+    }
     updateRadioButtons(session, "data_source", selected = "upload")
     err <- validate_midi_upload(info$datapath, info$name)
     if (!is.null(err)) {
@@ -559,6 +728,28 @@ register_researcher_upload <- function(input, output, session) {
     identical(input$data_source, "upload") && identical(upload_state$status, "ok")
   })
 
+  output$engine_availability_note <- renderUI({
+    status <- tryCatch(check_engine_once(), error = function(e) {
+      list(ok = FALSE, reason = conditionMessage(e))
+    })
+    if (isTRUE(status$ok)) return(NULL)
+    p(
+      id = "midi-engine-status",
+      class = "caveat",
+      engine_unavailable_message(status$reason)
+    )
+  })
+
+  output$midi_batch_status <- renderUI({
+    text <- upload_state$midi_batch_lines
+    if (is.null(text) || !nzchar(text %||% "")) return(NULL)
+    tags$ul(
+      id = "midi-batch-status",
+      class = "upload-note",
+      lapply(strsplit(text, "\n", fixed = TRUE)[[1]], tags$li)
+    )
+  })
+
   output$upload_status <- renderUI({
     if (!identical(input$data_source, "upload")) return(NULL)
     if (identical(upload_state$status, "error")) {
@@ -581,7 +772,7 @@ register_researcher_upload <- function(input, output, session) {
         )
       ))
     }
-    p(class = "upload-note", "Choose one .mid or .midi file. Nothing is uploaded yet.")
+    p(class = "upload-note", "Choose one or more .mid or .midi files. Nothing is uploaded yet.")
   })
 
   output$download_panel <- renderUI({

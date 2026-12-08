@@ -21,23 +21,12 @@ context_tab_ui <- function(analysis) {
           " z = (R_s, P_s, R_b, P_b) is a projection for old plots. Mean F1 of this B_t as a section detector was 0.29 vs random 0.33.")
       )
     ),
-    if (is.null(analysis$windows) || nrow(analysis$windows) == 0) {
-      div(class = "caveat", p("No window table found. Run ", tags$code("midi-symmetry extract"), " and leave ", tags$code("analysis/features/windows.csv"), " in the repo."))
-    } else {
-      tagList(
-        bslib::layout_column_wrap(
-          width = 1 / 3,
-          kpi_card("Windows loaded", nrow(analysis$windows)),
-          kpi_card("Unique files", length(unique(analysis$windows$midi_md5))),
-          kpi_card("Mean B_t", sprintf("%.3f", mean(analysis$windows$contextual_breaking, na.rm = TRUE)))
-        ),
-        bslib::card(
-          class = "mt-3",
-          bslib::card_header("Window rows"),
-          bslib::card_body(DT::DTOutput("window_table"))
-        )
-      )
-    }
+    uiOutput("window_kpis"),
+    bslib::card(
+      class = "mt-3",
+      bslib::card_header("Window rows"),
+      bslib::card_body(DT::DTOutput("window_table"))
+    )
   )
 }
 

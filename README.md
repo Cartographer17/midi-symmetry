@@ -32,9 +32,11 @@ Each item is its own directory. The collection root is `collection_manifest.json
 
 In the Shiny app:
 
-Built-in examples, one uploaded MIDI, or a prepared collection ZIP → Symmetry state → Transitions → Across songs → downloads
+Built-in examples, one uploaded MIDI, or a prepared collection ZIP → Song list & import → Occupation analysis → Continuation analysis → Transform results → Analyzer kit → Combined data viewer
 
-Symmetry state asks what mathematical structure is present. Transitions asks how that structure evolves through the piece. Across songs compares the reference corpus or the imported collection. An uploaded song is an overlay on the reference scatter. It is not added to the corpus counts or correlations. Choosing pieces to inspect does not change the groups used for the median comparison. Details: [`shiny/README.md`](shiny/README.md).
+The default dataset is the reference corpus. It joins LMD-matched MIDI to MSD track and song identifiers, then to optional Taste Profile listening data and Tagtraum genre annotations. Structural scores are derived from the MIDI. The presentation describes an LMD-matched subset of 45,129 files. This app does not process that subset. The bundled sample is 2,481 scored MSD track assignments, 2,307 distinct MIDI hashes, and 29,748 older window observations in quarter-note beats. Tagtraum genre is present for 762 tracks, Taste Profile listening for 951, and song_hotttnesss for 1,306. A missing field is not matched in that source. Grouped and Ungrouped demos are prepared example collections for occupation, continuation, transform results, and transcription comparisons. They are not part of the four-source corpus.
+
+Song list & import is the catalogue. Occupation analysis and Continuation analysis show one opened song. Transform results shows that song's stored per-group series. Analyzer kit compares the selected songs with the active dataset. The song list does not follow the question. An uploaded song is an overlay on the reference scatter. It is not added to the corpus counts or correlations. Choosing songs to inspect does not change the groups used for the median comparison. Details: [`shiny/README.md`](shiny/README.md).
 
 Collection limits, timing assumptions, and the publish command are in [`docs/COLLECTION_WORKFLOW.md`](docs/COLLECTION_WORKFLOW.md). Supporting notes on the study design remain in `docs/`.
 

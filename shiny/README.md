@@ -5,7 +5,7 @@ Local researcher app for the symmetry-state measurements and the legacy 15-score
 The app has two data modes:
 
 1. **Built-in reference.** Committed example timelines, validation tables, and the scored corpus. The deployment copy is `data/songs.csv` and `data/validation/feature_correlations.csv` inside this directory. When the repository is checked out, the app prefers the research extract under `analysis/` and that extract matches the deployment copy.
-2. **One MIDI file,** analyzed for the current session with the local Python engine. Session tables are not written back into the committed corpus. This path needs Python on the machine that runs the app. A standard shinyapps.io process does not provide it.
+2. **MIDI files,** analyzed for the current session. The engine code is `engine/midi_symmetry` in this directory. The app runs it with `PYTHONPATH` pointing at `engine/`. Python and `mido` (from `requirements.txt`) have to be available. If they are not, the upload panel says so and the session stays up.
 3. **Prepared collection.** A ZIP of per-item analysis directories plus `collection_manifest.json`. The app checks that each ready item's song, state, transition, and manifest files refer to the same item. Live audio transcription is off.
 
 The app **does not download LMD**. It can be published to shinyapps.io. No live URL is recorded in this repository. After a successful publish the address has the form `https://ACCOUNT.shinyapps.io/APP_NAME/`. Until then that address is a placeholder.
@@ -22,7 +22,7 @@ The app **does not download LMD**. It can be published to shinyapps.io. No live 
 
 ## Run (from the repository root)
 
-Install the Python package in the same environment that launches Shiny (`pip install -e .`), then:
+Python 3 and `mido` need to be available (`pip install -r shiny/requirements.txt`). The app uses the engine copy in `shiny/engine/`, not an editable install. Then:
 
 ```r
 # once per machine
@@ -84,12 +84,14 @@ removed when the session ends. They are not a second committed corpus.
 
 ## Tabs
 
-**Symmetry state**
+The app opens on **Song list & import**. **Occupation analysis** and **Continuation analysis** show the opened song. **Transform results** shows that song's stored per-group `B_g,t = C·D` series. **Analyzer kit** asks one question about the active dataset and compares the selected songs with it. **Combined data viewer** exports the selection. The song list follows the dataset and the text filter, not the question.
+
+**User guide**
 
 1. **Overview** — occupy vs continuation, the three explorers, classification at a glance
-2. **Symmetry state** — Module 1, Local Symmetry Explorer (“What mathematical structure is present here?”). One timeline and one `window_index`.
-3. **Transitions** — Module 2, Symmetry Dynamics Explorer (“How does structure evolve through the song?”). Factorized occupy/continuation transitions, plus legacy `transition_type` labeled as compatibility.
-4. **Across songs** — Module 3, Across-Song Relationship Explorer (“What patterns and relationships appear across many songs?”). Structural scatter, separate from score × popularity.
+2. **Occupation analysis** — Module 1, Local Symmetry Explorer (“What mathematical structure is present here?”). One timeline and one `window_index`.
+3. **Continuation analysis** — Module 2, Symmetry Dynamics Explorer (“How does structure evolve through the song?”). Factorized occupy/continuation transitions, plus legacy `transition_type` labeled as compatibility.
+4. **Analyzer kit** — Module 3, Across-Song Relationship Explorer (“What patterns and relationships appear across many songs?”). Structural scatter, separate from score × popularity.
 5. **Validation** — CORE / USEFUL WITH CONDITIONS / EXPLORATORY / DROP-COMPAT from the findings excerpt
 6. **Algorithms** — necklace occupy, sequential T/I, renamed distributional PC metrics, `B_g,t = C·D`
 7. **Scores** — sequential 16–17 plus the 15 song-level scores with verdicts (`R_s`/`P_s` demoted)
@@ -97,7 +99,7 @@ removed when the session ends. They are not a second committed corpus.
 **Earlier corpus studies** (menu, with banners)
 
 8. **Data / popularity** — LMD × MSD join, sample N, popularity fields
-9. **Popularity analysis** — Pearson/Spearman, FDR, OLS; score × popularity only, separate from the Across songs scatter
+9. **Popularity analysis** — Pearson/Spearman, FDR, OLS; score × popularity only, separate from the Analyzer kit scatter
 10. **Windows (generic B_t)** — production mean-of-priors baseline, not a section detector
 11. **Studies A–I** — saved descriptive/correlation/genre/PCA tables
 
@@ -120,11 +122,10 @@ it into a session temporary directory and runs:
 midi-symmetry state-export INPUT.mid --out-dir DIR
 ```
 
-via `system2()` with separated arguments. The Python process is the
-`midi-symmetry` console script from `pip install -e .` in the same environment
-that runs Shiny. If that script is not on `PATH`, the app uses
-`python3 -m midi_symmetry`. Set `MIDI_SYMMETRY_BIN` to point at a specific
-executable. The original filename is only a display label.
+via `system2()` with separated arguments. The Python process is
+`python3 -m midi_symmetry` with `PYTHONPATH` set to `engine/` in this
+directory. `requirements.txt` lists the packages that process needs.
+`MIDI_SYMMETRY_BIN` overrides the executable. The original filename is only a display label.
 
 The command parses the file once and calls the existing `analyze_notes` and
 `analyze_state_series` (`n_windows = 8`, one `beats_per_bar` from the parse).

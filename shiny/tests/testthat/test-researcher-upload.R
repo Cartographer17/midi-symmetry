@@ -203,8 +203,8 @@ test_that("Module 3 overlay is separate from corpus N, r, and rho", {
 })
 
 test_that("invalid upload messages are useful and do not include a traceback", {
-  expect_match(validate_midi_upload(tempfile(), "notes.txt"), "one \\.mid or \\.midi file")
-  expect_match(validate_midi_upload(NULL, NULL), "one \\.mid or \\.midi file")
+  expect_match(validate_midi_upload(tempfile(), "notes.txt"), "does not process audio")
+  expect_match(validate_midi_upload(NULL, NULL), "does not process audio")
   missing <- tempfile()
   expect_match(validate_midi_upload(missing, "gone.mid"), "not available")
 
@@ -485,7 +485,7 @@ test_that("privacy note and limitations are visible in the upload UI", {
   priv_at <- regexpr(researcher_privacy_note(), html, fixed = TRUE)
   limits_at <- regexpr("Upload assumptions and limitations", html, fixed = TRUE)
   expect_true(priv_at[[1]] > 0 && limits_at[[1]] > priv_at[[1]])
-  expect_match(html, "one uploaded MIDI at a time", ignore.case = TRUE)
+  expect_match(html, "up to 20 files and 8 MB each", fixed = TRUE)
   expect_match(html, "8 equal-time windows", fixed = TRUE)
   expect_match(html, "beats_per_bar", fixed = TRUE)
   expect_match(html, "No listener or perceptual validation", fixed = TRUE)
@@ -495,12 +495,13 @@ test_that("privacy note and limitations are visible in the upload UI", {
   expect_match(html, "prepared collection ZIP", ignore.case = TRUE)
   expect_match(html, "Live audio transcription: off.", fixed = TRUE)
   expect_false(hosted_audio_enabled())
-  expect_match(html, "verified locally", fixed = TRUE)
+  expect_match(html, "Audio is not processed on the hosted app", fixed = TRUE)
+  expect_true(hosted_midi_enabled())
   state_html <- paste(as.character(state_tab_ui(analysis)), collapse = "\n")
   expect_match(state_html, "module1_upload_context", fixed = TRUE)
   expect_match(state_html, "Analysis source", fixed = TRUE)
   expect_match(state_html, "Example timeline", fixed = TRUE)
-  struct_html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
+  struct_html <- paste(as.character(analyzer_section_ui(analysis)), collapse = "\n")
   expect_match(struct_html, "uploaded_song_summary", fixed = TRUE)
   expect_match(struct_html, "Algebraic identities", fixed = TRUE)
   expect_match(struct_html, "struct_identity_warning", fixed = TRUE)
@@ -543,4 +544,66 @@ test_that("the local CLI export loads when midi-symmetry is installed", {
   expect_false(isTRUE(failed$ok))
   expect_false(grepl("Traceback", failed$message, fixed = TRUE))
   expect_match(failed$message, "MIDI")
+})
+
+test_that("two uploaded MIDI files stay distinct when each is opened", {
+  sym <- file.path(shiny_dir, "..", "samples", "symmetric.mid")
+  asym <- file.path(shiny_dir, "..", "samples", "asymmetric.mid")
+  skip_if(!file.exists(sym) || !file.exists(asym), "sample MIDI files are not available")
+  skip_if(is.null(midi_symmetry_command()), "the MIDI engine is not available")
+  sym <- normalizePath(sym)
+  asym <- normalizePath(asym)
+  bad <- tempfile(fileext = ".mid")
+  writeBin(charToRaw("not a midi file"), bad)
+  info <- data.frame(
+    name = c("symmetric.mid", "asymmetric.mid", "corrupt.mid"),
+    size = c(file.info(sym)$size, file.info(asym)$size, file.info(bad)$size),
+    type = "audio/midi",
+    datapath = c(sym, asym, bad),
+    stringsAsFactors = FALSE
+  )
+  score_at_zero <- function(frame) {
+    wins <- suppressWarnings(as.integer(frame$window_index))
+    as.numeric(frame$S_rotation[which(wins == 0L)[[1]]])
+  }
+  testServer(server, {
+    session$flushReact()
+    session$setInputs(midi_file = info)
+    session$flushReact()
+    session$flushReact()
+    status <- paste(as.character(output$midi_batch_status), collapse = "\n")
+    expect_match(status, "symmetric.mid — Ready", fixed = TRUE)
+    expect_match(status, "asymmetric.mid — Ready", fixed = TRUE)
+    expect_match(status, "corrupt.mid — Failed", fixed = TRUE)
+    expect_false(grepl("Traceback", status, fixed = TRUE))
+    session$setInputs(data_source = "collection", cmp_dataset = "collection")
+    session$flushReact()
+    rows <- collection_api$filtered_rows()
+    expect_equal(nrow(rows), 2L)
+    if ("song_hotttnesss" %in% names(rows)) {
+      expect_true(all(is.na(rows$song_hotttnesss)))
+    }
+    if ("genre" %in% names(rows)) {
+      expect_true(all(is.na(rows$genre) | !nzchar(rows$genre)))
+    }
+    open_one <- function(name) {
+      idx <- which(rows$display_name == name)[[1]]
+      session$setInputs(
+        question_table_rows_selected = idx,
+        question_table_row_last_clicked = idx
+      )
+      session$flushReact()
+      session$setInputs(cmp_open_history = idx)
+      session$flushReact()
+      session$flushReact()
+    }
+    open_one("symmetric.mid")
+    expect_identical(collection_api$collection_state$display_name, "symmetric.mid")
+    sym_score <- score_at_zero(states_sel())
+    open_one("asymmetric.mid")
+    expect_identical(collection_api$collection_state$display_name, "asymmetric.mid")
+    asym_score <- score_at_zero(states_sel())
+    expect_equal(sym_score, 0.857142857, tolerance = 1e-6)
+    expect_equal(asym_score, 0.55785124, tolerance = 1e-6)
+  })
 })

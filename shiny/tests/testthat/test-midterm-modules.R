@@ -192,15 +192,22 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
   )
   expect_equal(structural_numeric_columns(toy), "rhythmic_rotational_symmetry")
 
-  html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
-  expect_match(html, "Module 3")
-  expect_match(html, "What patterns and relationships appear across many songs?", fixed = TRUE)
+  html <- paste(as.character(analyzer_section_ui(analysis)), collapse = "\n")
+  list_html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
+  select_html <- function(id) {
+    hit <- regexpr(sprintf("id=\"%s\"[\\s\\S]*?</select>", id), html, perl = TRUE)
+    if (hit < 0) return("")
+    regmatches(html, hit)
+  }
+  expect_match(list_html, "Song list", fixed = TRUE)
   expect_match(html, "struct_x", fixed = TRUE)
   expect_match(html, "struct_y", fixed = TRUE)
   expect_match(html, "struct_scatter", fixed = TRUE)
-  expect_false(grepl("value=\"song_hotttnesss\"", html, fixed = TRUE))
-  expect_false(grepl("value=\"msd_track_id\"", html, fixed = TRUE))
-  expect_false(grepl("value=\"play_count\"", html, fixed = TRUE))
+  struct_html <- paste(select_html("struct_x"), select_html("struct_y"), select_html("cmp_measurement"))
+  expect_false(grepl("value=\"song_hotttnesss\"", struct_html, fixed = TRUE))
+  expect_false(grepl("value=\"msd_track_id\"", struct_html, fixed = TRUE))
+  expect_false(grepl("value=\"play_count\"", struct_html, fixed = TRUE))
+  expect_true(grepl("value=\"play_count\"", select_html("adjust_x"), fixed = TRUE))
   expect_true(grepl("value=\"R_b\"", html, fixed = TRUE))
   expect_true(grepl("value=\"rhythmic_rotational_symmetry\"", html, fixed = TRUE))
 
@@ -214,8 +221,8 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
   expect_match(note, "1133", fixed = TRUE)
   expect_match(note, "not a supported-state history", fixed = TRUE)
   expect_match(note, "not individual preference", fixed = TRUE)
-  expect_match(html, "2307 distinct MIDI hashes", fixed = TRUE)
-  expect_match(html, "not individual preference", fixed = TRUE)
+  expect_match(list_html, "2307 distinct MIDI hashes", fixed = TRUE)
+  expect_match(list_html, "not individual preference", fixed = TRUE)
   expect_match(html, "struct_identity_warning", fixed = TRUE)
 })
 
@@ -307,9 +314,13 @@ test_that("S_t lines follow window order and the selected window is a dotted lin
   expect_false(is.null(line))
   xs <- as.numeric(unlist(line$x))
   ys <- as.numeric(unlist(line$y))
-  expect_false(anyNA(xs))
-  expect_equal(xs, as.numeric(raw$window_index))
-  expect_equal(ys, as.numeric(raw$S_repetition), tolerance = 1e-8)
+  finite <- !is.na(xs) & !is.na(ys)
+  xs <- xs[finite]
+  ys <- ys[finite]
+  kept <- raw[suppressWarnings(as.integer(raw$window_index)) != 0L, ]
+  expect_false(0 %in% xs)
+  expect_equal(xs, as.numeric(kept$window_index))
+  expect_equal(ys, as.numeric(kept$S_repetition), tolerance = 1e-8)
 
   dotted <- Filter(function(s) {
     identical(s$type, "line") && identical(s$line$dash, "dot")
