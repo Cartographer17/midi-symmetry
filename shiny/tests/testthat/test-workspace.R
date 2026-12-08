@@ -34,7 +34,7 @@ test_that("the app opens on Song list and keeps a window selected across section
   })
 })
 
-test_that("one Open song history action reports a stored trajectory or no history", {
+test_that("one Open song history action opens a processed reference state history", {
   windows <- reference_windows()
   expect_equal(nrow(windows), 29748L)
   expect_equal(length(trajectory_song_ids(windows)), 2481L)
@@ -76,9 +76,53 @@ test_that("one Open song history action reports a stored trajectory or no histor
     session$setInputs(cmp_inspect = id, cmp_open_history = 1L)
     session$flushReact()
     session$flushReact()
+    expect_identical(collection_api$collection_state$history_focus, "states")
+    expect_identical(collection_api$collection_state$song_id, id)
+    expect_identical(collection_api$collection_state$opened_item_id, id)
+    expect_true(nrow(collection_api$collection_state$states) >= 1L)
+    expect_true(is.null(collection_api$collection_state$trajectory) || nrow(collection_api$collection_state$trajectory) == 0L)
+    announced <- paste(as.character(output$opened_song_announcement), collapse = "\n")
+    expect_match(announced, collection_api$collection_state$display_name, fixed = TRUE)
+  })
+})
+
+test_that("a reference song with no processed history opens the stored trajectory", {
+  id <- trajectory_song_ids(reference_windows())[[1]]
+  empty <- tempfile("no-processed-history-")
+  dir.create(empty)
+  old <- getOption("midi_symmetry.reference_histories")
+  options(midi_symmetry.reference_histories = empty)
+  reference_histories$loaded <- FALSE
+  reference_histories$metrics <- NULL
+  on.exit({
+    if (is.null(old)) {
+      options(midi_symmetry.reference_histories = NULL)
+    } else {
+      options(midi_symmetry.reference_histories = old)
+    }
+    reference_histories$loaded <- FALSE
+    reference_histories$metrics <- NULL
+  }, add = TRUE)
+  expect_identical(reference_history_status(id)$kind, "absent")
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_query = ""
+    )
+    session$flushReact()
+    session$flushReact()
+    session$setInputs(cmp_inspect = id, cmp_open_history = 1L)
+    session$flushReact()
+    session$flushReact()
     expect_identical(collection_api$collection_state$history_focus, "trajectory")
     expect_equal(as.character(collection_api$collection_state$trajectory$song_id[[1]]), id)
-    expect_true(nrow(collection_api$collection_state$trajectory) >= 1L)
+    expect_gte(nrow(collection_api$collection_state$trajectory), 1L)
+    expect_match(
+      paste(as.character(output$history_banner), collapse = "\n"),
+      "Older stored window trajectory",
+      fixed = TRUE
+    )
   })
 })
 
@@ -371,7 +415,8 @@ test_that("opening So Far Away announces that title and not the live version", {
     session$flushReact()
     session$flushReact()
     expect_identical(collection_api$collection_state$opened_item_id, studio)
-    expect_identical(collection_api$collection_state$trajectory_name, "So Far Away")
+    expect_identical(collection_api$collection_state$history_focus, "states")
+    expect_identical(collection_api$collection_state$display_name, "So Far Away")
     announced <- paste(as.character(output$opened_song_announcement), collapse = "\n")
     banner <- paste(as.character(output$history_banner), collapse = "\n")
     expect_match(announced, "So Far Away", fixed = TRUE)
