@@ -32,11 +32,11 @@ guide_measurement_key <- function() {
       "Sequential and whole-song scores" = "Sequential melodic scores follow the order of the tune’s notes. Whole-song repetition and phrase reflection compare larger regions of the MIDI."
     )),
     guide_measurement_group("Patterns within and between windows", c(
-      "Window" = "A short slice of the song’s MIDI timeline. Newer histories usually have eight equal slices. Window 0 is the first. A window number refers to that particular song.",
+      "Window" = "A short slice of the song’s MIDI timeline. The default divides the note span into eight equal slices. Window 0 is the first. A window number refers to that particular song.",
       "Occupation · Rotation and Reflection" = "Look at when notes start within one window. Rotation slides those positions around a bar. Reflection mirrors them within the bar. Higher fit means the result is closer to the original pattern.",
       "Continuation · Repetition" = "Compares the mix of notes in neighboring windows. A high fit means the two windows use similar notes in similar proportions.",
       "Continuation · Transposition and Inversion" = "Transposition checks whether moving the notes up or down by the same amount gives a match. Inversion checks for a mirror in pitch, like an upward step becoming a downward step of the same size.",
-      "Supported and Active" = "Supported means there is enough musical evidence to use the fit. Active means it also passes the app’s fit cutoff. Check support before interpreting a high score. The first window has no continuation comparison."
+      "Raw fit, Supported, and Active" = "Raw fit shows how closely the pattern matches. For transposition and inversion, the app checks the evidence for the melody and the mix of note names separately. For each pattern, the strongest fit with enough evidence qualifies as active when it reaches the cutoff. The first window has no continuation comparison."
     )),
     guide_measurement_group("When a pattern changes", c(
       "Previous fit (C) and Current mismatch (D)" = "C measures how well the transformation fit in the previous window. D is one minus the current fit. Higher D means the current pattern fits less well.",
@@ -120,11 +120,13 @@ backup_guide_ui <- function(analysis) {
         "Prepare MIDI or audio analyses",
         list(
           "Choose Uploaded MIDI for files that already contain notes. For audio, choose Audio recordings and add up to five whole recordings on an installation with a transcription model configured.",
+          "Open Song List → Analysis settings before running a new analysis. Choose the number of equal windows or a fixed length in quarter-note beats. Fixed-length windows start at the first note, and the final window can be shorter.",
+          "Rhythm bins group note starts by position in the bar. Choose 16 bins per bar (default) or 48. The default activation cutoff is 0.70. The default melodic exact-match share is 0.50, meaning half the aligned note pairs must match. These settings apply to the newer histories you generate. Stored reference and prepared analyses keep their recorded settings.",
           "Choose MT3 for recordings with several instruments, or Onsets and Frames for piano. Choose both to compare their estimates for the same recording, then click Transcribe and analyze.",
           "Select a result for the usual analysis tabs. The models estimate the notes and their timing. The analysis uses an assumed beat grid, so some beat and bar comparisons are limited.",
           "Download the prepared collection ZIP to keep the generated MIDI and its analysis. Import that ZIP into another session or an installation without live audio models."
         ),
-        "Upload two piano recordings, choose both models, and open Analyzer Kit → Transcription comparisons to see how the estimates differ for each recording."
+        "Analyze the same MIDI with the defaults, then with 8-beat windows and 48 bins. Open Occupation → Table and compare the window boundaries and fits."
       ),
       bslib::accordion_panel(
         "Understand the Reference corpus",

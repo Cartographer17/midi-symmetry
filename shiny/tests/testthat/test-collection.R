@@ -103,7 +103,7 @@ test_that("window bounds match seconds, not equal window numbers", {
   expect_equal(aligned$matches[[1]]$window_a, 0L)
   expect_equal(aligned$matches[[1]]$window_b, 3L)
   expect_false(aligned$matches[[1]]$same_index)
-  expect_match(aligned$note, "not a claim that eight is optimal", fixed = TRUE)
+  expect_match(aligned$note, "recorded analysis settings", fixed = TRUE)
 })
 
 write_collection_item <- function(root, item_id, source_id, group, value, timing, origin,

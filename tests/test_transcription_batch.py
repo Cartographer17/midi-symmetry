@@ -56,6 +56,7 @@ else:
     archive = tmp_path / "collection.zip"
     assert transcription_batch_main([
         "--jobs", str(jobs), "--out-dir", str(result), "--models", "mt3,onsets_and_frames", "--zip", str(archive),
+        "--n-windows", "5", "--active-min", "0.8", "--melodic-confidence-min", "0.75", "--rhythm-bins", "48",
     ]) == 0
     manifest = json.loads((result / "collection_manifest.json").read_text())
     assert (manifest["n_ok"], manifest["n_error"]) == (2, 2)
@@ -67,6 +68,12 @@ else:
     assert {row["display_name"] for row in ready} == {"Song.wav"}
     assert {row["result_origin"] for row in ready} == {"newly_processed"}
     assert {row["timing_source"] for row in ready} == {"assumed-default"}
+    for row in ready:
+        analysis = row["analyzer_settings"]
+        assert (analysis["n_windows"], analysis["window_mode"], analysis["window_beats"]) == (5, "equal_count", None)
+        assert analysis["rhythm_bins"] == 48
+        assert analysis["thresholds"]["ACTIVE_MIN"] == 0.8
+        assert analysis["thresholds"]["MELODIC_CONFIDENCE_MIN"] == 0.75
     with ZipFile(archive) as bundle:
         paths = bundle.namelist()
         assert not any(path.endswith(".wav") for path in paths)

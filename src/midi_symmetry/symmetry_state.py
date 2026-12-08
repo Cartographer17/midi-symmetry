@@ -14,6 +14,8 @@ not fitted to labels.
 
 from __future__ import annotations
 
+from math import ceil, isfinite, nextafter
+from numbers import Integral, Real
 from typing import Any, Sequence
 
 from midi_symmetry.contextual import predicted_distance
@@ -29,7 +31,7 @@ from midi_symmetry.mathutil import (
 from midi_symmetry.notes import Note, unique_onsets
 from midi_symmetry.pitch import align_melodic_transform, pitch_class_sequence, pitch_score
 from midi_symmetry.predict import periodicity_lag_detail
-from midi_symmetry.rhythm import beat_class_histogram, ioi_palindrome_break
+from midi_symmetry.rhythm import BEAT_CLASS_BINS, beat_class_histogram, ioi_palindrome_break
 from midi_symmetry.thresholds import (
     ACTIVE_MIN,
     AMBIGUITY_FLOOR,
@@ -40,6 +42,11 @@ from midi_symmetry.thresholds import (
     RECOVERY_HORIZON,
     WEAK_DROP,
 )
+
+STATE_N_WINDOWS = 8
+MAX_STATE_WINDOWS = 128
+MELODIC_CONFIDENCE_MIN = 0.50
+RHYTHM_BIN_CHOICES = (BEAT_CLASS_BINS, 48)
 
 STATE_GROUPS = (
     "rotation",
@@ -115,13 +122,15 @@ def _transform_support(
     alignment: dict[str, Any],
     prev: dict[str, Any],
     curr: dict[str, Any],
+    *,
+    melodic_confidence_min: float = MELODIC_CONFIDENCE_MIN,
 ) -> tuple[bool, str]:
     if source == "melody":
         n = int(alignment["n"])
         confidence = float(alignment["confidence"])
         checks = (
             ("alignment_n", n >= 3),
-            ("alignment_confidence", confidence >= 0.50),
+            ("alignment_confidence", confidence >= melodic_confidence_min),
             ("exact_matches", n * confidence >= 2),
         )
     elif source == "chroma":
@@ -181,9 +190,11 @@ def _source_support_summary(
     )
 
 
-def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
+def _window_occupy(
+    notes: list[Note], beats_per_bar: float, rhythm_bins: int = BEAT_CLASS_BINS,
+) -> dict[str, Any]:
     """Within-window necklace / contour occupation scores."""
-    hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar)
+    hist = beat_class_histogram(notes, beats_per_bar=beats_per_bar, bins=rhythm_bins)
     rhythm_energy = float(sum(hist))
     n_onsets = len(unique_onsets(notes))
     n_beat_classes = sum(value > 0 for value in hist)
@@ -236,7 +247,12 @@ def _window_occupy(notes: list[Note], beats_per_bar: float) -> dict[str, Any]:
     }
 
 
-def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str, Any]:
+def _continuation(
+    prev: dict[str, Any] | None,
+    curr: dict[str, Any],
+    *,
+    melodic_confidence_min: float = MELODIC_CONFIDENCE_MIN,
+) -> dict[str, Any]:
     """How W_t continues W_{t-1}: score, params, error per group."""
     blank = {
         "S_repetition": 0.0,
@@ -329,9 +345,13 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
     rhythm_repeat = float(rep_r)
 
     repetition_supported, repetition_support_reason = _repetition_support(prev, curr)
-    t_mel_supported, t_mel_reason = _transform_support("melody", mel_t, prev, curr)
+    t_mel_supported, t_mel_reason = _transform_support(
+        "melody", mel_t, prev, curr, melodic_confidence_min=melodic_confidence_min,
+    )
     t_chroma_supported, t_chroma_reason = _transform_support("chroma", mel_t, prev, curr)
-    i_mel_supported, i_mel_reason = _transform_support("melody", mel_i, prev, curr)
+    i_mel_supported, i_mel_reason = _transform_support(
+        "melody", mel_i, prev, curr, melodic_confidence_min=melodic_confidence_min,
+    )
     i_chroma_supported, i_chroma_reason = _transform_support("chroma", mel_i, prev, curr)
     t_activation_fit, t_activation_source = _support_first_candidate(
         seq_t,
@@ -416,6 +436,8 @@ def _continuation(prev: dict[str, Any] | None, curr: dict[str, Any]) -> dict[str
 def _soft_actives(
     scores: dict[str, float],
     support: dict[str, bool] | None = None,
+    *,
+    active_min: float | None = None,
 ) -> tuple[list[str], str, bool, str]:
     """Soft multi-label: raw fit threshold plus explicit support eligibility."""
     support = support or {group: True for group in scores}
@@ -423,13 +445,15 @@ def _soft_actives(
         ((group, score) for group, score in scores.items() if support.get(group, False)),
         key=lambda kv: -kv[1],
     )
-    actives = [g for g, s in ranked if s >= ACTIVE_MIN]
-    if not ranked or ranked[0][1] < ACTIVE_MIN:
+    cutoff = ACTIVE_MIN if active_min is None else active_min
+    ambiguity_floor = AMBIGUITY_FLOOR if active_min is None else round(cutoff - 0.05, 12)
+    actives = [g for g, s in ranked if s >= cutoff]
+    if not ranked or ranked[0][1] < cutoff:
         return [], "none", False, ""
     top_g, top_s = ranked[0]
     ambiguous = False
     competitor = ""
-    if len(ranked) > 1 and (top_s - ranked[1][1]) < AMBIGUITY_GAP and ranked[1][1] >= AMBIGUITY_FLOOR:
+    if len(ranked) > 1 and (top_s - ranked[1][1]) < AMBIGUITY_GAP and ranked[1][1] >= ambiguity_floor:
         ambiguous = True
         competitor = ranked[1][0]
     return actives, top_g, ambiguous, competitor
@@ -611,26 +635,78 @@ def _support_map(row: dict[str, Any]) -> dict[str, bool]:
     }
 
 
+def validate_state_options(
+    *,
+    n_windows: int | None = None,
+    window_beats: float | None = None,
+    active_min: float | None = None,
+    melodic_confidence_min: float = MELODIC_CONFIDENCE_MIN,
+    rhythm_bins: int = BEAT_CLASS_BINS,
+) -> None:
+    if n_windows is not None and window_beats is not None:
+        raise ValueError("Choose a window count or a fixed window length.")
+    if n_windows is not None and (
+        not isinstance(n_windows, Integral) or not 2 <= n_windows <= MAX_STATE_WINDOWS
+    ):
+        raise ValueError(f"Window count must be a whole number from 2 to {MAX_STATE_WINDOWS}.")
+    if window_beats is not None and (
+        not isinstance(window_beats, Real) or not isfinite(window_beats) or window_beats <= 0
+    ):
+        raise ValueError("Fixed window length must be a positive number of quarter-note beats.")
+    cutoff = ACTIVE_MIN if active_min is None else active_min
+    for label, minimum in (("Activation cutoff", cutoff), ("Melodic confidence minimum", melodic_confidence_min)):
+        if not isinstance(minimum, Real) or not 0 <= minimum <= 1:
+            raise ValueError(f"{label} must be from 0 to 1.")
+    if not isinstance(rhythm_bins, Integral) or rhythm_bins not in RHYTHM_BIN_CHOICES:
+        raise ValueError("Rhythmic bin count must be 16 or 48.")
+
+
+def _state_window_grid(
+    start: float, end: float, n_windows: int | None, window_beats: float | None,
+) -> tuple[int, float]:
+    if window_beats is None:
+        return n_windows if n_windows is not None else STATE_N_WINDOWS, end
+    # Move one floating-point step down to avoid a near-zero tail when the
+    # quotient rounds just above an integer. Reject selections at finer scales.
+    quotient = nextafter((end - start) / window_beats, 0.0)
+    if quotient > MAX_STATE_WINDOWS:
+        raise ValueError(
+            f"Fixed window length would produce more than {MAX_STATE_WINDOWS} windows. Choose a longer length."
+        )
+    count = max(ceil(quotient), 1)
+    # Existing helpers divide a regular grid. The padded tail contains no
+    # MIDI signal, so its only effect is to preserve the requested grid width.
+    return count, start + count * window_beats
+
+
 def analyze_state_series(
     notes: Sequence[Note],
     *,
     beats_per_bar: float = 4.0,
-    n_windows: int = 8,
+    n_windows: int | None = None,
     song_id: str | None = None,
+    window_beats: float | None = None,
+    active_min: float | None = None,
+    melodic_confidence_min: float = MELODIC_CONFIDENCE_MIN,
+    rhythm_bins: int = BEAT_CLASS_BINS,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Return (state rows, transition rows)."""
+    """Return state and transition rows for an equal-count or fixed-beat grid."""
+    validate_state_options(
+        n_windows=n_windows, window_beats=window_beats, active_min=active_min,
+        melodic_confidence_min=melodic_confidence_min, rhythm_bins=rhythm_bins,
+    )
     notes = list(notes)
     if len(notes) < 2:
         return [], []
     start, end = _span(notes)
-    k = max(2, int(n_windows))
-    width = (end - start) / k
-    buckets = notes_by_onset_window(notes, start, end, k)
-    chroma = chroma_windows(notes, start, end, k)
+    k, grid_end = _state_window_grid(start, end, n_windows, window_beats)
+    width = (grid_end - start) / k
+    buckets = notes_by_onset_window(notes, start, grid_end, k)
+    chroma = chroma_windows(notes, start, grid_end, k)
     payloads = []
     for i, bucket in enumerate(buckets):
         window_start = start + i * width
-        window_end = start + (i + 1) * width
+        window_end = end if window_beats is not None and i == k - 1 else start + (i + 1) * width
         pitched_energy, occupied_pitch_classes = _pitched_chroma_support(
             notes,
             window_start,
@@ -640,7 +716,7 @@ def analyze_state_series(
             {
                 "notes": bucket,
                 "chroma": chroma[i],
-                "rhythm": beat_class_histogram(bucket, beats_per_bar=beats_per_bar),
+                "rhythm": beat_class_histogram(bucket, beats_per_bar=beats_per_bar, bins=rhythm_bins),
                 "start_time": window_start,
                 "end_time": window_end,
                 "pitched_chroma_energy": pitched_energy,
@@ -651,9 +727,9 @@ def analyze_state_series(
 
     states: list[dict[str, Any]] = []
     for t, cur in enumerate(payloads):
-        occupy = _window_occupy(cur["notes"], beats_per_bar)
+        occupy = _window_occupy(cur["notes"], beats_per_bar, rhythm_bins)
         prev = payloads[t - 1] if t else None
-        step = _continuation(prev, cur)
+        step = _continuation(prev, cur, melodic_confidence_min=melodic_confidence_min)
         chroma_hist = [p["chroma"] for p in payloads[:t]]
         lag = periodicity_lag_detail(chroma_hist, cur["chroma"])
         note_d = abs(len(cur["notes"]) - (len(prev["notes"]) if prev else 0))
@@ -691,8 +767,8 @@ def analyze_state_series(
         support = _support_map(row)
         occupy = _occupy_map(row)
         activation_cont = _activation_cont_map(row)
-        occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy, support)
-        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(activation_cont, support)
+        occ_act, occ_dom, occ_amb, occ_rival = _soft_actives(occupy, support, active_min=active_min)
+        tr_act, tr_dom, tr_amb, tr_rival = _soft_actives(activation_cont, support, active_min=active_min)
         # Combined display: continuation first, then occupy. No forced winner.
         actives = list(dict.fromkeys(tr_act + occ_act))
         if tr_dom != "none":

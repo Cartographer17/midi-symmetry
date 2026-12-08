@@ -32,10 +32,10 @@ researcher_privacy_note <- function() {
 researcher_limitations <- function() {
   c(
     "The engine processes one uploaded MIDI at a time and keeps each result separately.",
-    "Local analysis uses 8 equal-time windows of that item's own note span. Eight is the analyzer setting, not an optimality claim.",
+    "Local analysis defaults to eight equal windows over the item's note span. Analysis settings in Song List can change the window layout and rhythm bins.",
     "The current parser exposes one beats_per_bar value for the performance. Changing time signatures are not modeled as a time-varying meter in this MVP.",
     "No listener or perceptual validation is implied. The 23/23 synthetic oracle is not a perceptual-validation claim.",
-    "Thresholds and support cuts are fixed documented defaults (ACTIVE_MIN = 0.70). They are not fitted to the uploaded file.",
+    "The default activation fit is 0.70 and the default melodic exact-match minimum is 0.50. Analysis settings can change them.",
     "Upload analysis does not join MSD popularity, Taste Profile, or tagtraum metadata.",
     "The Module 3 overlay compares the uploaded structural summary with the existing corpus. It does not turn the uploaded file into a corpus member, and the corpus is not a normative population.",
     "A prepared collection ZIP imports per-item analysis. It is not a single combined song.csv.",
@@ -252,6 +252,41 @@ midi_symmetry_can_export <- function() {
   isTRUE(spec$verified) || isTRUE(probe_midi_command(spec)$ok)
 }
 
+backup_state_settings <- function(input) {
+  invalid <- function(message) list(ok = FALSE, message = message)
+  in_range <- function(value, min, max) {
+    is.numeric(value) && length(value) == 1L && is.finite(value) && value >= min && value <= max
+  }
+  number <- function(value) format(value, scientific = FALSE, trim = TRUE, decimal.mark = ".")
+  mode <- input$backup_window_mode %||% "count"
+  count <- input$backup_window_count %||% 8L
+  beats <- input$backup_window_beats %||% 8
+  bins <- input$backup_rhythm_bins %||% "16"
+  activation <- input$backup_active_min %||% 0.70
+  exact_matches <- input$backup_melodic_min %||% 0.50
+  if (length(mode) != 1L || !mode %in% c("count", "beats")) return(invalid("Choose a window layout."))
+  args <- switch(mode,
+    beats = {
+      if (!in_range(beats, 0, Inf) || beats == 0) return(invalid("Enter a window length greater than zero beats."))
+      c("--window-beats", number(beats))
+    },
+    count = {
+      if (!in_range(count, 2, 128) || count != floor(count)) {
+        return(invalid("Enter a whole number from 2 to 128 for the window count."))
+      }
+      if (count != 8L) c("--n-windows", number(count))
+    }
+  )
+  if (length(bins) != 1L || !bins %in% c("16", "48")) return(invalid("Choose 16 or 48 rhythm bins."))
+  if (!in_range(activation, 0, 1)) return(invalid("Enter an activation fit from 0 to 1."))
+  if (!in_range(exact_matches, 0, 1)) return(invalid("Enter a melodic exact-match fraction from 0 to 1."))
+  list(ok = TRUE, args = c(character(), args,
+    if (bins != "16") c("--rhythm-bins", bins),
+    if (activation != 0.70) c("--active-min", number(activation)),
+    if (exact_matches != 0.50) c("--melodic-confidence-min", number(exact_matches))
+  ))
+}
+
 # system2() quotes only the executable, then joins args with spaces.
 # Quote paths and values as complete arguments. The joined display-name
 # option also keeps a leading dash in a filename from becoming an option.
@@ -268,7 +303,8 @@ state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name)
   )
 }
 
-run_state_export <- function(midi_path, out_dir, song_id, display_name, timeout = MIDI_UPLOAD_TIMEOUT) {
+run_state_export <- function(midi_path, out_dir, song_id, display_name, timeout = MIDI_UPLOAD_TIMEOUT,
+                             analysis_args = character()) {
   spec <- midi_symmetry_command()
   if (is.null(spec)) {
     return(list(
@@ -280,7 +316,7 @@ run_state_export <- function(midi_path, out_dir, song_id, display_name, timeout 
     ))
   }
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-  args <- state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name)
+  args <- c(state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name), shQuote(analysis_args))
   out <- tryCatch(
     suppressWarnings(
       system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE, timeout = timeout)
@@ -536,6 +572,7 @@ register_researcher_upload <- function(input, output, session) {
 
   entries <- reactiveVal(list())
   failures <- reactiveVal(character())
+  updated <- reactiveVal(NULL)
   upload_number <- 0L
   session_dir <- tempfile("midi-symmetry-session-")
   dir.create(session_dir, mode = "0700")
@@ -602,7 +639,7 @@ register_researcher_upload <- function(input, output, session) {
     }
   }, priority = 100)
 
-  analyze_upload <- function(datapath, filename, id, timeout) {
+  analyze_upload <- function(datapath, filename, id, timeout, analysis_args) {
     fail <- function(message) list(ok = FALSE, message = message)
     validation_error <- validate_midi_upload(datapath, filename)
     if (!is.null(validation_error)) return(fail(validation_error))
@@ -613,7 +650,6 @@ register_researcher_upload <- function(input, output, session) {
     midi_copy <- file.path(item_dir, paste0("input.", tolower(tools::file_ext(filename))))
     keep <- FALSE
     on.exit({
-      unlink(midi_copy)
       if (!keep) unlink(item_dir, recursive = TRUE, force = TRUE)
     }, add = TRUE)
     if (!isTRUE(file.copy(datapath, midi_copy))) {
@@ -621,9 +657,11 @@ register_researcher_upload <- function(input, output, session) {
     }
 
     result <- run_state_export(
-      midi_copy, file.path(item_dir, "analysis"), id, display_upload_name(filename), timeout = timeout
+      midi_copy, file.path(item_dir, "analysis"), id, display_upload_name(filename),
+      timeout = timeout, analysis_args = analysis_args
     )
     keep <- isTRUE(result$ok)
+    if (keep) result$bundle$midi_path <- midi_copy
     result
   }
 
@@ -631,12 +669,18 @@ register_researcher_upload <- function(input, output, session) {
     info <- input$midi_file
     if (!is.data.frame(info) || !NROW(info) || !all(c("name", "datapath") %in% names(info))) return()
     updateRadioButtons(session, "data_source", selected = "upload")
+    updated(NULL)
     if (!isTRUE(engine_available())) {
       failures(MIDI_UPLOAD_UNAVAILABLE)
       return()
     }
     if (nrow(info) > MIDI_UPLOAD_MAX_FILES) {
       failures(sprintf("Choose up to %d MIDI files at a time.", MIDI_UPLOAD_MAX_FILES))
+      return()
+    }
+    settings <- backup_state_settings(input)
+    if (!settings$ok) {
+      failures(paste(settings$message, "Then choose the files again."))
       return()
     }
 
@@ -656,7 +700,7 @@ register_researcher_upload <- function(input, output, session) {
           next
         }
         result <- tryCatch({
-          analyze_upload(info$datapath[[i]], filename, id, ceiling(min(time_left, MIDI_UPLOAD_TIMEOUT)))
+          analyze_upload(info$datapath[[i]], filename, id, ceiling(min(time_left, MIDI_UPLOAD_TIMEOUT)), settings$args)
         }, error = function(e) {
           list(ok = FALSE, message = "The MIDI file could not be analyzed in this session.")
         })
@@ -672,11 +716,46 @@ register_researcher_upload <- function(input, output, session) {
     failures(errors)
   }, ignoreInit = TRUE)
 
+  output$backup_reanalysis_action <- renderUI({
+    bundle <- piece(input$backup_piece)
+    if (identical(input$data_source, "upload") && length(bundle$midi_path) && file.exists(bundle$midi_path)) {
+      actionButton("backup_rerun_midi", "Reanalyze selected MIDI")
+    }
+  })
+
+  observeEvent(input$backup_rerun_midi, {
+    bundle <- piece(input$backup_piece)
+    req(identical(input$data_source, "upload"), length(bundle$midi_path), file.exists(bundle$midi_path))
+    updated(NULL)
+    settings <- backup_state_settings(input)
+    if (!settings$ok) {
+      failures(settings$message)
+      return()
+    }
+    dest <- tempfile("analysis-", tmpdir = dirname(bundle$midi_path))
+    result <- withProgress(message = "Reanalyzing MIDI", detail = bundle$display_name, {
+      run_state_export(bundle$midi_path, dest, bundle$song_id, bundle$display_name, analysis_args = settings$args)
+    })
+    if (!isTRUE(result$ok)) {
+      unlink(dest, recursive = TRUE)
+      failures(result$message)
+      return()
+    }
+    songs <- entries()
+    result$bundle$midi_path <- bundle$midi_path
+    songs[[bundle$song_id]] <- result$bundle
+    entries(songs)
+    failures(character())
+    updated(sprintf("Updated the analysis for %s.", bundle$display_name))
+    unlink(bundle$dir, recursive = TRUE)
+  })
+
   output$upload_status <- renderUI({
     if (!identical(input$data_source, "upload")) return(NULL)
     count <- length(entries())
     problems <- failures()
     tagList(
+      if (length(updated())) p(class = "upload-note", role = "status", updated()),
       if (count) {
         p(id = "upload-ok", class = "upload-note", role = "status",
           sprintf("%d %s ready in this session.", count, if (count == 1L) "song" else "songs"))

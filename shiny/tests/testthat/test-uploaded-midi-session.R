@@ -61,18 +61,36 @@ test_that("valid MIDI files are retained separately from upload failures", {
     expect_equal(nrow(first$transitions), 8L)
     expect_equal(first$states$S_reflection, rep(1, 8L))
     checked$session_dir <- dirname(dirname(first$dir))
-    expect_false(file.exists(file.path(dirname(first$dir), "input.mid")))
+    expect_true(file.exists(first$midi_path))
+    expect_equal(unname(tools::md5sum(first$midi_path)), rows$midi_md5[[1]])
 
     session$setInputs(backup_piece = rows$item_id[[1]])
     exported <- readr::read_csv(output$dl_states, show_col_types = FALSE)
     expect_equal(unique(exported$song_id), first$song_id)
     expect_equal(exported$S_reflection, rep(1, 8L))
 
+    session$setInputs(backup_window_count = 1, backup_rerun_midi = 1)
+    expect_match(as.character(output$upload_status$html), "whole number from 2 to 128")
+    expect_equal(upload$piece(first$song_id)$dir, first$dir)
+
+    session$setInputs(backup_window_count = 16, backup_rhythm_bins = "48", backup_active_min = 0.85,
+      backup_melodic_min = 0.65, backup_rerun_midi = 2)
+    updated <- upload$piece(first$song_id)
+    expect_equal(nrow(updated$states), 16L)
+    expect_equal(nrow(updated$transitions), 16L)
+    expect_equal(updated$manifest$rhythm_bins, 48L)
+    expect_equal(updated$manifest$thresholds$ACTIVE_MIN, 0.85)
+    expect_equal(updated$manifest$thresholds$MELODIC_CONFIDENCE_MIN, 0.65)
+    expect_match(as.character(output$upload_status$html), "Updated the analysis")
+    expect_false(dir.exists(first$dir))
+    expect_true(file.exists(first$midi_path))
+    expect_equal(nrow(upload$catalog()), 2L)
+
     session$setInputs(midi_file = data.frame(name = "--new.MIDI", datapath = assumed))
     expect_equal(nrow(upload$catalog()), 3L)
     expect_equal(upload$piece(upload$latest_id())$display_name, "--new.MIDI")
     expect_equal(upload$piece(upload$latest_id())$manifest$timing_source, "assumed-default")
-    expect_equal(upload$piece(rows$item_id[[1]])$states, first$states)
+    expect_equal(upload$piece(rows$item_id[[1]])$states, updated$states)
 
     session$setInputs(midi_file = data.frame(name = "failed-again.mid", datapath = corrupt))
     expect_equal(nrow(upload$catalog()), 3L)

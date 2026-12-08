@@ -19,18 +19,25 @@ from midi_symmetry import __version__
 from midi_symmetry.analyze import analyze_notes
 from midi_symmetry.extract import flatten_song, song_fieldnames
 from midi_symmetry.notes import MidiPerformance, parse_midi
+from midi_symmetry.rhythm import BEAT_CLASS_BINS
 from midi_symmetry.schema import EXTRACT_SCHEMA_VERSION, SCHEMA_VERSION
-from midi_symmetry.symmetry_state import analyze_state_series
+from midi_symmetry.symmetry_state import (
+    MAX_STATE_WINDOWS,
+    MELODIC_CONFIDENCE_MIN,
+    RHYTHM_BIN_CHOICES,
+    STATE_N_WINDOWS,
+    analyze_state_series,
+    validate_state_options,
+)
 from midi_symmetry.thresholds import ACTIVE_MIN, AMBIGUITY_GAP, BROKEN_MAX, WEAK_DROP
 from midi_symmetry.timing import classify_timing_source, timing_note
 from midi_symmetry.validation.io import write_csv, write_json
 
 MIDI_SUFFIXES = {".mid", ".midi"}
-STATE_N_WINDOWS = 8
 _UNSAFE_ID = re.compile(r"[^A-Za-z0-9._-]+")
 
 THRESHOLDS_NOTE = (
-    "Thresholds are the current documented defaults and were not fitted to this file."
+    "Thresholds use documented defaults unless overridden and were not fitted to this file."
 )
 PITCH_NAME_NOTE = (
     "song.csv column pitch_transpositional_symmetry is the song-level "
@@ -152,14 +159,22 @@ def _manifest(
     n_notes: int,
     n_pitched: int,
     song_summary_n_windows: Any,
+    state_series_n_windows: int,
+    window_beats: float | None,
+    rhythm_bins: int,
+    active_min: float | None,
+    melodic_confidence_min: float,
 ) -> dict[str, Any]:
     return {
         "status": "ok",
         "input_filename": display_name,
         "song_id": song_id,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "n_windows": STATE_N_WINDOWS,
-        "state_series_n_windows": STATE_N_WINDOWS,
+        "n_windows": state_series_n_windows,
+        "state_series_n_windows": state_series_n_windows,
+        "window_mode": "fixed_beats" if window_beats is not None else "equal_count",
+        "window_beats": float(window_beats) if window_beats is not None else None,
+        "rhythm_bins": int(rhythm_bins),
         "song_summary_n_windows": song_summary_n_windows,
         "time_signature": f"{performance.numerator}/{performance.denominator}",
         "beats_per_bar": performance.beats_per_bar,
@@ -171,7 +186,8 @@ def _manifest(
         "extract_schema_version": EXTRACT_SCHEMA_VERSION,
         "package_version": __version__,
         "thresholds": {
-            "ACTIVE_MIN": ACTIVE_MIN,
+            "ACTIVE_MIN": ACTIVE_MIN if active_min is None else float(active_min),
+            "MELODIC_CONFIDENCE_MIN": float(melodic_confidence_min),
             "WEAK_DROP": WEAK_DROP,
             "BROKEN_MAX": BROKEN_MAX,
             "AMBIGUITY_GAP": AMBIGUITY_GAP,
@@ -198,6 +214,11 @@ def export_one_midi(
     song_id: str | None = None,
     display_name: str | None = None,
     include_timing: bool = False,
+    n_windows: int | None = None,
+    window_beats: float | None = None,
+    active_min: float | None = None,
+    melodic_confidence_min: float = MELODIC_CONFIDENCE_MIN,
+    rhythm_bins: int = BEAT_CLASS_BINS,
 ) -> dict[str, Any]:
     """Write song.csv, states.csv, transitions.csv, and manifest.json.
 
@@ -237,16 +258,20 @@ def export_one_midi(
         )
 
     try:
+        states, transitions = analyze_state_series(
+            notes,
+            beats_per_bar=performance.beats_per_bar,
+            n_windows=n_windows,
+            song_id=sid,
+            window_beats=window_beats,
+            active_min=active_min,
+            melodic_confidence_min=melodic_confidence_min,
+            rhythm_bins=rhythm_bins,
+        )
         scores = analyze_notes(
             notes,
             beats_per_bar=performance.beats_per_bar,
             extra=_analysis_extra(performance),
-        )
-        states, transitions = analyze_state_series(
-            notes,
-            beats_per_bar=performance.beats_per_bar,
-            n_windows=STATE_N_WINDOWS,
-            song_id=sid,
         )
     except Exception as exc:  # noqa: BLE001 — controlled CLI failure, no traceback
         raise StateExportError(
@@ -268,6 +293,11 @@ def export_one_midi(
         n_notes=len(notes),
         n_pitched=n_pitched,
         song_summary_n_windows=song_row.get("n_windows"),
+        state_series_n_windows=len(states),
+        window_beats=window_beats,
+        rhythm_bins=rhythm_bins,
+        active_min=active_min,
+        melodic_confidence_min=melodic_confidence_min,
     )
     if include_timing:
         timing_source = classify_timing_source(path)
@@ -298,13 +328,45 @@ def _write_song_csv(path: Path, row: dict[str, Any]) -> None:
         writer.writerow({key: row.get(key, "") for key in fields})
 
 
+def add_state_analysis_options(parser: argparse.ArgumentParser) -> None:
+    windows = parser.add_mutually_exclusive_group()
+    windows.add_argument(
+        "--n-windows", type=int,
+        help=f"divide the MIDI note span into 2–{MAX_STATE_WINDOWS} equal windows (default: {STATE_N_WINDOWS})",
+    )
+    windows.add_argument(
+        "--window-beats", type=float,
+        help=f"fixed length in quarter-note beats, up to {MAX_STATE_WINDOWS} windows with the final remainder clipped",
+    )
+    parser.add_argument("--active-min", type=float, help=f"minimum supported fit for activation (0–1, default: {ACTIVE_MIN:.2f})")
+    parser.add_argument(
+        "--melodic-confidence-min", type=float, default=MELODIC_CONFIDENCE_MIN,
+        help=f"minimum exact-match fraction for melodic support (0–1, default: {MELODIC_CONFIDENCE_MIN:.2f})",
+    )
+    parser.add_argument(
+        "--rhythm-bins", type=int, choices=RHYTHM_BIN_CHOICES, default=BEAT_CLASS_BINS,
+        help=f"rhythm positions per bar for local analysis (default: {BEAT_CLASS_BINS})",
+    )
+
+
+def parse_state_analysis_options(parser: argparse.ArgumentParser, args: argparse.Namespace) -> dict[str, float | int | None]:
+    options = {key: getattr(args, key) for key in (
+        "n_windows", "window_beats", "active_min", "melodic_confidence_min", "rhythm_bins",
+    )}
+    try:
+        validate_state_options(**options)
+    except ValueError as error:
+        parser.error(str(error))
+    return options
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="midi-symmetry state-export",
         description=(
             "Analyze one MIDI file with the existing song-level and local-state "
             "functions and write song.csv, states.csv, transitions.csv, and manifest.json. "
-            "Local states use 8 equal-time windows. Thresholds are the documented defaults."
+            "Local state analysis uses eight equal windows by default."
         ),
     )
     parser.add_argument("midi", type=Path, help="one .mid or .midi file")
@@ -324,12 +386,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="filename to record in the manifest; defaults to the input filename",
     )
+    add_state_analysis_options(parser)
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
+    options = parse_state_analysis_options(parser, args)
     try:
         export_one_midi(
             args.midi,
@@ -337,6 +401,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             song_id=args.song_id,
             display_name=args.display_name,
             include_timing=True,
+            **options,
         )
     except StateExportError as exc:
         print(f"error: {exc}", file=sys.stderr)

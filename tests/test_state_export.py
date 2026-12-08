@@ -205,4 +205,4 @@ def test_thresholds_are_not_reassigned_by_the_export_wrapper():
     assert ACTIVE_MIN == 0.70
     source = (ROOT / "src" / "midi_symmetry" / "state_export.py").read_text(encoding="utf-8")
     assert re.search(r"^\s*ACTIVE_MIN\s*=", source, re.M) is None
-    assert "STATE_N_WINDOWS = 8" in source
+    assert STATE_N_WINDOWS == 8

@@ -273,6 +273,7 @@ def _process_one(
     read_error: str | None,
     transcriber: Any | None,
     transcriber_error: str | None,
+    state_options: Mapping[str, float | int | None] | None,
 ) -> dict[str, Any]:
     display = job.display_name or job.path.name
     dest.mkdir(parents=True, exist_ok=True)
@@ -367,6 +368,7 @@ def _process_one(
                 dest,
                 song_id=item_id,
                 display_name=display,
+                **(state_options or {}),
             )
         except StateExportError as exc:
             return fail(str(exc))
@@ -379,6 +381,9 @@ def _process_one(
         record["analyzer_version"] = manifest.get("package_version", __version__)
         record["analyzer_settings"] = {
             "n_windows": manifest.get("n_windows"),
+            "window_mode": manifest.get("window_mode"),
+            "window_beats": manifest.get("window_beats"),
+            "rhythm_bins": manifest.get("rhythm_bins"),
             "thresholds": manifest.get("thresholds"),
             "schema_version": manifest.get("schema_version"),
             "extract_schema_version": manifest.get("extract_schema_version"),
@@ -397,6 +402,7 @@ def process_collection(
     transcriber: Any | None = None,
     transcriber_error: str | None = None,
     audio_runners: Mapping[str, Any] | None = None,
+    state_options: Mapping[str, float | int | None] | None = None,
 ) -> CollectionBatchResult:
     """Analyze each job. A failed item does not remove successful items."""
     dest = Path(out_dir)
@@ -445,6 +451,7 @@ def process_collection(
                 read_error=read_error,
                 transcriber=runner,
                 transcriber_error=transcriber_error,
+                state_options=state_options,
             )
         )
 

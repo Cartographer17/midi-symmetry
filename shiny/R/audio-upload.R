@@ -96,6 +96,9 @@ register_audio_upload <- function(input, output, session) {
     unlink(session_dir, recursive = TRUE, force = TRUE)
   })
 
+  output$backup_audio_available <- renderText(as.character(length(capabilities()$models) > 0L))
+  outputOptions(output, "backup_audio_available", suspendWhenHidden = FALSE)
+
   observeEvent(input$data_source, {
     if (!identical(input$data_source, "audio") || !is.null(capabilities()) || !is.null(probe())) return()
     command <- spec()
@@ -175,6 +178,11 @@ register_audio_upload <- function(input, output, session) {
       notice(sprintf("Choose up to %d recordings and 100 MiB per batch.", AUDIO_UPLOAD_MAX_FILES))
       return()
     }
+    settings <- backup_state_settings(input)
+    if (!isTRUE(settings$ok)) {
+      notice(settings$message)
+      return()
+    }
     directory <- tempfile("batch-", tmpdir = session_dir)
     dir.create(directory, mode = "0700")
     staged <- stage_audio_uploads(files, directory)
@@ -189,7 +197,8 @@ register_audio_upload <- function(input, output, session) {
     progress_file <- file.path(directory, "output.log")
     command <- spec()
     child <- tryCatch(processx::process$new(command$cmd,
-      c(command$prefix, "transcribe-batch", "--jobs", jobs_file, "--out-dir", result_dir, "--models", paste(models, collapse = ",")),
+      c(command$prefix, "transcribe-batch", "--jobs", jobs_file, "--out-dir", result_dir,
+        "--models", paste(models, collapse = ","), settings$args),
       stdout = progress_file, stderr = file.path(directory, "error.log"),
       env = c("current", TMPDIR = directory, TEMP = directory, TMP = directory), cleanup_tree = TRUE
     ), error = function(e) NULL)

@@ -556,7 +556,7 @@ match_window_bounds <- function(rows_a, rows_b, seconds_per_beat_a, seconds_per_
       "Window indexes are not matched to each other.",
       "A pair is included only when both boundaries agree in seconds.",
       "Method disagreement on a matched window is disagreement, not a ground-truth error.",
-      "Eight windows is the analyzer setting for each item's own span, not a claim that eight is optimal."
+      "Each item's window boundaries come from its recorded analysis settings."
     )
   )
 }

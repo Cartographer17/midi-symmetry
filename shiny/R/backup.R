@@ -37,6 +37,28 @@ backup_reference_counts <- function(analysis) {
   format(counts, big.mark = ",", trim = TRUE, scientific = FALSE)
 }
 
+backup_analysis_settings_ui <- function() {
+  tags$details(class = "mb-3",
+    tags$summary("Analysis settings"),
+    p(class = "backup-note", "Set how passages are measured and when a supported pattern becomes active."),
+    selectInput("backup_window_mode", "Window layout",
+      c("Equal sections across the song" = "count", "Fixed length in beats" = "beats"), selectize = FALSE),
+    conditionalPanel("input.backup_window_mode == 'count'",
+      numericInput("backup_window_count", "Number of windows", 8, min = 2, max = 128, step = 1)
+    ),
+    conditionalPanel("input.backup_window_mode == 'beats'",
+      numericInput("backup_window_beats", "Window length (quarter-note beats)", 8, min = 0, step = 0.5),
+      p(class = "backup-note", "Windows start at the first note. The last window can be shorter. Up to 128 windows per song.")
+    ),
+    selectInput("backup_rhythm_bins", "Rhythm bins per bar",
+      c("16 positions (default)" = "16", "48 positions (finer timing)" = "48"), selectize = FALSE),
+    numericInput("backup_active_min", "Minimum fit to activate", 0.70, min = 0, max = 1, step = 0.05),
+    numericInput("backup_melodic_min", "Minimum melodic exact-match fraction", 0.50, min = 0, max = 1, step = 0.05),
+    p(class = "backup-note", "The second cutoff checks evidence for melodic shifts and mirrors. A supported pattern still needs enough fit to activate."),
+    uiOutput("backup_reanalysis_action")
+  )
+}
+
 backup_songs_ui <- function(analysis) {
   counts <- backup_reference_counts(analysis)
   coverage <- reference_history_coverage(analysis$reference_history, analysis$songs)
@@ -98,8 +120,13 @@ backup_songs_ui <- function(analysis) {
           tags$details(tags$summary("Import details"), uiOutput("collection_import_status"))
         ),
         conditionalPanel(
+          "(input.data_source == 'upload' && output.midi_upload_available === true) || (input.data_source == 'audio' && output.backup_audio_available == 'TRUE')",
+          backup_analysis_settings_ui()
+        ),
+        conditionalPanel(
           "input.data_source == 'upload' && output.midi_upload_available === true",
           fileInput("midi_file", "Choose MIDI files", accept = c(".mid", ".midi"), multiple = TRUE),
+          tags$a(href = "examples/symmetric.mid", download = NA, class = "backup-demo-link", "Download example MIDI"),
           p(class = "backup-note", "Successful analyses stay in this session and are available in Analyzer Kit."),
           uiOutput("upload_status"),
           uiOutput("download_panel")
@@ -158,7 +185,7 @@ backup_score_ui <- function(family) {
     if (occupation) {
       backup_help(
         p("A fit of 1 means the patterns line up exactly by this measure. Check Supported in Table to see whether there are enough note starts to use the fit."),
-        p("The app divides each bar into 16 positions. Rotation shift counts how many positions the pattern moved. The reflection axis identifies how positions are paired when mirrored."),
+        p("Rhythm bins are positions within a bar. A rotation shift counts how many positions the pattern moved. The reflection axis identifies how positions are paired when mirrored."),
         p(strong("Try it. "), "Find the consistently high reflection scores for symmetric.mid. See User Guide → Measurement key for more definitions.")
       )
     } else {
@@ -283,7 +310,7 @@ BACKUP_WINDOW_LABELS <- c(
   window_index = "Window", start_time = "Start (beats)", end_time = "End (beats)",
   n_notes = "Notes",
   S_rotation = "Rotation", S_reflection = "Reflection",
-  S_repetition = "Repetition", S_transposition = "Transposition", S_inversion = "Inversion",
+  S_repetition = "Repetition", S_transposition = "Transposition fit (raw best)", S_inversion = "Inversion fit (raw best)",
   occupy_actives = "Active patterns", transform_actives = "Active transformations",
   rotation_support_eligible = "Rotation supported", reflection_support_eligible = "Reflection supported",
   rotation_support_reason = "Rotation evidence", reflection_support_reason = "Reflection evidence",
@@ -292,6 +319,8 @@ BACKUP_WINDOW_LABELS <- c(
   rotation_offset = "Rotation shift (bar bins)", reflection_axis = "Reflection axis index (bar grid)",
   transposition_activation_source = "Supported transposition source", inversion_activation_source = "Supported inversion source",
   transposition_activation_fit = "Supported transposition fit", inversion_activation_fit = "Supported inversion fit",
+  transposition_support_alignment_confidence = "Melodic transposition exact-match fraction",
+  inversion_support_alignment_confidence = "Melodic inversion exact-match fraction",
   transposition_k = "Raw-best pitch-class shift (semitones mod 12)", inversion_axis = "Raw-best inversion axis index",
   source_transposition = "Raw-best transposition source", source_inversion = "Raw-best inversion source"
 )
@@ -410,15 +439,31 @@ backup_plot <- function(rows, keys, labels, y_title) {
     filter(is.finite(score))
   shiny::validate(shiny::need(nrow(long) > 0, "This measurement has no usable observations."))
   long$measurement <- factor(long$measurement, levels = keys, labels = unname(labels[keys]))
+  windows <- sort(unique(rows$window_index))
+  ticks <- windows[seq(1, length(windows), by = ceiling(length(windows) / 12))]
   ggplot(long, aes(window_index, score, color = measurement)) +
     geom_line(linewidth = 0.8) +
     geom_point(size = 2.5) +
     scale_colour_manual(values = c("#136b5c", "#8a4617", "#425fa3")) +
-    scale_x_continuous(breaks = sort(unique(rows$window_index))) +
+    scale_x_continuous(breaks = ticks) +
     coord_cartesian(ylim = c(0, 1)) +
     labs(x = "Window", y = y_title, color = NULL) +
     theme_minimal(base_size = 13) +
     theme(legend.position = "bottom", panel.grid.minor = element_blank())
+}
+
+backup_recorded_settings <- function(manifest) {
+  if (!is.list(manifest)) return(list())
+  scalar <- function(x) {
+    if (is.numeric(x) && length(x) == 1L && is.finite(x)) x
+  }
+  thresholds <- if (is.list(manifest$thresholds)) manifest$thresholds
+  Filter(Negate(is.null), list(
+    window_beats = scalar(manifest$window_beats),
+    rhythm_bins = scalar(manifest$rhythm_bins),
+    activation_min = scalar(thresholds$ACTIVE_MIN),
+    melodic_confidence_min = scalar(thresholds$MELODIC_CONFIDENCE_MIN)
+  ))
 }
 
 backup_transform_rows <- function(states, group) {
@@ -573,12 +618,14 @@ register_backup <- function(input, output, session, analysis, collection, upload
     legacy <- tibble()
     is_reference <- source() == "builtin" && identical(input$backup_catalog, "reference")
     note <- NULL
+    settings <- NULL
     timing <- as.character(song[["timing_source"]] %||% NA_character_)
     if (source() %in% c("collection", "audio")) {
       bundle <- load_researcher_bundle(song$bundle_dir[[1]])
       if (isTRUE(bundle$ok)) {
         states <- bundle$states
         transitions <- bundle$transitions
+        settings <- bundle$manifest
       } else {
         note <- bundle$message
       }
@@ -587,6 +634,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
       if (!is.null(bundle)) {
         states <- bundle$states
         transitions <- bundle$transitions
+        settings <- bundle$manifest
       }
     } else if (is_reference) {
       legacy <- reference_window_rows(analysis$windows, song)
@@ -609,7 +657,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
       transitions <- backup_history(analysis$validation$transitions, id)
     }
     list(song = song, states = states, transitions = transitions, legacy = legacy, reference = is_reference,
-         label = song$display_name[[1]], timing = timing, note = note)
+         label = song$display_name[[1]], timing = timing, note = note, settings = backup_recorded_settings(settings))
   })
 
   history <- reactive({
@@ -635,6 +683,16 @@ register_backup <- function(input, output, session, analysis, collection, upload
         } else "Legacy window trajectory unavailable"),
         if (identical(piece$timing, "assumed-default")) span("Beat grid assumed")
       ),
+      if (NROW(piece$states) && length(piece$settings)) {
+        settings <- piece$settings
+        text_parts <- c(
+          if (length(settings$window_beats)) sprintf("%g beats per window", settings$window_beats),
+          sprintf("%g rhythm bins per bar", settings$rhythm_bins),
+          sprintf("Activation fit ≥ %.2f", settings$activation_min),
+          sprintf("Melodic exact-match fraction ≥ %.2f", settings$melodic_confidence_min)
+        )
+        p(class = "backup-note", paste(text_parts, collapse = " · "))
+      },
       if (!is.null(piece$note)) p(class = "backup-note", piece$note)
     )
   }
@@ -719,6 +777,7 @@ register_backup <- function(input, output, session, analysis, collection, upload
     fields <- c("window_index", "start_time", "end_time", CONTINUATION_KEYS, "transform_actives",
       "repetition_support_eligible", "transposition_support_eligible", "inversion_support_eligible",
       "transposition_activation_source", "inversion_activation_source", "transposition_activation_fit", "inversion_activation_fit",
+      "transposition_support_alignment_confidence", "inversion_support_alignment_confidence",
       "transposition_k", "source_transposition", "inversion_axis", "source_inversion")
     rows <- rows[, intersect(fields, names(rows)), drop = FALSE]
     rows[rows$window_index == min(rows$window_index), intersect(CONTINUATION_KEYS, names(rows))] <- NA_real_
@@ -752,6 +811,9 @@ register_backup <- function(input, output, session, analysis, collection, upload
       content = function(file) {
         piece <- selected()
         show <- add_column(rows(), item_id = piece$song$item_id[[1]], .before = 1)
+        for (key in setdiff(names(piece$settings), names(show))) {
+          show[[key]] <- rep(piece$settings[[key]], NROW(show))
+        }
         if (isTRUE(piece$reference)) {
           reference_fields <- c("msd_track_id", "msd_song_id", "midi_md5", "timing_source", "timing_note")
           for (key in setdiff(reference_fields, names(show))) {

@@ -15,7 +15,7 @@ from typing import Any, Sequence
 import wave
 
 from midi_symmetry.collection import CollectionError, load_jobs_csv, pack_collection_zip, process_collection
-from midi_symmetry.state_export import is_protected_output
+from midi_symmetry.state_export import add_state_analysis_options, is_protected_output, parse_state_analysis_options
 
 RUNNER_SETTINGS = {
     "mt3": "MIDI_SYMMETRY_MT3_RUNNER",
@@ -132,7 +132,9 @@ def transcription_batch_main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, help="directory for a prepared analysis collection")
     parser.add_argument("--models", help="comma-separated model names: mt3,onsets_and_frames")
     parser.add_argument("--zip", type=Path, help="optional ZIP for importing the results into Shiny")
+    add_state_analysis_options(parser)
     args = parser.parse_args(argv)
+    state_options = parse_state_analysis_options(parser, args)
     ffmpeg = shutil.which("ffmpeg")
     runners = configured_runners() if ffmpeg else {}
     if args.capabilities:
@@ -179,7 +181,7 @@ def transcription_batch_main(argv: Sequence[str] | None = None) -> int:
                     for job in recordings
                 )
             emit_progress("analyzing", items=len(jobs))
-            result = process_collection(jobs, args.out_dir, audio_runners=runners)
+            result = process_collection(jobs, args.out_dir, audio_runners=runners, state_options=state_options)
         if args.zip:
             pack_collection_zip(result.out_dir, args.zip)
     except (OSError, ValueError, CollectionError) as error:
