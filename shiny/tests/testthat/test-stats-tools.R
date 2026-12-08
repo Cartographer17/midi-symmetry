@@ -115,3 +115,91 @@ test_that("statistical tools match base R and do not fill in missing values", {
   expect_equal(chi$statistic, unname(base$statistic))
   expect_equal(chi$p_value, unname(base$p.value))
 })
+
+test_that("regression diagnostics render and the engine reason is the last traceback line", {
+  fit <- linear_model_fit(
+    tibble::tibble(y = 1:20, play_count = 1:20, log_play_count = log10(1:20)),
+    "y",
+    c("log_play_count", "play_count")
+  )
+  expect_equal(fit$formula, "y ~ log10(play_count) + play_count")
+  qq <- plotly::plotly_build(qq_plot(fit))
+  resid <- plotly::plotly_build(residual_plot(fit))
+  point_count <- function(built) {
+    traces <- if (is.list(built) && !is.null(built$x) && !is.null(built$x$data)) {
+      built$x$data
+    } else {
+      fig <- jsonlite::fromJSON(paste(as.character(built), collapse = "\n"), simplifyDataFrame = FALSE)
+      if (!is.null(fig$data)) fig$data else fig$x$data
+    }
+    sum(lengths(lapply(traces, function(tr) tr$x)))
+  }
+  expect_gte(point_count(qq), 2)
+  expect_gte(point_count(resid), 2)
+
+  lines <- c(
+    "Traceback (most recent call last):",
+    "  File \"midi_symmetry/__init__.py\", line 3, in <module>",
+    "ModuleNotFoundError: No module named 'mido'"
+  )
+  expect_equal(python_exception_line(lines), "ModuleNotFoundError: No module named 'mido'")
+  expect_false(grepl("line 3", python_exception_line(lines), fixed = TRUE))
+  expect_false(grepl("Traceback", engine_unavailable_message(python_exception_line(lines)), fixed = TRUE))
+
+  testServer(server, {
+    session$setInputs(
+      data_source = "builtin",
+      cmp_dataset = "reference",
+      cmp_preset = "adjusted",
+      cmp_measurement = "pitch_transpositional_symmetry",
+      adjust_x = "log_play_count",
+      adjust_z = "song_hotttnesss",
+      cmp_query = ""
+    )
+    session$flushReact()
+    session$flushReact()
+    html <- paste(as.character(output$stats_block), collapse = "\n")
+    expect_match(html, "pitch_transpositional_symmetry ~ log10(play_count) + song_hotttnesss", fixed = TRUE)
+    qq_out <- output$stats_plot_extra
+    expect_false(grepl("This plot could not be drawn", paste(as.character(qq_out), collapse = "\n"), fixed = TRUE))
+    expect_gte(point_count(qq_out), 100)
+    expect_gte(point_count(output$stats_plot), 100)
+
+    session$setInputs(cmp_preset = "association", assoc_outcome = "log_play")
+    session$flushReact()
+    session$flushReact()
+    expect_gte(point_count(output$stats_plot), 900)
+    assoc_html <- paste(as.character(output$stats_block), collapse = "\n")
+    expect_match(assoc_html, "n used = 951", fixed = TRUE)
+
+    session$setInputs(cmp_genre = "Rock", cmp_has_listening = TRUE, cmp_has_hotttnesss = FALSE)
+    session$flushReact()
+    session$flushReact()
+    session$setInputs(cmp_preset = "adjusted", adjust_x = "play_count", adjust_z = "")
+    session$flushReact()
+    session$flushReact()
+    rock_qq <- output$stats_plot_extra
+    expect_false(grepl("This plot could not be drawn", paste(as.character(rock_qq), collapse = "\n"), fixed = TRUE))
+    expect_gte(point_count(rock_qq), 100)
+    rock_html <- paste(as.character(output$stats_block), collapse = "\n")
+    expect_match(rock_html, "pitch_transpositional_symmetry ~ play_count", fixed = TRUE)
+    expect_match(rock_html, "n used = 168", fixed = TRUE)
+
+    session$setInputs(cmp_preset = "tagtraum")
+    session$flushReact()
+    session$flushReact()
+    genre_html <- paste(as.character(output$preset_tagtraum), collapse = "\n")
+    expect_match(genre_html, "tagtraum-summary", fixed = TRUE)
+    expect_match(genre_html, "Median", fixed = TRUE)
+    expect_match(genre_html, "Rock (n=168)", fixed = TRUE)
+
+    session$setInputs(cmp_preset = "transcriptions")
+    session$flushReact()
+    session$flushReact()
+    paired <- paste(as.character(output$paired_summary), collapse = "\n")
+    expect_match(paired, "Pairs used:", fixed = TRUE)
+    expect_match(paired, "Pairs unavailable:", fixed = TRUE)
+    expect_match(paired, "Mean difference for this measurement:", fixed = TRUE)
+    expect_match(paired, "Median difference for this measurement:", fixed = TRUE)
+  })
+})

@@ -299,12 +299,24 @@ linear_model_fit <- function(df, outcome, predictors, log_predictors = character
     n_dropped = n_before - nrow(used),
     r_squared = unname(sm$r.squared),
     adj_r_squared = unname(sm$adj.r.squared),
+    formula = fitted_formula_text(outcome, predictors, log_predictors),
     coefficients = table,
     fitted = unname(stats::fitted(fit)),
     residuals = unname(stats::residuals(fit)),
     outcome = outcome,
     predictors = predictors
   )
+}
+
+fitted_formula_text <- function(outcome, predictors, log_predictors = character()) {
+  terms <- vapply(predictors, function(name) {
+    if (identical(name, "log_play_count") || name %in% log_predictors) {
+      if (identical(name, "log_play_count") || identical(name, "play_count")) return("log10(play_count)")
+      return(paste0("log10(", name, ")"))
+    }
+    name
+  }, character(1))
+  paste(outcome, "~", paste(terms, collapse = " + "))
 }
 
 bootstrap_difference <- function(values, groups, group_a, group_b, statistic = c("median", "mean"), R = 2000L) {
@@ -501,6 +513,25 @@ cohort_preset <- function(df, question) {
   )
 }
 
+association_outcome_label <- function(outcome) {
+  switch(
+    outcome %||% "log_play",
+    log_play = "log10 play count",
+    play_count = "play count",
+    hotttnesss = "song_hotttnesss",
+    listeners = "listener count",
+    "listening or popularity"
+  )
+}
+
+with_scatter <- function(result, x, y, x_label, y_label) {
+  result$scatter_x <- x
+  result$scatter_y <- y
+  result$scatter_x_label <- x_label
+  result$scatter_y_label <- y_label
+  result
+}
+
 association_vectors <- function(df, measurement, outcome = "log_play") {
   score <- if (!is.null(df) && measurement %in% names(df)) suppressWarnings(as.numeric(df[[measurement]])) else numeric()
   plays <- if (!is.null(df) && "play_count" %in% names(df)) suppressWarnings(as.numeric(df$play_count)) else rep(NA_real_, length(score))
@@ -577,6 +608,7 @@ stats_result_ui <- function(result, scope_text = NULL, hash_text = NULL) {
         tags$li(used),
         tags$li(sprintf("R-squared = %s. Adjusted R-squared = %s.", fmt_stats_num(result$r_squared), fmt_stats_num(result$adj_r_squared)))
       ),
+      if (!is.null(result$formula)) p(id = "lm-formula", tags$code(result$formula)),
       DT::datatable(result$coefficients, rownames = FALSE, options = list(pageLength = 8, dom = "t"))
     )
   } else if (!is.null(result$variance)) {
@@ -621,10 +653,41 @@ qq_plot <- function(result) {
   if (is.null(result) || !isTRUE(result$ok) || is.null(result$residuals)) {
     return(ggplot2::ggplot() + ggplot2::theme_void())
   }
-  ggplot2::ggplot(tibble::tibble(residual = result$residuals), ggplot2::aes(sample = residual)) +
-    ggplot2::stat_qq() +
-    ggplot2::stat_qq_line() +
+  resid <- result$residuals[is.finite(result$residuals)]
+  if (length(resid) < 2) return(ggplot2::ggplot() + ggplot2::theme_void())
+  # ggplot2::stat_qq does not survive plotly::ggplotly (it looks for a missing x).
+  theor <- stats::qqnorm(resid, plot.it = FALSE)
+  frame <- tibble::tibble(theoretical = theor$x, residual = theor$y)
+  probs <- c(0.25, 0.75)
+  y <- stats::quantile(resid, probs, names = FALSE)
+  x <- stats::qnorm(probs)
+  slope <- diff(y) / diff(x)
+  intercept <- y[[1]] - slope * x[[1]]
+  ggplot2::ggplot(frame, ggplot2::aes(x = theoretical, y = residual)) +
+    ggplot2::geom_point(alpha = 0.45) +
+    ggplot2::geom_abline(intercept = intercept, slope = slope) +
     ggplot2::labs(title = "Residual quantile-quantile plot", x = "Theoretical quantile", y = "Residual") +
+    ggplot2::theme_minimal(base_size = 12)
+}
+
+association_scatter_plot <- function(result) {
+  x <- result$scatter_x
+  y <- result$scatter_y
+  if (is.null(x) || is.null(y) || !length(x)) {
+    return(ggplot2::ggplot() + ggplot2::theme_void())
+  }
+  ok <- is.finite(x) & is.finite(y)
+  frame <- tibble::tibble(x = x[ok], y = y[ok])
+  if (!nrow(frame)) {
+    return(ggplot2::ggplot() + ggplot2::labs(title = "No finite pairs to draw.") + ggplot2::theme_void())
+  }
+  ggplot2::ggplot(frame, ggplot2::aes(x = x, y = y)) +
+    ggplot2::geom_point(alpha = 0.35) +
+    ggplot2::labs(
+      title = sprintf("Scope: active filters. N = %d points.", nrow(frame)),
+      x = result$scatter_x_label %||% "Score",
+      y = result$scatter_y_label %||% "Listening or popularity"
+    ) +
     ggplot2::theme_minimal(base_size = 12)
 }
 

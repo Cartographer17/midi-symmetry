@@ -294,6 +294,29 @@ matched_hash_count <- function(rows, ok) {
   length(unique(hashes))
 }
 
+genre_median_table <- function(rows) {
+  if (is.null(rows) || !nrow(rows) || !"genre" %in% names(rows) || !"value" %in% names(rows)) return(NULL)
+  genre <- as.character(rows$genre)
+  value <- suppressWarnings(as.numeric(rows$value))
+  ok <- !is.na(genre) & nzchar(genre) & is.finite(value)
+  if (!any(ok)) return(NULL)
+  counts <- tapply(value[ok], genre[ok], length)
+  medians <- tapply(value[ok], genre[ok], stats::median)
+  order_n <- order(as.integer(counts), decreasing = TRUE)
+  tags$table(
+    id = "tagtraum-summary",
+    class = "table table-sm",
+    tags$thead(tags$tr(tags$th("Genre"), tags$th("n"), tags$th("Median"))),
+    tags$tbody(lapply(names(counts)[order_n], function(name) {
+      tags$tr(
+        tags$td(name),
+        tags$td(as.integer(counts[[name]])),
+        tags$td(fmt_num(medians[[name]]))
+      )
+    }))
+  )
+}
+
 tagtraum_plot <- function(result) {
   rows <- result$rows
   rows <- rows[rows$plotted %in% TRUE, , drop = FALSE]

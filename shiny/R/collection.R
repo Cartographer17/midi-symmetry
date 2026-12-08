@@ -1305,6 +1305,7 @@ analyzer_kit_ui <- function(analysis) {
     conditionalPanel(
       condition = "input.cmp_preset == 'transcriptions'",
       plotly::plotlyOutput("preset_transcription_plot", height = "320px"),
+      uiOutput("paired_summary"),
       tags$details(tags$summary("How to read this result"), uiOutput("preset_transcriptions"))
     ),
     conditionalPanel(
@@ -2533,8 +2534,12 @@ register_collection <- function(input, output, session, analysis) {
     predictors <- predictors[nzchar(predictors)]
     if (identical(preset, "tagtraum")) return(multi_group_tests(values, if ("genre" %in% names(rows)) rows$genre else groups, min_n = 5))
     if (identical(preset, "association")) {
-      vec <- association_vectors(rows, measure, input$assoc_outcome %||% "log_play")
-      return(correlation_with_ci(vec$score, vec$outcome))
+      outcome <- input$assoc_outcome %||% "log_play"
+      vec <- association_vectors(rows, measure, outcome)
+      return(with_scatter(
+        correlation_with_ci(vec$score, vec$outcome),
+        vec$score, vec$outcome, measure, association_outcome_label(outcome)
+      ))
     }
     if (identical(preset, "relationships")) {
       return(joint_structure(rows, c(input$struct_x %||% "", input$struct_y %||% ""), scale))
@@ -2547,7 +2552,14 @@ register_collection <- function(input, output, session, analysis) {
     tool <- input$stats_tool %||% "two_group"
     if (identical(tool, "two_group")) return(two_group_tests(values, groups, input$cmp_group_a, input$cmp_group_b))
     if (identical(tool, "multi_group")) return(multi_group_tests(values, groups, min_n = 5))
-    if (identical(tool, "correlation")) return(correlation_with_ci(rows[[input$struct_x]], rows[[input$struct_y]]))
+    if (identical(tool, "correlation")) {
+      return(with_scatter(
+        correlation_with_ci(rows[[input$struct_x]], rows[[input$struct_y]]),
+        suppressWarnings(as.numeric(rows[[input$struct_x]])),
+        suppressWarnings(as.numeric(rows[[input$struct_y]])),
+        input$struct_x, input$struct_y
+      ))
+    }
     if (identical(tool, "linear")) return(linear_model_fit(rows, measure, predictors))
     if (identical(tool, "bootstrap")) {
       return(bootstrap_difference(values, groups, input$cmp_group_a, input$cmp_group_b, input$bootstrap_stat %||% "median", 500L))
@@ -2879,6 +2891,7 @@ register_collection <- function(input, output, session, analysis) {
         result$n_matched, result$n_tracks, result$min_n
       )),
       p(id = "tagtraum-counts", paste(sprintf("%s (n=%d)", names(counts), as.integer(counts)), collapse = ", ")),
+      genre_median_table(result$rows),
       if (length(result$small_genres)) p(paste("Small genres left off the boxes:", paste(result$small_genres, collapse = ", ")))
     )
   })
@@ -2933,19 +2946,42 @@ register_collection <- function(input, output, session, analysis) {
     }
     stats_result_ui(result, scope, note)
   })
+  output$paired_summary <- renderUI({
+    if (!identical(preset_name(), "transcriptions")) return(NULL)
+    result <- tryCatch(transcription_state(), error = function(e) NULL)
+    if (!isTRUE(result$ok) || is.null(result$rows)) return(NULL)
+    diffs <- result$rows$difference
+    used <- sum(is.finite(diffs))
+    unavailable <- sum(!is.finite(diffs))
+    p(
+      id = "paired-summary",
+      sprintf(
+        "Pairs used: %d. Pairs unavailable: %d. Mean difference for this measurement: %s. Median difference for this measurement: %s.",
+        used,
+        unavailable,
+        if (used) fmt_num(mean(diffs[is.finite(diffs)])) else "unavailable",
+        if (used) fmt_num(stats::median(diffs[is.finite(diffs)])) else "unavailable"
+      )
+    )
+  })
+  render_stats_plotly <- function(plot) {
+    plotted <- tryCatch(plotly::ggplotly(plot), error = function(e) NULL)
+    shiny::validate(shiny::need(!is.null(plotted), "This plot could not be drawn."))
+    plotted
+  }
   output$stats_plot <- plotly::renderPlotly({
     result <- tryCatch(active_stats(), error = function(e) NULL)
     preset <- preset_name()
-    plot <- if (identical(preset, "adjusted") || (identical(preset, "tools") && identical(input$stats_tool, "linear"))) {
+    plot <- if (!is.null(result$scatter_x)) {
+      association_scatter_plot(result)
+    } else if (identical(preset, "adjusted") || (identical(preset, "tools") && identical(input$stats_tool, "linear"))) {
       residual_plot(result)
     } else if (identical(preset, "relationships") || (identical(preset, "tools") && identical(input$stats_tool, "pca"))) {
       biplot_plot(if (!is.null(result$pca)) result$pca else result)
     } else {
       return(NULL)
     }
-    plotted <- tryCatch(plotly::ggplotly(plot), error = function(e) NULL)
-    shiny::validate(shiny::need(!is.null(plotted), "This plot could not be drawn."))
-    plotted
+    render_stats_plotly(plot)
   })
   output$stats_plot_extra <- plotly::renderPlotly({
     result <- tryCatch(active_stats(), error = function(e) NULL)

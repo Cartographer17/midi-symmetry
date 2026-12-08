@@ -154,22 +154,21 @@ validate_midi_upload <- function(datapath, filename) {
   NULL
 }
 
-friendly_python_error <- function(text) {
+python_output_lines <- function(text) {
   raw <- paste(as.character(text), collapse = "\n")
   lines <- strsplit(raw, "\n", fixed = TRUE)[[1]]
   lines <- trimws(lines)
-  lines <- lines[nzchar(lines)]
-  err <- lines[grepl("^error:", lines, ignore.case = TRUE)]
-  if (length(err)) {
-    msg <- sub("^[Ee]rror:\\s*", "", err[[length(err)]])
-    msg <- trimws(msg)
-    if (nzchar(msg)) return(msg)
-  }
-  kept <- lines[!grepl("Traceback|File \"|^Error", lines)]
-  if (!length(kept)) {
-    return("The MIDI file could not be analyzed.")
-  }
-  paste(utils::head(kept, 2), collapse = " ")
+  lines[nzchar(lines)]
+}
+
+python_exception_line <- function(text) {
+  lines <- python_output_lines(text)
+  if (!length(lines)) return("the engine failed to import.")
+  lines[[length(lines)]]
+}
+
+friendly_python_error <- function(text) {
+  python_exception_line(text)
 }
 
 vendored_engine_dir <- function() {
@@ -224,6 +223,8 @@ log_engine_status <- function() {
     message(engine_status$startup_line)
   } else {
     message("unavailable: ", engine_status$reason %||% "the engine did not start.")
+    tb <- engine_status$traceback %||% ""
+    if (nzchar(tb) && !identical(tb, engine_status$reason)) message(tb)
   }
   engine_status
 }
@@ -234,6 +235,7 @@ check_engine_once <- function() {
   engine_status$ok <- FALSE
   engine_status$reason <- NULL
   engine_status$startup_line <- NULL
+  engine_status$traceback <- NULL
   py <- tryCatch(engine_python(), error = function(e) NULL)
   pythonpath <- tryCatch(engine_pythonpath(), error = function(e) NULL)
   if (is.null(py) || !nzchar(py)) {
@@ -265,8 +267,8 @@ check_engine_once <- function() {
   lines <- lines[nzchar(lines)]
   ready <- lines[grepl("^MIDI engine available: python ", lines)]
   if (!identical(as.integer(code), 0L) || !length(ready)) {
-    detail <- paste(utils::head(lines, 3), collapse = " ")
-    engine_status$reason <- if (nzchar(detail)) detail else "the engine failed to import."
+    engine_status$reason <- python_exception_line(probe)
+    engine_status$traceback <- paste(python_output_lines(probe), collapse = "\n")
     return(log_engine_status())
   }
   engine_status$ok <- TRUE
@@ -316,6 +318,8 @@ run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   status <- attr(out, "status")
   if (is.null(status)) status <- 0L
   if (!identical(as.integer(status), 0L)) {
+    full <- paste(python_output_lines(out), collapse = "\n")
+    if (nzchar(full)) message(full)
     return(list(ok = FALSE, message = friendly_python_error(out)))
   }
   bundle <- load_researcher_bundle(out_dir)
