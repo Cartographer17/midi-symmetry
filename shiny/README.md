@@ -10,7 +10,7 @@ Explore musical patterns within and across songs. Start in **Song List → Prepa
 
 - **Examples with histories** contains curated state histories. **Reference corpus** uses the existing links in LMD-matched, which contains 45,129 distinct MIDIs linked to Million Song Dataset recordings. Explorer’s scored sample contains 2,481 MSD track assignments, 2,307 distinct MIDI hashes, and 29,748 older window observations. The sample has Tagtraum CD2 genres for 762 tracks, MSD song popularity for 1,306, and Echo Nest Taste Profile play and listener counts for 951. [Lakh MIDI Dataset](https://colinraffel.com/projects/lmd/)
 - In the reference Song List, use **Show** to switch between genre, LMD structure, MSD metadata, and Taste Profile listening. **Analyzer Kit** can compare Tagtraum genres or pair a structural measurement with an MSD or Taste Profile measurement. **Combined Data** shows the source and availability of each reference field.
-- In **Reference corpus**, select a recording and open **Combined Data → Legacy window trajectory** to see older measurements where available. **Prepared collection** provides newer state and transition histories and works on the hosted app.
+- In **Reference corpus**, select a recording to inspect any newer state and transition history in Occupation, Continuation, and Transform Results. Open **Combined Data → Legacy window trajectory** for older measurements. **Prepared collection** opens separate prepared histories on the hosted app.
 - **Uploaded MIDI** runs the existing Python engine for .mid and .midi files. Successful analyses are available for the current session in Song List and Analyzer Kit. Prepare audio analyses locally and import the resulting collection ZIP.
 
 ## Run locally

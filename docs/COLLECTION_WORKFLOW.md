@@ -57,6 +57,20 @@ Select one ready item and click **Open selected piece** to inspect its own resul
 
 Reference groups use Tagtraum CD2 genre annotations. Rock and Pop are the defaults. Some track assignments share a MIDI hash. Counts describe usable observations for the selected measurement. A relationship with MSD popularity or a Taste Profile count uses rows with both measurements available. Use **Combined Data → Legacy window trajectory** to inspect older trajectories separately from state and transition histories.
 
+## Rebuild the newer reference histories
+
+Use the official LMD-matched MIDI archive and the existing scored reference table. The backfill verifies each MIDI against its recorded hash and runs the current state and transition analyzer once per distinct file. The same history then serves every track assignment linked to that MIDI. The older trajectory and whole-song scores remain in their existing tables. [Lakh MIDI Dataset](https://colinraffel.com/projects/lmd/)
+
+```bash
+python scripts/backfill_reference_histories.py \
+  --archive /path/to/lmd_matched.tar.gz \
+  --songs shiny/data/songs.csv \
+  --work-dir /path/to/checkpoints \
+  --out-dir /path/to/new-reference-histories
+```
+
+Copy `reference-history-index.csv`, `reference-states.csv.gz`, `reference-transitions.csv.gz`, and `reference-history-provenance.json` into `shiny/data/`. The index records each verified result and any unavailable file or failed analysis. Keep the original MIDI archive and raw MIDI checkpoints outside the app directory.
+
 ## Measurements
 
 Each offered measurement has a definition, a range, and a kind.

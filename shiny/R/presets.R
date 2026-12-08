@@ -191,6 +191,7 @@ contrast_context <- function(df, measurement, length_col = "duration_seconds",
 history_metrics <- function(states, transitions) {
   out <- list(
     n_windows = if (is.null(states)) NA_integer_ else nrow(states),
+    n_transitions = if (is.null(transitions)) NA_integer_ else nrow(transitions),
     coverage = NA_real_,
     coverage_note = "unknown",
     active_proportion = NA_real_,
@@ -302,45 +303,65 @@ history_rows_template <- function(rows) {
     membership_note = "unknown",
     timing_source = if ("timing_source" %in% names(rows)) as.character(rows$timing_source) else NA_character_
   )
-  bind_cols(base, as_tibble_row(transform_peak_scores(NULL)))
+  bind_cols(base, as_tibble_row(transform_peak_scores(NULL)), tibble::tibble(n_transitions = NA_integer_))
+}
+
+history_measurements <- function(states, transitions, timing_source) {
+  metrics <- history_metrics(states, transitions)
+  peaks <- transform_peak_scores(states)
+  if (identical(timing_source, "assumed-default")) {
+    peaks[c("peak_B_rotation", "peak_B_reflection")] <- NA_real_
+  }
+  c(list(history_status = "stored"), metrics, as.list(peaks))
 }
 
 history_for_row <- function(row) {
   base <- history_rows_template(row)
-  dir <- row$bundle_dir[[1]] %||% NA_character_
+  dir <- row[["bundle_dir"]][[1]] %||% NA_character_
   if (length(dir) != 1 || is.na(dir) || !nzchar(dir) || !dir.exists(dir)) return(base)
-  states <- tryCatch(
-    readr::read_csv(file.path(dir, "states.csv"), show_col_types = FALSE),
-    error = function(e) NULL
-  )
-  transitions <- tryCatch(
-    readr::read_csv(file.path(dir, "transitions.csv"), show_col_types = FALSE),
-    error = function(e) NULL
-  )
-  if (is.null(states) || !nrow(states)) {
+  states <- tryCatch(readr::read_csv(file.path(dir, "states.csv"), show_col_types = FALSE), error = function(e) NULL)
+  if (!NROW(states)) {
     base$history_status <- "The analysis directory has no readable state table."
     return(base)
   }
-  metrics <- history_metrics(states, transitions)
-  base$history_status <- "stored"
-  base$n_windows <- metrics$n_windows
-  base$coverage <- metrics$coverage
-  base$coverage_note <- metrics$coverage_note
-  base$active_proportion <- metrics$active_proportion
-  base$active_known <- metrics$active_known
-  base$active_unknown <- metrics$active_unknown
-  base$longest_confirmed_run <- metrics$longest_confirmed_run
-  base$membership_changes <- metrics$membership_changes
-  base$membership_note <- metrics$membership_note
-  peaks <- transform_peak_scores(states)
-  if (identical(base$timing_source[[1]], "assumed-default")) {
-    peaks[c("peak_B_rotation", "peak_B_reflection")] <- NA_real_
-  }
-  base[names(peaks)] <- as.list(peaks)
+  transitions <- tryCatch(readr::read_csv(file.path(dir, "transitions.csv"), show_col_types = FALSE), error = function(e) NULL)
+  metrics <- history_measurements(states, transitions, base$timing_source[[1]])
+  base[names(metrics)] <- metrics
   base
 }
 
-history_context <- function(df, text = "", legacy_windows = NULL) {
+reference_history_summaries <- function(reference_history) {
+  lookup <- reference_history$lookup
+  cache <- new.env(hash = TRUE, parent = emptyenv(), size = max(29L, NROW(reference_history$index)))
+  function(hash) {
+    if (exists(hash, envir = cache, inherits = FALSE)) return(cache[[hash]])
+    bundle <- if (is.function(lookup)) tryCatch(lookup(hash), error = function(e) {
+      list(status = "unavailable", note = "The newer history could not be read.")
+    })
+    status <- bundle$status %||% "unavailable"
+    timing <- bundle$timing_source %||% NA_character_
+    available <- isTRUE(bundle$ok) && NROW(bundle$states) > 0L
+    metrics <- if (available) {
+      history_measurements(bundle$states, bundle$transitions, timing)
+    } else {
+      list(history_status = switch(status,
+        missing = "Matched MIDI file missing",
+        failed = "Newer analysis failed",
+        "Newer history unavailable"
+      ))
+    }
+    summary <- c(metrics, list(
+      backfill_status = if (available) status else if (identical(status, "ready")) "unavailable" else status,
+      history_detail = bundle$note %||% NA_character_,
+      timing_source = timing,
+      history_timing_note = bundle$timing_note %||% NA_character_
+    ))
+    cache[[hash]] <- summary
+    summary
+  }
+}
+
+history_context <- function(df, text = "", legacy_windows = NULL, reference_summary = NULL) {
   filtered <- apply_text_filter(df, text)
   if (is.null(filtered) || !nrow(filtered)) {
     return(list(ok = FALSE, message = "No rows are loaded for this dataset.",
@@ -351,9 +372,26 @@ history_context <- function(df, text = "", legacy_windows = NULL) {
   if (!"display_name" %in% names(filtered)) filtered$display_name <- filtered$item_id
   if (!"bundle_dir" %in% names(filtered)) filtered$bundle_dir <- NA_character_
   rows <- history_rows_template(filtered)
-  has_bundle <- which(!is.na(filtered$bundle_dir) & nzchar(filtered$bundle_dir))
-  for (i in has_bundle) rows[i, ] <- history_for_row(filtered[i, , drop = FALSE])
+  measurement_columns <- names(rows)
   if (!is.null(legacy_windows)) rows$legacy_windows <- reference_window_counts(legacy_windows, filtered)
+  if (is.function(reference_summary)) {
+    ids <- intersect(c("msd_track_id", "msd_song_id", "midi_md5"), names(filtered))
+    rows <- bind_cols(rows, filtered[ids])
+    rows$history_status <- "Newer history unavailable"
+    rows$backfill_status <- "unavailable"
+    rows$history_detail <- rows$history_timing_note <- NA_character_
+    rows$timing_source <- NA_character_
+    hashes <- tolower(as.character(filtered[["midi_md5"]]))
+    unique_hashes <- unique(hashes[!is.na(hashes) & nzchar(hashes)])
+    if (length(unique_hashes)) {
+      summaries <- bind_rows(lapply(unique_hashes, reference_summary))
+      matched <- match(hashes, unique_hashes)
+      rows[!is.na(matched), names(summaries)] <- summaries[matched[!is.na(matched)], , drop = FALSE]
+    }
+  } else {
+    has_bundle <- which(!is.na(filtered$bundle_dir) & nzchar(filtered$bundle_dir))
+    for (i in has_bundle) rows[i, measurement_columns] <- history_for_row(filtered[i, , drop = FALSE])
+  }
   ids <- preset_ids(rows)
   list(
     ok = TRUE,
@@ -627,6 +665,16 @@ contrast_plot <- function(rows) {
 history_plot <- function(rows) {
   empty <- preset_plot_base(rows)
   if (!is.null(empty)) return(empty)
+  if (nrow(rows) > 40L) {
+    shown <- rows[is.finite(rows$coverage), , drop = FALSE]
+    levels <- sort(unique(shown$coverage))
+    shown$window_coverage <- factor(shown$coverage, levels = levels, labels = scales::percent(levels))
+    return(ggplot2::ggplot(shown, ggplot2::aes(x = window_coverage)) +
+      ggplot2::geom_bar(fill = "#136b5c") +
+      ggplot2::labs(x = "Share of measured windows containing notes",
+        y = if ("backfill_status" %in% names(rows)) "Track assignments" else "Pieces") +
+      ggplot2::theme_minimal(base_size = 12))
+  }
   label <- if ("display_name" %in% names(rows)) as.character(rows$display_name) else as.character(rows$item_id)
   rows$piece <- label
   drawn <- rows[is.finite(rows$coverage), , drop = FALSE]
@@ -634,7 +682,7 @@ history_plot <- function(rows) {
   plot <- ggplot2::ggplot(rows, ggplot2::aes(x = piece, y = coverage, color = history_status)) +
     ggplot2::labs(
       title = sprintf("Coverage where a state file recorded it. %d other pieces stay in the table and are not drawn as zero.", missing),
-      x = NULL, y = "Coverage", color = "History"
+      x = NULL, y = "Window coverage (fraction)", color = "History"
     ) +
     ggplot2::theme_minimal(base_size = 12)
   if (nrow(drawn)) plot <- plot + ggplot2::geom_point(data = drawn, size = 2) + ggplot2::coord_flip()

@@ -114,6 +114,7 @@ load_analysis <- function(data_dir = find_data_dir()) {
       file.path("shiny", "data", "windows.csv.gz"),
       file.path("data", "windows_sample.csv")
     )),
+    reference_history = load_reference_history(data_dir),
     # Module 3 prefers the song-level feature table. joined.csv is the fallback.
     # guess_max = Inf: two spacing columns are blank until late rows, and the
     # default guess would type them as logical and drop the numeric values.

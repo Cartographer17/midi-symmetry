@@ -39,6 +39,7 @@ backup_reference_counts <- function(analysis) {
 
 backup_songs_ui <- function(analysis) {
   counts <- backup_reference_counts(analysis)
+  coverage <- reference_history_coverage(analysis$reference_history, analysis$songs)
   tagList(
     backup_heading("Song List Viewer and Importer", "Choose a source and select a song to analyze."),
     bslib::layout_sidebar(
@@ -66,7 +67,8 @@ backup_songs_ui <- function(analysis) {
                 "Available tracks vary by field. Tagtraum CD2 genre %s · MSD song popularity %s · Echo Nest Taste Profile listening %s.",
                 counts[["genre"]], counts[["popularity"]], counts[["listening"]]
               )),
-              p("Browse older window trajectories here. Prepared collections provide newer state and transition histories.")
+              if (coverage[["tracks"]] > 0L) p(sprintf("Newer histories available for %s track assignments. Older trajectories are in Combined Data.",
+                format(coverage[["tracks"]], big.mark = ","))) else p("Browse older window trajectories in Combined Data.")
             ),
             selectInput(
               "backup_reference_view", "Show",
@@ -362,7 +364,7 @@ backup_combined_rows <- function(piece) {
   if (isTRUE(piece$reference)) {
     metadata_keys <- c(
       "display_name", "title", "artist", "year", "msd_track_id", "msd_song_id",
-      "genre", "genre_extra", "midi_md5", "match_score",
+      "genre", "genre_extra", "midi_md5", "match_score", "timing_source", "timing_note",
       "song_hotttnesss", "artist_hotttnesss", "artist_familiarity"
     )
   }
@@ -404,7 +406,8 @@ backup_combined_rows <- function(piece) {
   }
   if (isTRUE(piece$reference)) {
     combined$Source <- research_field_sources(combined$Field)
-    combined$Source[combined$Category == "Structure"] <- REFERENCE_SOURCE_NAMES[["lmd"]]
+    from_midi <- combined$Category %in% c("Structure", "Transform") | combined$Field %in% c("timing_source", "timing_note")
+    combined$Source[from_midi] <- REFERENCE_SOURCE_NAMES[["lmd"]]
   }
   combined
 }
@@ -506,6 +509,19 @@ register_backup <- function(input, output, session, analysis, collection, upload
       }
     } else if (is_reference) {
       legacy <- reference_window_rows(analysis$windows, song)
+      bundle <- analysis$reference_history$lookup(song$midi_md5)
+      if (isTRUE(bundle$ok)) {
+        states <- bundle$states
+        transitions <- bundle$transitions
+        # Several track assignments can share one MIDI. Label the selected export with its track.
+        states$song_id <- id
+        transitions$song_id <- id
+        timing <- bundle$timing_source
+        song$timing_source <- timing
+        song$timing_note <- bundle$timing_note
+      } else {
+        note <- bundle$note
+      }
     } else {
       song$song_id <- id
       states <- backup_history(analysis$validation$states, id)
@@ -528,7 +544,9 @@ register_backup <- function(input, output, session, analysis, collection, upload
     tagList(
       div(class = "backup-context",
         strong(piece$label),
-        span(if (NROW(piece$states)) sprintf("%d state-history windows", NROW(piece$states)) else "State and transition history unavailable"),
+        span(if (NROW(piece$states)) {
+          sprintf("%d %sstate-history windows", NROW(piece$states), if (piece$reference) "newer " else "")
+        } else "State and transition history unavailable"),
         if (NROW(piece$states) && !NROW(piece$transitions)) span("Transition history unavailable"),
         if (piece$reference) span(if (NROW(piece$legacy)) {
           suffix <- if (legacy_hint) " · see Combined Data" else ""
@@ -648,7 +666,15 @@ register_backup <- function(input, output, session, analysis, collection, upload
     downloadHandler(
       filename = filename,
       content = function(file) {
-        write_csv(add_column(rows(), item_id = selected()$song$item_id[[1]], .before = 1), file)
+        piece <- selected()
+        show <- add_column(rows(), item_id = piece$song$item_id[[1]], .before = 1)
+        if (isTRUE(piece$reference)) {
+          reference_fields <- c("msd_track_id", "msd_song_id", "midi_md5", "timing_source", "timing_note")
+          for (key in setdiff(reference_fields, names(show))) {
+            show[[key]] <- rep(piece$song[[key]][[1]] %||% NA_character_, NROW(show))
+          }
+        }
+        write_csv(show, file)
       }
     )
   }

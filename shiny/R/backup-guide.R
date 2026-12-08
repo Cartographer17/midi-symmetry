@@ -8,6 +8,7 @@ guide_workflow_panel <- function(title, steps, example) {
 
 backup_guide_ui <- function(analysis) {
   counts <- backup_reference_counts(analysis)
+  coverage <- reference_history_coverage(analysis$reference_history, analysis$songs)
   tagList(
     backup_heading("User Guide", "Choose a task for steps and an example you can try."),
     bslib::accordion(
@@ -88,7 +89,7 @@ backup_guide_ui <- function(analysis) {
             tags$thead(tags$tr(tags$th("Source"), tags$th("What it supplies"), tags$th("Coverage in the reference corpus"))),
             tags$tbody(
               tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["lmd"]]),
-                tags$td("Matched MIDI files used to calculate structural scores and older window trajectories."),
+                tags$td("Matched MIDI files used to calculate structural scores and window histories."),
                 tags$td("All scored track assignments")),
               tags$tr(tags$th(scope = "row", REFERENCE_SOURCE_NAMES[["msd"]]),
                 tags$td("Track and song IDs, artist, title, year, and historical song popularity (song hotttnesss)."),
@@ -103,7 +104,11 @@ backup_guide_ui <- function(analysis) {
         ),
         p("The sources are joined on the same track assignments, with different coverage for each field. Unavailable means the field has no recorded value. A recorded zero is a value."),
         p("Use Show in Song List to browse the four sources. Combined Data labels each field’s source and availability, and its reference CSVs include both MSD IDs and the selected MIDI hash. Analyzer relationship CSVs identify both plotted fields and their sources."),
-        p("Reference tracks have song-level measures and older window trajectories. The built-in midterm validation set contains 104 newer state rows and 104 transition rows across 13 example timelines, including three real MIDI pieces. The prepared collection contains separate synthetic MIDI and cached MAESTRO transcription examples with newer histories."),
+        if (coverage[["files"]] > 0L) p(sprintf(
+          "Explorer also has newer state and transition histories for %s MIDI hashes and %s track assignments. Each distinct file was verified by hash and analyzed once. Older reference windows remain in Combined Data.",
+          format(coverage[["files"]], big.mark = ","), format(coverage[["tracks"]], big.mark = ",")
+        )),
+        p("The built-in midterm validation set contains 104 state rows and 104 transition rows across 13 example timelines, including three real MIDI pieces. The prepared collection contains separate synthetic MIDI and cached MAESTRO transcription examples."),
         tags$dl(
           tags$dt("Example"),
           tags$dd("Choose Bread · Make It With You and open Combined Data → Legacy window trajectory to see 12 stored windows. Its listening counts are unavailable."),

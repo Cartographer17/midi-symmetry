@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "state_windows": 8,
+  "engine_source_sha256": "3c9ca680590ba7923d486ae157495db6f6d340c5abdd2eb9a1a5aaf8b1f00b02",
+  "reference_songs_sha256": "dd56cac8ae2e903553e1d7b0c8d97b9dcb3a9f3af08e43dc15463603a95fc489",
+  "archive_source": "http://hog.ee.columbia.edu/craffel/lmd/lmd_matched.tar.gz",
+  "archive_bytes": 1407072670,
+  "package_version": "0.8.0",
+  "track_assignments": 2481,
+  "distinct_midi_hashes": 2307,
+  "statuses": {
+    "ready": 2307
+  },
+  "state_rows": 18456,
+  "transition_rows": 18456
+}

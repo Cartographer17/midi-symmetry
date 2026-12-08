@@ -1746,11 +1746,15 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       text = input$cmp_query %||% ""
     )
   })
-  history_state <- reactive(history_context(
-    active_frame(),
-    input$cmp_query %||% "",
-    legacy_windows = if (identical(input$cmp_dataset %||% "reference", "reference")) analysis$windows else NULL
-  ))
+  reference_history_summary <- reactive(reference_history_summaries(analysis$reference_history))
+  history_state <- reactive({
+    shiny::req(identical(preset_name(), "histories"))
+    reference <- identical(input$cmp_dataset %||% "reference", "reference")
+    history_context(active_frame(), input$cmp_query %||% "",
+      legacy_windows = if (reference) analysis$windows,
+      reference_summary = if (reference) reference_history_summary()
+    )
+  })
   transcription_state <- reactive({
     transcription_context(
       active_frame(),
@@ -1844,18 +1848,31 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       },
       if ((full || identical(input$cmp_view, "table")) && !is.null(result$restriction)) div(class = "caveat", p(result$restriction)),
       if (!is.null(result$rows) && "history_status" %in% names(result$rows)) {
+        states <- sum(show$history_status == "stored")
+        transitions <- sum(show$history_status == "stored" & show$n_transitions > 0, na.rm = TRUE)
+        coverage <- sum(is.finite(show$coverage))
+        hashes <- show[["midi_md5"]][which(show$history_status == "stored" & show$n_transitions > 0)]
+        files <- length(unique(hashes[!is.na(hashes) & nzchar(hashes)]))
         tagList(
           if (full) p(sprintf(
             "%d pieces have no stored state history.",
-            sum(result$rows$history_status != "stored")
+            nrow(show) - states
           )),
           if (!full) p(
-            sprintf("Newer state and transition histories for %d pieces.", sum(result$rows$history_status == "stored")),
-            if ("legacy_windows" %in% names(result$rows)) sprintf(
-              "Older window trajectories for %d pieces.",
-              sum(result$rows$legacy_windows > 0, na.rm = TRUE)
+            if (files > 0L && files < transitions) {
+              sprintf("Newer state and transition histories for %s track assignments from %s MIDI files.",
+                format(transitions, big.mark = ","), format(files, big.mark = ","))
+            } else {
+              sprintf("Newer state and transition histories for %s pieces.", format(transitions, big.mark = ","))
+            },
+            if (states > transitions) sprintf("%d additional pieces have states.", states - transitions),
+            if ("legacy_windows" %in% names(show)) sprintf(
+              "Older window trajectories for %s pieces.",
+              format(sum(show$legacy_windows > 0, na.rm = TRUE), big.mark = ",")
             )
-          )
+          ),
+          if (coverage > 0L && coverage < nrow(show) && identical(input$cmp_view, "chart")) p(class = "backup-note",
+            sprintf("%d of %d pieces have newer window coverage to plot.", coverage, nrow(show)))
         )
       },
       if (!is.null(result$rows) && "method_a" %in% names(result$rows)) {
@@ -1886,7 +1903,8 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     columns <- c(
       display_name = "Piece", artist = "Artist", group_label = if (reference) "Tagtraum genre" else "Group",
       contrast_side = "Shortlist", length_value = "Duration (seconds)", density_value = "Density (notes per beat)", score = "Score",
-      history_status = "State history", n_windows = "State windows", legacy_windows = "Older windows",
+      history_status = "Newer state history", n_windows = "State windows", n_transitions = "Transition rows",
+      legacy_windows = "Older windows",
       coverage = "Coverage (fraction)", active_proportion = "Active windows (fraction)",
       longest_confirmed_run = "Longest run (windows)", membership_changes = "Occupation changes",
       peak_B_rotation = "Peak rotation breaking", peak_B_reflection = "Peak reflection breaking",
@@ -1901,6 +1919,9 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
       n_listeners_value = comparison_measurement_titles("n_listeners"), n_listeners_status = "Listener count availability",
       year_status = "Year status"
     )
+    if ("history_detail" %in% names(show) && any(!is.na(show$history_detail) & nzchar(show$history_detail))) {
+      columns <- c(columns, history_detail = "Backfill detail")
+    }
     if (is.null(input$cmp_view)) {
       columns <- c(columns, item_id = "Piece ID", source_id = "Recording ID",
         item_id_a = "Compared item A", item_id_b = "Compared item B")
@@ -1930,8 +1951,7 @@ register_collection <- function(input, output, session, analysis, uploads = NULL
     y = comparison_measurement_titles(input$cmp_measurement %||% "pitch_transpositional_symmetry")
   ))
   output$preset_history_plot <- plotly::renderPlotly(render_preset_plot(
-    history_state(), history_plot, "coverage", "No newer state coverage is available. See Table for available window histories.",
-    y = "Window coverage (fraction)"
+    history_state(), history_plot, "coverage", "No newer state coverage is available. See Table for available window histories."
   ))
   output$preset_transcription_plot <- plotly::renderPlotly(render_preset_plot(
     transcription_state(), transcription_plot, "difference", "No paired transcription scores are available.", qualify = TRUE,
