@@ -40,6 +40,8 @@ On shinyapps.io the one-file MIDI control is hidden. That host does not run the 
 
 The reference corpus supports song-level structural comparisons, Tagtraum genre comparisons for groups that are large enough, and descriptive Pearson and Spearman summaries of MSD song_hotttnesss and Taste Profile play counts against a structural score. Those listening and genre comparisons were added after the midterm. The midterm relationship view was the structural pair and its Pearson and Spearman summaries. Missing values stay missing. Listening counts are not preference and not a cause. Rows that share a MIDI hash are not independent.
 
+A breaking score is a high prior fit followed by a lower current fit. A peak marks a window worth inspecting. Support and transition membership are what show that an active pattern was actually lost. In the prepared asymmetric.mid example, repetition breaking reaches 0.9205 at window 7 even though repetition lacked support there.
+
 A reference song opens an older stored window trajectory only. The newer state and transition history is the 104-row example bundle, plus any prepared collection that stored those files. Controlled checks of the state rules are not a claim of human perceptual validity. Regression and PCA are not part of the Analyzer kit.
 
 Prepared example collections demonstrate occupation, continuation, per-group transform results, and transcription comparisons. They are not the four-source corpus.

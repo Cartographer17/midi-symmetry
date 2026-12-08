@@ -386,15 +386,29 @@ server <- function(input, output, session) {
     }
   }, ignoreInit = TRUE)
 
+  opened_collection_active <- reactive({
+    st <- collection_api$collection_state
+    isTRUE(st$opened) &&
+      identical(st$history_focus, "states") &&
+      !is.null(st$states) &&
+      nrow(st$states) > 0 &&
+      !identical(input$data_source, "builtin") &&
+      !identical(input$data_source, "upload")
+  })
+
   active_states <- reactive({
     if (isTRUE(using_upload())) return(upload_state$states)
-    if (isTRUE(collection_api$using_item())) return(collection_api$collection_state$states)
+    if (isTRUE(opened_collection_active()) || isTRUE(collection_api$using_item())) {
+      return(collection_api$collection_state$states)
+    }
     analysis$validation$states
   })
 
   active_transitions <- reactive({
     if (isTRUE(using_upload())) return(upload_state$transitions)
-    if (isTRUE(collection_api$using_item())) return(collection_api$collection_state$transitions)
+    if (isTRUE(opened_collection_active()) || isTRUE(collection_api$using_item())) {
+      return(collection_api$collection_state$transitions)
+    }
     analysis$validation$transitions
   })
 
@@ -405,8 +419,8 @@ server <- function(input, output, session) {
       if (is.null(id) || !nzchar(id)) return(NA_character_)
       return(as.character(id))
     }
-    if (identical(input$data_source, "collection")) {
-      if (!isTRUE(collection_api$using_item())) return(NA_character_)
+    if (identical(input$data_source, "collection") || isTRUE(opened_collection_active())) {
+      if (!isTRUE(collection_api$collection_state$opened)) return(NA_character_)
       id <- collection_api$collection_state$song_id
       if (is.null(id) || !nzchar(id)) return(NA_character_)
       return(as.character(id))

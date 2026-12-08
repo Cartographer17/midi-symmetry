@@ -602,6 +602,14 @@ state_score_long <- function(st) {
         "Continuation vs W_(t-1)"
       ),
       score = as.numeric(.data$score)
+    ) %>%
+    dplyr::mutate(
+      score = ifelse(
+        .data$component %in% CONTINUATION_KEYS &
+          suppressWarnings(as.integer(.data$window_index)) == 0L,
+        NA_real_,
+        .data$score
+      )
     )
 }
 
@@ -634,7 +642,10 @@ state_score_plotly <- function(st, selected_window = NA_integer_) {
       "Continuation vs W_(t-1)" = "dashed"
     )) +
     ggplot2::scale_y_continuous(limits = c(0, 1.05), breaks = seq(0, 1, 0.25)) +
-    ggplot2::labs(x = "window", y = "S_t", color = "component", linetype = "split") +
+    ggplot2::labs(
+      x = "window", y = "S_t", color = "component", linetype = "split",
+      caption = "Window 0 has no continuation score. Continuation is unobserved there and is not plotted as zero."
+    ) +
     ggplot2::theme_minimal(base_size = 13) +
     ggplot2::theme(panel.grid.minor = ggplot2::element_blank())
   w <- suppressWarnings(as.integer(selected_window))

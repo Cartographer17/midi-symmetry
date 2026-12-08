@@ -102,13 +102,38 @@ apply_source_filters <- function(df, genre = "", has_listening = FALSE, has_hott
   df
 }
 
+msd_id_present <- function(df) {
+  n <- if (is.null(df) || !is.data.frame(df)) 0L else nrow(df)
+  if (!n) return(logical())
+  track <- if ("msd_track_id" %in% names(df)) as.character(df$msd_track_id) else rep(NA_character_, n)
+  song <- if ("msd_song_id" %in% names(df)) as.character(df$msd_song_id) else if ("song_id" %in% names(df)) as.character(df$song_id) else rep(NA_character_, n)
+  (!is.na(track) & nzchar(track)) | (!is.na(song) & nzchar(song) & grepl("^TR", song))
+}
+
+field_missing_text <- function(df, col) {
+  n <- if (is.null(df) || !is.data.frame(df)) 0L else nrow(df)
+  if (!n) return(character())
+  if (!is_reference_corpus(df)) return(rep("not stored for this piece", n))
+  if (col %in% c("genre", "genre_source")) return(rep("No Tagtraum genre match", n))
+  if (col %in% c("play_count", "n_listeners", "log_play_count")) return(rep("No Taste Profile listening data", n))
+  matched <- msd_id_present(df)
+  if (col == "year") return(ifelse(matched, "MSD year unavailable", "not matched in MSD"))
+  if (col == "song_hotttnesss") return(ifelse(matched, "MSD hotttnesss unavailable", "not matched in MSD"))
+  if (col == "artist_hotttnesss") return(ifelse(matched, "MSD artist hotttnesss unavailable", "not matched in MSD"))
+  if (col == "artist_familiarity") return(ifelse(matched, "MSD artist familiarity unavailable", "not matched in MSD"))
+  if (col %in% c("msd_song_id", "msd_track_id")) return(rep("not matched in MSD", n))
+  rep("not stored for this piece", n)
+}
+
 source_missing_label <- function(col, reference = TRUE) {
   if (!isTRUE(reference)) return("not stored for this piece")
-  if (col %in% c("genre", "genre_source")) return("not matched in Tagtraum")
-  if (col %in% c("song_hotttnesss", "artist_hotttnesss", "artist_familiarity", "year", "msd_song_id")) {
+  if (col %in% c("genre", "genre_source")) return("No Tagtraum genre match")
+  if (col == "song_hotttnesss") return("MSD hotttnesss unavailable")
+  if (col == "year") return("MSD year unavailable")
+  if (col %in% c("play_count", "n_listeners", "log_play_count")) return("No Taste Profile listening data")
+  if (col %in% c("msd_song_id", "msd_track_id", "artist_hotttnesss", "artist_familiarity")) {
     return("not matched in MSD")
   }
-  if (col %in% c("play_count", "n_listeners", "log_play_count")) return("not matched in Taste Profile")
   "not stored for this piece"
 }
 
@@ -153,13 +178,13 @@ catalogue_source_columns <- function(rows) {
     return(rows)
   }
   genre <- if ("genre" %in% names(rows)) as.character(rows$genre) else rep(NA_character_, nrow(rows))
-  rows$genre_tagtraum <- mark(!is.na(genre) & nzchar(genre), genre, "not matched in Tagtraum")
+  rows$genre_tagtraum <- mark(!is.na(genre) & nzchar(genre), genre, field_missing_text(rows, "genre"))
   hot <- if ("song_hotttnesss" %in% names(rows)) safe_numeric_column(rows$song_hotttnesss, nrow(rows)) else rep(NA_real_, nrow(rows))
-  rows$hotttnesss_msd <- mark(is.finite(hot), format(hot, digits = 4, trim = TRUE), "not matched in MSD")
+  rows$hotttnesss_msd <- ifelse(is.finite(hot), format(hot, digits = 4, trim = TRUE), field_missing_text(rows, "song_hotttnesss"))
   play <- if ("play_count" %in% names(rows)) safe_numeric_column(rows$play_count, nrow(rows)) else rep(NA_real_, nrow(rows))
-  rows$play_taste <- mark(is.finite(play), format(play, digits = 4, trim = TRUE), "not matched in Taste Profile")
+  rows$play_taste <- ifelse(is.finite(play), format(play, digits = 4, trim = TRUE), field_missing_text(rows, "play_count"))
   listeners <- if ("n_listeners" %in% names(rows)) safe_numeric_column(rows$n_listeners, nrow(rows)) else rep(NA_real_, nrow(rows))
-  rows$listeners_taste <- mark(is.finite(listeners), format(listeners, digits = 4, trim = TRUE), "not matched in Taste Profile")
+  rows$listeners_taste <- ifelse(is.finite(listeners), format(listeners, digits = 4, trim = TRUE), field_missing_text(rows, "n_listeners"))
   rows
 }
 

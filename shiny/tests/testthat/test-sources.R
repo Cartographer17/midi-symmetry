@@ -109,6 +109,26 @@ test_that("source filters drop missing values and never insert empty rows", {
   expect_true(all(is.finite(safe_numeric_column(real_blues_listen$play_count, nrow(real_blues_listen)))))
 })
 
+test_that("missing metadata is named by field when an MSD id is present", {
+  rows <- tibble::tibble(
+    item_id = c("bread", "none"),
+    result_origin = "reference",
+    msd_track_id = c("TRABC", NA_character_),
+    msd_song_id = c("SOABC", NA_character_),
+    song_hotttnesss = c(NA_real_, NA_real_),
+    year = c(0, NA_real_),
+    genre = c(NA_character_, NA_character_),
+    play_count = c(NA_real_, NA_real_),
+    n_listeners = c(NA_real_, NA_real_)
+  )
+  tagged <- catalogue_source_columns(rows)
+  expect_equal(tagged$hotttnesss_msd[[1]], "MSD hotttnesss unavailable")
+  expect_equal(tagged$hotttnesss_msd[[2]], "not matched in MSD")
+  expect_equal(field_missing_text(rows, "year")[[1]], "MSD year unavailable")
+  expect_equal(tagged$genre_tagtraum[[1]], "No Tagtraum genre match")
+  expect_equal(tagged$play_taste[[1]], "No Taste Profile listening data")
+})
+
 test_that("a demonstration catalogue does not present Tagtraum or Taste Profile fields as stored", {
   rows <- tibble::tibble(
     item_id = "sample",

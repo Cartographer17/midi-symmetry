@@ -145,8 +145,7 @@ overview_tab_ui <- function(analysis) {
         bslib::card_body(
           class = "ms-prose",
           p(tags$code("B_g,t = C_g,t · D_g,t"),
-            " means an ", strong("expected established g was violated"),
-            " — not that a chorus started."),
+            " is a high prior fit followed by a lower current fit. A peak points to a window worth inspecting. Support and transition membership are the evidence that an active pattern was actually lost. A high score without support does not establish that loss. In asymmetric.mid, repetition breaking reaches 0.9205 at window 7 even though repetition lacked support there."),
           p("Production mean-of-priors ", tags$code("B_t"),
             " mean F1 was 0.29 vs random 0.33. Boundary F1 is DROP / COMPAT, not the objective."),
           p("Previous-window remains the predictor any lag/transform model must beat. Pearson(previous-window D, typed change) ≈ 0.16: which-g is extra ",
@@ -224,7 +223,10 @@ state_tab_ui <- function(analysis) {
           class = "mt-3",
           full_screen = TRUE,
           bslib::card_header("S_t — five scores; dotted line marks the selected window"),
-          bslib::card_body(plotly::plotlyOutput("state_s_plot", height = "360px"))
+          bslib::card_body(
+            p("Window 0 has no continuation score. Those continuation points stay blank. They are not drawn as zero."),
+            plotly::plotlyOutput("state_s_plot", height = "360px")
+          )
         ),
         tags$details(
           tags$summary("More of this timeline"),
@@ -331,8 +333,7 @@ combined_viewer_ui <- function() {
     checkboxGroupInput("viewer_msd", "MSD metadata", choices = character(0)),
     checkboxGroupInput("viewer_tagtraum", "Tagtraum genre", choices = character(0)),
     checkboxGroupInput("viewer_taste", "Taste Profile listening", choices = character(0)),
-    checkboxGroupInput("viewer_meta", "Metadata", choices = character(0)),
-    checkboxGroupInput("viewer_struct", "Structural measurements", choices = character(0)),
+    uiOutput("viewer_optional_groups"),
     checkboxGroupInput("viewer_transform", "Transform results", choices = character(0)),
     checkboxGroupInput("viewer_prov", "Provenance", choices = character(0)),
     DT::DTOutput("viewer_table"),
@@ -388,8 +389,7 @@ transitions_tab_ui <- function(analysis) {
       bslib::card_body(
         class = "ms-prose",
         p(tags$code("B_g,t = C_g,t · D_g,t"),
-          " is high when an ", strong("expected established g failed to continue"),
-          ". It is ", strong("not"), " a section-boundary detector. Production mean-of-priors ",
+          " is a high prior fit followed by a lower current fit. A peak is a window to inspect. Support and transition membership show whether an active pattern was actually lost. It is ", strong("not"), " a section-boundary detector. Production mean-of-priors ",
           tags$code("B_t"), " stays a labeled baseline (Legacy Windows tab)."),
         p("Previous-window ", tags$code("Ŵ = W_(t−1)"), " is CORE. ",
           tags$code("periodicity_lag"), " is exploratory — extra vs previous-window only on ABAB (mode lag=2)."),

@@ -307,9 +307,13 @@ test_that("S_t lines follow window order and the selected window is a dotted lin
   expect_false(is.null(line))
   xs <- as.numeric(unlist(line$x))
   ys <- as.numeric(unlist(line$y))
-  expect_false(anyNA(xs))
-  expect_equal(xs, as.numeric(raw$window_index))
-  expect_equal(ys, as.numeric(raw$S_repetition), tolerance = 1e-8)
+  finite <- !is.na(xs) & !is.na(ys)
+  xs <- xs[finite]
+  ys <- ys[finite]
+  kept <- raw[suppressWarnings(as.integer(raw$window_index)) != 0L, ]
+  expect_false(0 %in% xs)
+  expect_equal(xs, as.numeric(kept$window_index))
+  expect_equal(ys, as.numeric(kept$S_repetition), tolerance = 1e-8)
 
   dotted <- Filter(function(s) {
     identical(s$type, "line") && identical(s$line$dash, "dot")

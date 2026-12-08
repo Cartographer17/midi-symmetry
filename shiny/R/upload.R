@@ -7,6 +7,15 @@
 # is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
 # verified locally. Cloud deployment is not claimed.
 
+HOSTED_MIDI_ENABLED <- TRUE
+
+hosted_midi_enabled <- function() {
+  isTRUE(HOSTED_MIDI_ENABLED)
+}
+
+MIDI_UPLOAD_MAX_BYTES <- 8L * 1024L * 1024L
+MIDI_UPLOAD_MAX_FILES <- 20L
+
 running_on_shinyapps <- function() {
   if (isTRUE(getOption("midi_symmetry.on_shinyapps", FALSE))) return(TRUE)
   if (nzchar(Sys.getenv("SHINY_SERVER_VERSION", ""))) return(TRUE)
@@ -28,7 +37,7 @@ researcher_privacy_note <- function() {
 
 researcher_limitations <- function() {
   c(
-    "This MVP supports one uploaded MIDI at a time.",
+    "MIDI upload accepts .mid and .midi files, up to 20 files and 8 MB each.",
     "Local analysis uses 8 equal-time windows of that item's own note span. Eight is the analyzer setting, not an optimality claim.",
     "The current parser exposes one beats_per_bar value for the performance. Changing time signatures are not modeled as a time-varying meter in this MVP.",
     "No listener or perceptual validation is implied. The 23/23 synthetic oracle is not a perceptual-validation claim.",
@@ -37,7 +46,7 @@ researcher_limitations <- function() {
     "The Module 3 overlay compares the uploaded structural summary with the existing corpus. It does not turn the uploaded file into a corpus member, and the corpus is not a normative population.",
     "A prepared collection ZIP imports per-item analysis. It is not a single combined song.csv.",
     "Live audio transcription is off in this app. An installed transcription package does not enable it.",
-    "The one-file MIDI upload calls a local Python command and was verified locally. A standard shinyapps.io process does not provide that command."
+    "Each uploaded MIDI is analyzed by the same Python engine as a prepared collection. Audio is not processed on the hosted app."
   )
 }
 
@@ -63,28 +72,22 @@ researcher_source_ui <- function() {
         "Uploaded MIDI applies to Occupation analysis, Continuation analysis, and the song list."
       ),
       conditionalPanel(
-        condition = "input.data_source == 'upload' && !output.on_shinyapps",
+        condition = "input.data_source == 'upload'",
         fileInput(
           "midi_file",
-          "One MIDI file (.mid or .midi)",
+          "MIDI files (.mid or .midi)",
           accept = c(".mid", ".midi", "audio/midi", "audio/x-midi"),
-          multiple = FALSE
+          multiple = TRUE
         ),
+        p(class = "upload-note", "This app processes .mid and .midi files. It does not process audio."),
         p(class = "upload-note", researcher_privacy_note()),
         uiOutput("upload_status"),
+        uiOutput("midi_batch_status"),
         uiOutput("download_panel"),
         tags$details(
           class = "upload-limits",
           tags$summary("Upload assumptions and limitations"),
           tags$ul(lapply(researcher_limitations(), tags$li))
-        )
-      ),
-      conditionalPanel(
-        condition = "input.data_source == 'upload' && output.on_shinyapps",
-        p(
-          class = "upload-note",
-          "This hosted app does not analyze one MIDI file on the server. ",
-          "Import a prepared collection ZIP instead. Live audio transcription stays off."
         )
       ),
       conditionalPanel(
@@ -131,12 +134,15 @@ upload_point_label <- function(display_name) {
 }
 
 validate_midi_upload <- function(datapath, filename) {
-  if (!is.null(filename) && length(filename) > 1) {
-    return("This MVP accepts one MIDI file at a time.")
-  }
   ext <- tolower(tools::file_ext(if (is.null(filename) || !length(filename)) "" else filename[[1]]))
   if (!nzchar(ext) || !ext %in% c("mid", "midi")) {
-    return("This MVP accepts one .mid or .midi file.")
+    return("This app processes .mid and .midi files. It does not process audio.")
+  }
+  if (!is.null(datapath) && length(datapath) == 1 && file.exists(datapath[[1]])) {
+    info <- file.info(datapath[[1]])
+    if (is.finite(info$size) && info$size > MIDI_UPLOAD_MAX_BYTES) {
+      return("This MIDI is larger than 8 MB.")
+    }
   }
   if (is.null(datapath) || length(datapath) != 1 || !nzchar(as.character(datapath[[1]]))) {
     return("Choose one .mid or .midi file.")
@@ -454,6 +460,76 @@ uploaded_summary_card <- function(song, display_name, x = NULL, y = NULL) {
   )
 }
 
+import_midi_batch <- function(info, session_dir, upload_state) {
+  if (nrow(info) > MIDI_UPLOAD_MAX_FILES) {
+    upload_state$midi_batch_lines <- sprintf("Choose at most %d MIDI files.", MIDI_UPLOAD_MAX_FILES)
+    return()
+  }
+  root <- file.path(session_dir, paste0("midi-batch-", as.integer(Sys.time())))
+  dir.create(root, recursive = TRUE, showWarnings = FALSE)
+  lines <- character()
+  items <- list()
+  for (i in seq_len(nrow(info))) {
+    name <- as.character(info$name[[i]])
+    path <- as.character(info$datapath[[i]])
+    upload_state$midi_batch_lines <- sprintf("Processing %d of %d: %s", i, nrow(info), name)
+    err <- validate_midi_upload(path, name)
+    item_id <- safe_song_id(name)
+    if (!is.null(err)) {
+      lines <- c(lines, sprintf("%s — Failed: %s", name, err))
+      next
+    }
+    dest <- file.path(root, item_id)
+    result <- run_state_export(path, dest, item_id, display_upload_name(name))
+    if (!isTRUE(result$ok)) {
+      lines <- c(lines, sprintf("%s — Failed: %s", name, result$message %||% "The MIDI file could not be analyzed."))
+      next
+    }
+    lines <- c(lines, sprintf("%s — Ready", name))
+    items[[length(items) + 1L]] <- list(
+      item_id = item_id,
+      display_name = display_upload_name(name),
+      directory = item_id
+    )
+  }
+  upload_state$midi_batch_lines <- paste(lines, collapse = "\n")
+  if (!length(items)) return()
+  manifest <- list(
+    collection_id = "session-midi",
+    items = lapply(items, function(item) {
+      list(
+        item_id = item$item_id,
+        source_id = item$item_id,
+        directory = item$directory,
+        status = "ok",
+        error = "",
+        display_name = item$display_name,
+        group = "Upload",
+        result_origin = "newly_processed",
+        timing_source = "supplied",
+        timing_note = "Uploaded MIDI. Analyzed for this session. No verified reference match.",
+        transcription_method = "",
+        transcription_version = "",
+        model_id = "",
+        input_kind = "midi",
+        attribution = "",
+        velocity_policy = "midi_velocity",
+        input_sha256 = "",
+        alignment_eligible = FALSE,
+        alignment_note = "No verified reference match"
+      )
+    })
+  )
+  jsonlite::write_json(
+    manifest,
+    file.path(root, "collection_manifest.json"),
+    auto_unbox = TRUE,
+    pretty = TRUE
+  )
+  handler <- getOption("midi_symmetry.import_collection", NULL)
+  if (is.function(handler)) handler(root)
+}
+
 register_researcher_upload <- function(input, output, session) {
   output$on_shinyapps <- reactive(running_on_shinyapps())
   outputOptions(output, "on_shinyapps", suspendWhenHidden = FALSE)
@@ -529,6 +605,10 @@ register_researcher_upload <- function(input, output, session) {
   observeEvent(input$midi_file, {
     info <- input$midi_file
     if (is.null(info)) return()
+    if (nrow(info) > 1) {
+      import_midi_batch(info, session_dir, upload_state)
+      return()
+    }
     updateRadioButtons(session, "data_source", selected = "upload")
     err <- validate_midi_upload(info$datapath, info$name)
     if (!is.null(err)) {
@@ -557,6 +637,16 @@ register_researcher_upload <- function(input, output, session) {
 
   using_upload <- reactive({
     identical(input$data_source, "upload") && identical(upload_state$status, "ok")
+  })
+
+  output$midi_batch_status <- renderUI({
+    text <- upload_state$midi_batch_lines
+    if (is.null(text) || !nzchar(text %||% "")) return(NULL)
+    tags$ul(
+      id = "midi-batch-status",
+      class = "upload-note",
+      lapply(strsplit(text, "\n", fixed = TRUE)[[1]], tags$li)
+    )
   })
 
   output$upload_status <- renderUI({

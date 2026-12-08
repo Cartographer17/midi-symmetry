@@ -1365,6 +1365,7 @@ register_collection <- function(input, output, session, analysis) {
     year_min = NA_real_,
     year_max = NA_real_
   )
+  text_query <- reactiveVal("")
 
   reset_source_filters <- function() {
     source_filter_state$genre <- ""
@@ -1377,7 +1378,13 @@ register_collection <- function(input, output, session, analysis) {
     updateCheckboxInput(session, "cmp_has_hotttnesss", value = FALSE)
     updateNumericInput(session, "cmp_year_min", value = NA)
     updateNumericInput(session, "cmp_year_max", value = NA)
+    text_query("")
+    updateTextInput(session, "cmp_query", value = "")
   }
+
+  observeEvent(input$cmp_query, {
+    text_query(as.character(input$cmp_query %||% ""))
+  }, ignoreInit = FALSE)
 
   copy_source_filters_from_input <- function() {
     if (!identical(dataset_choice(), "reference")) return()
@@ -1429,6 +1436,13 @@ register_collection <- function(input, output, session, analysis) {
     updateRadioButtons(session, "cmp_dataset", selected = "collection")
   }, ignoreInit = TRUE)
 
+  options(midi_symmetry.import_collection = function(root) {
+    report <- validate_collection_dir(root)
+    apply_report(report)
+    dataset_choice("collection")
+    updateRadioButtons(session, "cmp_dataset", selected = "collection")
+  })
+
   observeEvent(input$saved_analysis, {
     path <- input$saved_analysis %||% ""
     if (saved_analysis_is_none(path) || !file.exists(path)) {
@@ -1446,7 +1460,6 @@ register_collection <- function(input, output, session, analysis) {
     )
     apply_report(report)
     dataset_choice("collection")
-    updateRadioButtons(session, "data_source", selected = "collection")
     updateRadioButtons(session, "cmp_dataset", selected = "collection")
   }, ignoreInit = TRUE)
 
@@ -1731,14 +1744,15 @@ register_collection <- function(input, output, session, analysis) {
     show <- picked[, cols, drop = FALSE]
     reference <- is_reference_corpus(picked)
     for (col in names(show)) {
-      missing <- source_missing_label(col, reference)
+      missing <- field_missing_text(picked, col)
       if (is.numeric(show[[col]]) || col == "year") {
         vals <- safe_numeric_column(show[[col]], nrow(show))
         ok <- is.finite(vals) & if (identical(col, "year")) vals > 0 else TRUE
         show[[col]] <- ifelse(ok, format(vals, digits = 4, trim = TRUE), missing)
       } else {
         vals <- as.character(show[[col]])
-        vals[is.na(vals) | !nzchar(vals)] <- missing
+        blank <- is.na(vals) | !nzchar(vals)
+        vals[blank] <- missing[blank]
         show[[col]] <- vals
       }
     }
@@ -1784,10 +1798,27 @@ register_collection <- function(input, output, session, analysis) {
     update_group("viewer_msd", groups[["MSD metadata"]])
     update_group("viewer_tagtraum", groups[["Tagtraum genre"]])
     update_group("viewer_taste", groups[["Taste Profile listening"]])
-    update_group("viewer_meta", groups$Metadata)
-    update_group("viewer_struct", groups[["Structural measurements"]])
     update_group("viewer_transform", groups[["Transform results"]])
     update_group("viewer_prov", groups$Provenance)
+  })
+
+  output$viewer_optional_groups <- renderUI({
+    rows <- filtered_rows()
+    if (is.null(rows) || !nrow(rows)) return(NULL)
+    groups <- viewer_column_groups(rows)
+    meta <- groups$Metadata %||% character()
+    struct <- groups[["Structural measurements"]] %||% character()
+    parts <- list()
+    if (length(meta)) {
+      parts <- c(parts, list(checkboxGroupInput("viewer_meta", "Metadata", choices = meta, selected = unname(meta))))
+    }
+    if (length(struct)) {
+      parts <- c(parts, list(checkboxGroupInput(
+        "viewer_struct", "Structural measurements", choices = struct, selected = unname(struct)
+      )))
+    }
+    if (!length(parts)) return(NULL)
+    tagList(parts)
   })
 
   output$viewer_table <- DT::renderDT({
@@ -2020,7 +2051,7 @@ register_collection <- function(input, output, session, analysis) {
       return(div(
         class = "caveat",
         p(
-          "Continuation is unavailable for ", collection_state$trajectory_name, ". ",
+          paste0("Continuation is unavailable for ", trimws(collection_state$trajectory_name %||% ""), "."),
           "This song has an older stored window trajectory, not state and transition files. ",
           "A state history would leave continuation unobserved at the first window."
         )
@@ -2034,7 +2065,14 @@ register_collection <- function(input, output, session, analysis) {
     name <- collection_state$trajectory_name %||% ""
     if (!nzchar(name)) name <- collection_state$display_name %||% ""
     if (!nzchar(name)) return(NULL)
-    tags$p(class = "visually-hidden", role = "status", name)
+    tags$p(
+      id = "opened-song-announcement",
+      class = "visually-hidden",
+      role = "status",
+      `aria-live` = "polite",
+      `aria-atomic` = "true",
+      trimws(name)
+    )
   })
 
   output$history_banner <- renderUI({
@@ -2390,7 +2428,7 @@ register_collection <- function(input, output, session, analysis) {
 
   filtered_rows <- reactive({
     apply_source_filters(
-      apply_text_filter(active_frame(), input$cmp_query %||% ""),
+      apply_text_filter(active_frame(), text_query() %||% ""),
       genre = source_filter_state$genre %||% "",
       has_listening = isTRUE(source_filter_state$has_listening),
       has_hotttnesss = isTRUE(source_filter_state$has_hotttnesss),
