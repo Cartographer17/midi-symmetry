@@ -228,6 +228,10 @@ register_audio_upload <- function(input, output, session) {
       }
       return()
     }
+    if (identical(job$child$get_exit_status(), 75L)) {
+      stop_batch(job, "The audio worker is busy with another batch. Try again in a few minutes.")
+      return()
+    }
     process(NULL)
     result <- tryCatch(validate_collection_dir(job$result_dir), error = function(e) list(ok = FALSE))
     labels <- result

@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+cd /opt/midi-symmetry
+exec 9>/opt/models/setup.lock
+flock 9
+
+UV_CACHE_DIR=/opt/models/mt3/uv-cache /usr/bin/python3 scripts/transcription/mt3_setup.py /opt/models/mt3
+rm -rf /opt/models/mt3/uv-cache
+
+/usr/bin/python3 scripts/transcription/onsets_and_frames_setup.py --runtime /opt/models/onsets-and-frames
+rm -rf /opt/models/onsets-and-frames/uv-cache /opt/models/onsets-and-frames/maestro_checkpoint.zip

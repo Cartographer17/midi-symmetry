@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+
+if [ "${1:-}" = transcribe-batch ] && [ "${2:-}" != --capabilities ]; then
+    # Each model needs most of the worker's memory while it transcribes a batch.
+    exec flock --nonblock --conflict-exit-code 75 --no-fork /tmp/midi-symmetry-audio.lock midi-symmetry "$@"
+fi
+
+exec midi-symmetry "$@"

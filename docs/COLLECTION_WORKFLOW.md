@@ -55,6 +55,23 @@ scripts/transcription/run-shiny "$audio_runtime_dir/mt3" "$audio_runtime_dir/ons
 
 Open `http://127.0.0.1:3838/` on the computer running Shiny. The launcher prints the configured models. Run the last command again to restart the app. Keep the model checkpoints and Python environments outside the Shiny application directory. The public backup’s small shinyapps.io instance can open the exported ZIP. The original model runtimes require a separate machine with enough memory. [MIR model and checkpoint details](https://github.com/Cartographer17/mir-transcription-demo/blob/d78e65d7c8a753e57f9917cb7a1e09f152cd0d58/docs/NEURAL_MODELS.md)
 
+## Host the app with live audio
+
+The Docker setup installs both verified model checkpoints and their Python runtimes in a persistent server volume. Visitors upload recordings through Shiny. The worker reads the installed checkpoints and loads each chosen model once per batch. The same volume serves subsequent visitors and app updates. Provision the models once for a new volume and keep it mounted when you update or restart the app.
+
+Build and test on Linux x86-64 with Docker. Start with at least 4 GiB RAM, two CPUs, and 12 GB of free disk space for the image, models, and temporary files. Each instance runs one audio batch at a time to stay within its memory budget.
+
+```bash
+docker build --platform linux/amd64 -t midi-symmetry-audio .
+docker volume create midi-symmetry-models
+docker run --rm --mount source=midi-symmetry-models,target=/opt/models \
+  midi-symmetry-audio setup-audio-models
+docker run --rm --memory=4g --memory-swap=4g --cpus=2 -p 127.0.0.1:3838:8080 \
+  --mount source=midi-symmetry-models,target=/opt/models,readonly midi-symmetry-audio
+```
+
+Open `http://127.0.0.1:3838/` and choose **Song List → Audio recordings**. For public hosting, put the same container behind an HTTPS proxy that supports Shiny WebSockets, an incoming request size of at least 50 MiB per file, and connections that can stay open for a 45-minute batch. The image listens on `PORT`, which defaults to 8080. If the host supplies its own volume, allow UID 10001 to write to it during provisioning and run the cached Python interpreters from it. Run model setup with the app stopped if you need to refresh the persistent volume.
+
 ## Questions in Analyzer Kit
 
 Analyzer Kit displays one comparison question at a time. The dataset selector and the text filter are shared. Group A and group B apply to the spread question. The other questions use the active dataset after the text filter. Plots, counts, the table, and the download for a question are the same set of rows. A missing value stays missing.
