@@ -1060,6 +1060,19 @@ refuse_empty_download <- function(file) {
   invisible(file)
 }
 
+blank_number_input <- function(inputId, label, min = NA, max = NA, step = NA) {
+  # numericInput(value = NA) renders value="NA", which the browser rejects.
+  tag <- shiny::numericInput(inputId, label, value = NA, min = min, max = max, step = step)
+  tag$children[[2]]$attribs$value <- NULL
+  tag
+}
+
+normalize_genre_choice <- function(value) {
+  value <- as.character(value %||% "")
+  if (length(value) != 1 || is.na(value) || !nzchar(value) || identical(value, "all")) return("")
+  value
+}
+
 saved_analysis_choices <- function() {
   dirs <- c(
     "data/collections",
@@ -1096,7 +1109,7 @@ collection_comparison_ui <- function(analysis) {
       h2("Song list & import"),
       p("The song list follows the active dataset and the text filter. Choosing a question in Analyzer kit does not change this list or the selected songs."),
       p(class = "text-muted", corpus_unit_note(struct_frame)),
-      p("Saved analyses are prepared collections bundled with the app. A prepared ZIP is an import. One-file MIDI upload runs only on a local engine and is hidden when this app is hosted.")
+      p("Saved analyses are prepared collections bundled with the app. A prepared ZIP is an import. Uploaded MIDI accepts .mid and .midi files. Audio is not processed.")
     ),
     bslib::layout_sidebar(
       sidebar = sidebar(
@@ -1111,6 +1124,7 @@ collection_comparison_ui <- function(analysis) {
           ),
           selected = "none"
         ),
+        p(class = "upload-note", "This menu changes the song list. It does not change Data source."),
         tags$div(
           style = "display:none;",
           radioButtons(
@@ -1125,11 +1139,12 @@ collection_comparison_ui <- function(analysis) {
         uiOutput("source_filter_status"),
         conditionalPanel(
           condition = "output.source_filters_enabled == 'yes'",
-          selectInput("cmp_genre", "Genre (Tagtraum)", choices = c("All genres" = "")),
+          selectInput("cmp_genre", "Genre (Tagtraum)", choices = c("All genres" = "all"), selected = "all"),
           checkboxInput("cmp_has_listening", "Has Taste Profile listening data", value = FALSE),
           checkboxInput("cmp_has_hotttnesss", "Has MSD song_hotttnesss", value = FALSE),
-          numericInput("cmp_year_min", "Year from (MSD, blank skips)", value = NA),
-          numericInput("cmp_year_max", "Year to (MSD, blank skips)", value = NA)
+          blank_number_input("cmp_year_min", "Year from (MSD, blank skips)"),
+          blank_number_input("cmp_year_max", "Year to (MSD, blank skips)"),
+          actionButton("cmp_clear_filters", "Clear filters")
         ),
         uiOutput("reference_sources"),
         selectizeInput(
@@ -1146,13 +1161,14 @@ collection_comparison_ui <- function(analysis) {
           options = list(score = exact_song_label_score)
         ),
         actionButton("cmp_open_history", "Open occupation"),
+        p(class = "upload-note", "Open occupation sets Data source to Prepared collection so Occupation and Continuation read that song."),
         actionButton("cmp_clear_selection", "Clear selection"),
         uiOutput("history_availability"),
         uiOutput("cmp_open_message"),
         p(class = "upload-note", "Click a row to add or remove that song. Open occupation opens the song named above. Continuation follows that song. Analyzer kit and Combined data viewer use every selected song.")
       ),
       tagList(
-        p("Each row is one song in the active dataset. Click a row to add or remove it. History says whether occupation and continuation files are stored, or only an older window trajectory."),
+        p("Each row is one song in the active dataset. Click a row to add or remove it. History says whether a state and transition history is stored, or only an older window trajectory."),
         uiOutput("selection_dataset_note"),
         uiOutput("catalogue_import_note"),
         DT::DTOutput("question_table")
@@ -1182,19 +1198,75 @@ analyzer_kit_ui <- function(analysis) {
     p("Charts answer one question about the active dataset. The comparison lists the songs selected in Song list & import against that dataset. Changing the question does not change which songs are selected."),
     uiOutput("selected_vs_dataset"),
     radioButtons("cmp_preset", "Question", choices = PRESET_CHOICES, selected = "distribution"),
+    uiOutput("question_brief"),
+    checkboxInput("one_row_per_hash", "One row per MIDI hash", value = FALSE),
+    p(class = "text-muted", "Repeated MIDI hashes are not independent. When this is on, the chart, the summary, and the export keep the first row of each hash."),
     conditionalPanel(
-      condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions' || input.cmp_preset == 'tagtraum' || input.cmp_preset == 'msd_hot' || input.cmp_preset == 'taste'",
+      condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'contrasts' || input.cmp_preset == 'transcriptions' || input.cmp_preset == 'tagtraum' || input.cmp_preset == 'msd_hot' || input.cmp_preset == 'taste' || input.cmp_preset == 'association' || input.cmp_preset == 'adjusted' || input.cmp_preset == 'tools'",
       selectInput("cmp_measurement", "Measurement", choices = measurement_choice_labels(keys), selected = selected)
     ),
     conditionalPanel(
-      condition = "!input.cmp_preset || input.cmp_preset == 'distribution'",
+      condition = "!input.cmp_preset || input.cmp_preset == 'distribution' || input.cmp_preset == 'tools'",
       selectInput("cmp_group_a", "Group A", choices = groups, selected = group_a),
       selectInput("cmp_group_b", "Group B", choices = groups, selected = group_b)
     ),
     conditionalPanel(
+      condition = "input.cmp_preset == 'association'",
+      radioButtons(
+        "assoc_outcome", "Listening or popularity",
+        choices = c(
+          "log10 play count" = "log_play",
+          "play count" = "play_count",
+          "song_hotttnesss" = "hotttnesss",
+          "listener count" = "listeners"
+        ),
+        selected = "log_play"
+      )
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'adjusted' || input.cmp_preset == 'tools'",
+      selectInput(
+        "adjust_x", "First predictor",
+        choices = c("play count" = "play_count", "log10 play count" = "log_play_count", "song_hotttnesss" = "song_hotttnesss", "year" = "year"),
+        selected = "play_count"
+      ),
+      selectInput(
+        "adjust_z", "Second predictor",
+        choices = c("None" = "", "song_hotttnesss" = "song_hotttnesss", "year" = "year", "play count" = "play_count"),
+        selected = ""
+      )
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'relationships' || input.cmp_preset == 'tools'",
+      checkboxInput("pca_scale", "Scale measurements before principal components", value = TRUE)
+    ),
+    conditionalPanel(
+      condition = "input.cmp_preset == 'tools'",
+      selectInput(
+        "stats_tool", "Tool",
+        choices = c(
+          "Two groups: Welch and Wilcoxon" = "two_group",
+          "Several groups: Kruskal-Wallis and ANOVA" = "multi_group",
+          "Correlation with intervals" = "correlation",
+          "Linear model" = "linear",
+          "Bootstrap interval for a difference" = "bootstrap",
+          "Permutation test for a mean difference" = "permutation",
+          "Principal components" = "pca",
+          "Chi-square: group by high or low score" = "chi_square",
+          "Descriptive summary" = "summary"
+        ),
+        selected = "two_group"
+      ),
+      radioButtons(
+        "bootstrap_stat", "Bootstrap statistic",
+        choices = c("Median difference" = "median", "Mean difference" = "mean"),
+        selected = "median", inline = TRUE
+      )
+    ),
+    conditionalPanel(
       condition = "input.cmp_preset == 'contrasts'",
-      numericInput("cmp_length_cut", "Length cutoff (blank uses the median)", value = NA),
-      numericInput("cmp_density_cut", "Density cutoff (blank uses the median)", value = NA),
+      blank_number_input("cmp_length_cut", "Length cutoff (blank uses the median)"),
+      blank_number_input("cmp_density_cut", "Density cutoff (blank uses the median)"),
       numericInput("cmp_shortlist_k", "Shortlist size on each side", value = 8, min = 1, max = 24)
     ),
     conditionalPanel(
@@ -1273,7 +1345,12 @@ analyzer_kit_ui <- function(analysis) {
       condition = "input.cmp_preset == 'taste'",
       plotly::plotlyOutput("preset_taste_plot", height = "360px"),
       tags$details(tags$summary("How to read this result"), uiOutput("preset_taste"))
-    )
+    ),
+    uiOutput("stats_block"),
+    plotly::plotlyOutput("stats_plot", height = "320px"),
+    plotly::plotlyOutput("stats_plot_extra", height = "280px"),
+    downloadButton("cmp_dl_measurements", "Export the songs in this chart (CSV)"),
+    downloadButton("stats_dl", "Export this statistical result (CSV)")
   )
 }
 
@@ -1373,7 +1450,7 @@ register_collection <- function(input, output, session, analysis) {
     source_filter_state$has_hotttnesss <- FALSE
     source_filter_state$year_min <- NA_real_
     source_filter_state$year_max <- NA_real_
-    updateSelectInput(session, "cmp_genre", selected = "")
+    updateSelectInput(session, "cmp_genre", selected = "all")
     updateCheckboxInput(session, "cmp_has_listening", value = FALSE)
     updateCheckboxInput(session, "cmp_has_hotttnesss", value = FALSE)
     updateNumericInput(session, "cmp_year_min", value = NA)
@@ -1388,7 +1465,7 @@ register_collection <- function(input, output, session, analysis) {
 
   copy_source_filters_from_input <- function() {
     if (!identical(dataset_choice(), "reference")) return()
-    source_filter_state$genre <- as.character(input$cmp_genre %||% "")
+    source_filter_state$genre <- normalize_genre_choice(input$cmp_genre)
     source_filter_state$has_listening <- isTRUE(input$cmp_has_listening)
     source_filter_state$has_hotttnesss <- isTRUE(input$cmp_has_hotttnesss)
     source_filter_state$year_min <- input$cmp_year_min
@@ -1399,7 +1476,8 @@ register_collection <- function(input, output, session, analysis) {
     reset_source_filters()
   }, ignoreInit = TRUE, priority = 100)
 
-  observeEvent(input$cmp_genre, copy_source_filters_from_input(), ignoreInit = TRUE)
+  observeEvent(input$cmp_genre, copy_source_filters_from_input(), ignoreInit = TRUE, ignoreNULL = FALSE)
+  observeEvent(input$cmp_clear_filters, reset_source_filters(), ignoreInit = TRUE)
   observeEvent(input$cmp_has_listening, copy_source_filters_from_input(), ignoreInit = TRUE)
   observeEvent(input$cmp_has_hotttnesss, copy_source_filters_from_input(), ignoreInit = TRUE)
   observeEvent(input$cmp_year_min, copy_source_filters_from_input(), ignoreInit = TRUE)
@@ -1515,11 +1593,11 @@ register_collection <- function(input, output, session, analysis) {
     } else {
       character()
     }
-    current_genre <- input$cmp_genre %||% ""
-    if (!current_genre %in% c("", genres)) current_genre <- ""
+    current_genre <- normalize_genre_choice(input$cmp_genre)
+    if (!nzchar(current_genre) || !current_genre %in% genres) current_genre <- "all"
     updateSelectInput(
       session, "cmp_genre",
-      choices = c("All genres" = "", stats::setNames(genres, genres)),
+      choices = c("All genres" = "all", stats::setNames(genres, genres)),
       selected = current_genre
     )
   }, ignoreInit = FALSE)
@@ -1538,7 +1616,7 @@ register_collection <- function(input, output, session, analysis) {
       return(missed)
     }
     comparison_view(
-      filtered_rows(),
+      analyzer_rows(),
       input$cmp_measurement,
       input$cmp_group_a,
       input$cmp_group_b,
@@ -1695,7 +1773,7 @@ register_collection <- function(input, output, session, analysis) {
       )
     }
     tagList(
-      p(id = "cmp-scope", cohort_scope_text(filtered_rows())),
+      p(id = "cmp-scope", cohort_scope_text(analyzer_rows())),
       p(
         id = "cmp-measurement",
         sprintf("Measurement: %s (%s).", view$info$title %||% "", view$info$key %||% "")
@@ -2439,12 +2517,54 @@ register_collection <- function(input, output, session, analysis) {
       year_max = source_filter_state$year_max
     )
   })
+  analyzer_prep <- reactive({
+    one_row_per_midi_hash(filtered_rows(), isTRUE(input$one_row_per_hash))
+  })
+  analyzer_rows <- reactive(analyzer_prep()$rows)
+  output$question_brief <- renderUI(question_brief_ui(preset_name()))
+  active_stats <- reactive({
+    rows <- analyzer_rows()
+    preset <- preset_name()
+    measure <- input$cmp_measurement %||% "pitch_transpositional_symmetry"
+    groups <- if (!is.null(rows) && "group_label" %in% names(rows)) as.character(rows$group_label) else character()
+    values <- if (!is.null(rows) && measure %in% names(rows)) rows[[measure]] else numeric()
+    scale <- !identical(input$pca_scale, FALSE)
+    predictors <- c(input$adjust_x %||% "play_count", input$adjust_z %||% "")
+    predictors <- predictors[nzchar(predictors)]
+    if (identical(preset, "tagtraum")) return(multi_group_tests(values, if ("genre" %in% names(rows)) rows$genre else groups, min_n = 5))
+    if (identical(preset, "association")) {
+      vec <- association_vectors(rows, measure, input$assoc_outcome %||% "log_play")
+      return(correlation_with_ci(vec$score, vec$outcome))
+    }
+    if (identical(preset, "relationships")) {
+      return(joint_structure(rows, c(input$struct_x %||% "", input$struct_y %||% ""), scale))
+    }
+    if (identical(preset, "adjusted")) return(linear_model_fit(rows, measure, predictors))
+    if (identical(preset, "distribution")) {
+      return(two_group_tests(values, groups, input$cmp_group_a, input$cmp_group_b))
+    }
+    if (!identical(preset, "tools")) return(list(ok = FALSE, reason = NULL))
+    tool <- input$stats_tool %||% "two_group"
+    if (identical(tool, "two_group")) return(two_group_tests(values, groups, input$cmp_group_a, input$cmp_group_b))
+    if (identical(tool, "multi_group")) return(multi_group_tests(values, groups, min_n = 5))
+    if (identical(tool, "correlation")) return(correlation_with_ci(rows[[input$struct_x]], rows[[input$struct_y]]))
+    if (identical(tool, "linear")) return(linear_model_fit(rows, measure, predictors))
+    if (identical(tool, "bootstrap")) {
+      return(bootstrap_difference(values, groups, input$cmp_group_a, input$cmp_group_b, input$bootstrap_stat %||% "median", 500L))
+    }
+    if (identical(tool, "permutation")) {
+      return(permutation_difference(values, groups, input$cmp_group_a, input$cmp_group_b, 500L))
+    }
+    if (identical(tool, "pca")) return(pca_explore(rows, head(structural_numeric_columns(rows), 8), scale))
+    if (identical(tool, "chi_square")) return(chi_square_symmetry(values, groups))
+    descriptive_summary(rows, head(c(measure, structural_numeric_columns(rows)), 8))
+  })
   preset_name <- reactive(input$cmp_preset %||% "distribution")
   contrast_state <- reactive({
     length_cut <- suppressWarnings(as.numeric(input$cmp_length_cut))
     density_cut <- suppressWarnings(as.numeric(input$cmp_density_cut))
     contrast_context(
-      filtered_rows(),
+      analyzer_rows(),
       input$cmp_measurement %||% "pitch_transpositional_symmetry",
       length_cut = if (length(length_cut) == 1 && is.finite(length_cut)) length_cut else NULL,
       density_cut = if (length(density_cut) == 1 && is.finite(density_cut)) density_cut else NULL,
@@ -2452,26 +2572,26 @@ register_collection <- function(input, output, session, analysis) {
       text = ""
     )
   })
-  history_state <- reactive(history_context(filtered_rows(), ""))
+  history_state <- reactive(history_context(analyzer_rows(), ""))
   transcription_state <- reactive({
     transcription_context(
-      filtered_rows(),
+      analyzer_rows(),
       input$cmp_measurement %||% "pitch_transpositional_symmetry",
       ""
     )
   })
   relationship_state <- reactive({
     relationship_context(
-      filtered_rows(),
+      analyzer_rows(),
       input$struct_x %||% "rhythmic_rotational_symmetry",
       input$struct_y %||% "pitch_transpositional_symmetry",
       ""
     )
   })
-  listening_state <- reactive(listening_context(filtered_rows(), ""))
-  tagtraum_state <- reactive(tagtraum_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
-  msd_hot_state <- reactive(msd_hot_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
-  taste_state <- reactive(taste_context(filtered_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
+  listening_state <- reactive(listening_context(analyzer_rows(), ""))
+  tagtraum_state <- reactive(tagtraum_context(analyzer_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
+  msd_hot_state <- reactive(msd_hot_context(analyzer_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
+  taste_state <- reactive(taste_context(analyzer_rows(), input$cmp_measurement %||% "pitch_transpositional_symmetry"))
   preset_state <- reactive({
     switch(
       preset_name(),
@@ -2483,8 +2603,11 @@ register_collection <- function(input, output, session, analysis) {
       tagtraum = tagtraum_state(),
       msd_hot = msd_hot_state(),
       taste = taste_state(),
+      association = cohort_preset(analyzer_rows(), "Does a structural score move with historical listening or popularity?"),
+      adjusted = cohort_preset(analyzer_rows(), "How does a relationship change when I account for another variable?"),
+      tools = cohort_preset(analyzer_rows(), "Statistical tools"),
       distribution_context(
-        filtered_rows(),
+        analyzer_rows(),
         input$cmp_measurement,
         input$cmp_group_a,
         input$cmp_group_b,
@@ -2677,7 +2800,7 @@ register_collection <- function(input, output, session, analysis) {
     if (!is.null(blocked)) return(div(class = "caveat", p(blocked)))
     tryCatch(
       tagList(
-        p(id = "relationship-scope", cohort_scope_text(filtered_rows())),
+        p(id = "relationship-scope", cohort_scope_text(analyzer_rows())),
         preset_table_ui(safe_question(relationship_state()))
       ),
       error = function(e) div(class = "caveat", p("This question could not be drawn."))
@@ -2750,7 +2873,7 @@ register_collection <- function(input, output, session, analysis) {
     if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
     counts <- sort(table(as.character(result$rows$genre)), decreasing = TRUE)
     tagList(
-      p(id = "tagtraum-scope", cohort_scope_text(filtered_rows())),
+      p(id = "tagtraum-scope", cohort_scope_text(analyzer_rows())),
       p(sprintf(
         "Tagtraum CD2 genres and an LMD structural score. %d of %d track assignments in the active filters have a genre match. Groups with fewer than %d songs stay out of the boxes. This is a description of the matched rows, not a claim about every track.",
         result$n_matched, result$n_tracks, result$min_n
@@ -2763,7 +2886,7 @@ register_collection <- function(input, output, session, analysis) {
     result <- tryCatch(msd_hot_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
     if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
     tagList(
-    p(id = "msd-scope", cohort_scope_text(filtered_rows())),
+    p(id = "msd-scope", cohort_scope_text(analyzer_rows())),
     p(sprintf(
       "MSD song_hotttnesss against an LMD score. %d of %d tracks in the active filters have hotttnesss. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Missing hotttnesss is not zero. Rows that share a MIDI hash are not independent. These summaries are not a cause and not a preference.",
       result$n_hot, result$n_tracks, fmt_num(result$pearson), fmt_num(result$spearman), result$n_both,
@@ -2775,7 +2898,7 @@ register_collection <- function(input, output, session, analysis) {
     result <- tryCatch(taste_state(), error = function(e) list(ok = FALSE, message = SOURCE_NOT_AVAILABLE))
     if (!isTRUE(result$ok)) return(p(result$message %||% SOURCE_NOT_AVAILABLE))
     tagList(
-    p(id = "taste-scope", cohort_scope_text(filtered_rows())),
+    p(id = "taste-scope", cohort_scope_text(analyzer_rows())),
     p(sprintf(
       "Echo Nest Taste Profile play_count, on a log10 scale, against an LMD score. %d of %d tracks in the active filters have a play count. Pearson r is %s and Spearman rho is %s on %d tracks with both values (%s distinct MIDI hashes). Listener counts use the same match. Missing counts are not zero. Play count is historical listening activity, not preference, and not a cause. Rows that share a MIDI hash are not independent.",
       result$n_play, result$n_tracks, fmt_num(result$pearson), fmt_num(result$spearman), result$n_both,
@@ -2790,6 +2913,70 @@ register_collection <- function(input, output, session, analysis) {
     }
     preset_open_buttons(as.character(view$side$item_id), as.character(view$side$display_name))
   })
+
+  output$stats_block <- renderUI({
+    if (!preset_name() %in% c("tagtraum", "association", "relationships", "adjusted", "distribution", "tools")) return(NULL)
+    result <- tryCatch(active_stats(), error = function(e) list(ok = FALSE, reason = "This comparison could not be computed."))
+    scope <- cohort_scope_text(analyzer_rows())
+    note <- hash_note(analyzer_prep())
+    if (!is.null(result$correlations)) {
+      return(tagList(
+        p(id = "stats-scope", scope),
+        p(id = "stats-hash", note),
+        p(class = "text-muted", STATS_HONESTY),
+        p("Each pair in the correlation matrix uses the rows where both measures are finite. Principal components use complete rows only."),
+        if (isTRUE(result$correlations$ok) && nrow(result$correlations$pairs)) {
+          DT::datatable(result$correlations$pairs, rownames = FALSE, options = list(pageLength = 6, scrollX = TRUE, dom = "t"))
+        },
+        stats_result_ui(result$pca, NULL, NULL)
+      ))
+    }
+    stats_result_ui(result, scope, note)
+  })
+  output$stats_plot <- plotly::renderPlotly({
+    result <- tryCatch(active_stats(), error = function(e) NULL)
+    preset <- preset_name()
+    plot <- if (identical(preset, "adjusted") || (identical(preset, "tools") && identical(input$stats_tool, "linear"))) {
+      residual_plot(result)
+    } else if (identical(preset, "relationships") || (identical(preset, "tools") && identical(input$stats_tool, "pca"))) {
+      biplot_plot(if (!is.null(result$pca)) result$pca else result)
+    } else {
+      return(NULL)
+    }
+    plotted <- tryCatch(plotly::ggplotly(plot), error = function(e) NULL)
+    shiny::validate(shiny::need(!is.null(plotted), "This plot could not be drawn."))
+    plotted
+  })
+  output$stats_plot_extra <- plotly::renderPlotly({
+    result <- tryCatch(active_stats(), error = function(e) NULL)
+    preset <- preset_name()
+    plot <- if (identical(preset, "adjusted") || (identical(preset, "tools") && identical(input$stats_tool, "linear"))) {
+      qq_plot(result)
+    } else if (identical(preset, "relationships") || (identical(preset, "tools") && identical(input$stats_tool, "pca"))) {
+      scree_plot(if (!is.null(result$pca)) result$pca else result)
+    } else {
+      return(NULL)
+    }
+    plotted <- tryCatch(plotly::ggplotly(plot), error = function(e) NULL)
+    shiny::validate(shiny::need(!is.null(plotted), "This plot could not be drawn."))
+    plotted
+  })
+  output$stats_dl <- downloadHandler(
+    filename = function() paste0("stats-", preset_name(), ".csv"),
+    content = function(file) {
+      result <- tryCatch(active_stats(), error = function(e) list(ok = FALSE, reason = "This comparison could not be computed."))
+      table <- if (!is.null(result$correlations) && isTRUE(result$correlations$ok)) {
+        result$correlations$pairs
+      } else {
+        stats_result_table(result)
+      }
+      if (is.null(table) || !nrow(table)) {
+        table <- tibble::tibble(note = result$reason %||% "No statistical table for this question.")
+      }
+      readr::write_csv(table, file)
+      refuse_empty_download(file)
+    }
+  )
 
   output$preset_dl <- downloadHandler(
     filename = function() paste0("preset-", preset_name(), ".csv"),
@@ -2950,6 +3137,7 @@ register_collection <- function(input, output, session, analysis) {
     current_view = current_view,
     preset_state = preset_state,
     filtered_rows = filtered_rows,
+    analyzer_rows = analyzer_rows,
     inspect_choices = inspect_choices,
     question_table_data = question_table_data,
     pinned_selection = pinned_selection,

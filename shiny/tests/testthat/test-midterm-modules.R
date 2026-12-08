@@ -194,13 +194,20 @@ test_that("structural selectors are numeric song-level fields, excluding ids and
 
   html <- paste(as.character(analyzer_section_ui(analysis)), collapse = "\n")
   list_html <- paste(as.character(structural_tab_ui(analysis)), collapse = "\n")
+  select_html <- function(id) {
+    hit <- regexpr(sprintf("id=\"%s\"[\\s\\S]*?</select>", id), html, perl = TRUE)
+    if (hit < 0) return("")
+    regmatches(html, hit)
+  }
   expect_match(list_html, "Song list", fixed = TRUE)
   expect_match(html, "struct_x", fixed = TRUE)
   expect_match(html, "struct_y", fixed = TRUE)
   expect_match(html, "struct_scatter", fixed = TRUE)
-  expect_false(grepl("value=\"song_hotttnesss\"", html, fixed = TRUE))
-  expect_false(grepl("value=\"msd_track_id\"", html, fixed = TRUE))
-  expect_false(grepl("value=\"play_count\"", html, fixed = TRUE))
+  struct_html <- paste(select_html("struct_x"), select_html("struct_y"), select_html("cmp_measurement"))
+  expect_false(grepl("value=\"song_hotttnesss\"", struct_html, fixed = TRUE))
+  expect_false(grepl("value=\"msd_track_id\"", struct_html, fixed = TRUE))
+  expect_false(grepl("value=\"play_count\"", struct_html, fixed = TRUE))
+  expect_true(grepl("value=\"play_count\"", select_html("adjust_x"), fixed = TRUE))
   expect_true(grepl("value=\"R_b\"", html, fixed = TRUE))
   expect_true(grepl("value=\"rhythmic_rotational_symmetry\"", html, fixed = TRUE))
 

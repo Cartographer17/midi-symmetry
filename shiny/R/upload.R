@@ -79,7 +79,7 @@ researcher_source_ui <- function() {
           accept = c(".mid", ".midi", "audio/midi", "audio/x-midi"),
           multiple = TRUE
         ),
-        p(class = "upload-note", "This app processes .mid and .midi files. It does not process audio."),
+        p(class = "upload-note", "Choose one or more .mid or .midi files. This app does not process audio."),
         uiOutput("engine_availability_note"),
         p(class = "upload-note", researcher_privacy_note()),
         uiOutput("upload_status"),
@@ -146,7 +146,7 @@ validate_midi_upload <- function(datapath, filename) {
     }
   }
   if (is.null(datapath) || length(datapath) != 1 || !nzchar(as.character(datapath[[1]]))) {
-    return("Choose one .mid or .midi file.")
+    return("Choose a .mid or .midi file.")
   }
   if (!file.exists(datapath[[1]])) {
     return("The uploaded file is not available. Choose it again.")
@@ -744,7 +744,7 @@ register_researcher_upload <- function(input, output, session) {
         )
       ))
     }
-    p(class = "upload-note", "Choose one .mid or .midi file. Nothing is uploaded yet.")
+    p(class = "upload-note", "Choose one or more .mid or .midi files. Nothing is uploaded yet.")
   })
 
   output$download_panel <- renderUI({

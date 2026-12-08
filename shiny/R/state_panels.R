@@ -355,11 +355,11 @@ user_guide_ui <- function() {
       tags$li("Open Transform results to see that song's per-group B_g,t. If the song has no state files, the screen says not available."),
       tags$li("Open Analyzer kit. The comparison uses every selected song. Change Question. The song list and the selection stay as they are. If a saved analysis cannot support a pair or has no listening metadata, the chart says so."),
       tags$li("Open Combined data viewer. Choose columns from Metadata, Structural measurements, Transform results, or Provenance. Export table (CSV) writes this table. Export collection (ZIP) writes the selected songs for Prepared collection import."),
-      tags$li("Choose None (reference corpus) under Saved analyses, or Built-in examples, to return to the reference list. The menu and the data-source choice stay together. A failed import is counted beside the table and is not one of the rows.")
+      tags$li("Choose None (reference corpus) under Saved analyses to return to the reference list. That menu changes the song list and does not change Data source. Open occupation sets Data source to Prepared collection so the opened song is what Occupation and Continuation read. A failed import is counted beside the table and is not one of the rows.")
     ),
-    p("Saved analyses are bundled collections. A prepared ZIP is an import. One-file MIDI or audio processing runs only in a local engine and is unavailable on the hosted app. Live audio transcription is off."),
+    p("Saved analyses are bundled collections. A prepared ZIP is an import. Uploaded MIDI accepts one or more .mid or .midi files, including on the hosted app, when the engine can start. Audio is not processed. Live audio transcription is off."),
     p("An assumed tempo is not a recovered tempo. Beat and bar scores are withheld when a song in the question uses an assumed default grid."),
-    p("Reference songs can open an older stored window trajectory. Time on that chart is quarter-note beats. It is not a state and transition history. A symmetry reading with no note onsets is marked.")
+    p("Reference songs open their state and transition history. windows.csv remains the older quarter-note trajectory. A symmetry reading with no note onsets is marked.")
   )
 }
 

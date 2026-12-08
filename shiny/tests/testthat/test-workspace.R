@@ -385,11 +385,10 @@ test_that("reference histories stay a message and a demo collection still has st
   frame <- reference_comparison_frame(analysis$songs)
   started <- proc.time()[["elapsed"]]
   hist <- history_context(frame, "")
-  expect_lt(proc.time()[["elapsed"]] - started, 2)
-  expect_true(isTRUE(hist$no_stored_history))
-  expect_match(hist$guidance, "no stored state history", fixed = TRUE)
-  expect_match(hist$guidance, "Choose a saved analysis", fixed = TRUE)
-  expect_equal(nrow(hist$rows), 0L)
+  expect_lt(proc.time()[["elapsed"]] - started, 30)
+  expect_false(isTRUE(hist$no_stored_history))
+  expect_match(hist$guidance, "Reference state and transition histories", fixed = TRUE)
+  expect_gt(sum(hist$rows$history_status == "stored"), 2000)
 
   kit <- paste(as.character(analyzer_kit_ui(analysis)), collapse = "\n")
   expect_equal(lengths(regmatches(kit, gregexpr("How to read this result", kit, fixed = TRUE))), 8L)

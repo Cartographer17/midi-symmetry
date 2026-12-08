@@ -2,15 +2,18 @@
 # impute unsupported states, or compare window numbers across pieces.
 
 PRESET_CHOICES <- c(
+  "How does a structural score vary across Tagtraum genres?" = "tagtraum",
+  "Does a structural score move with historical listening or popularity?" = "association",
+  "Where do two transcriptions of the same recording differ?" = "transcriptions",
+  "Which structural measures vary together?" = "relationships",
+  "How does a relationship change when I account for another variable?" = "adjusted",
   "How are the scores spread across groups?" = "distribution",
   "Which pieces sit at opposite ends of length and density?" = "contrasts",
   "What local histories are actually stored?" = "histories",
-  "Where do transcriptions of one recording disagree?" = "transcriptions",
-  "How do two measurements move together?" = "relationships",
   "What do the listening proxies show?" = "listening",
-  "How do Tagtraum genres differ on a structural score?" = "tagtraum",
   "How does MSD hotttnesss sit with a structural score?" = "msd_hot",
-  "How do Taste Profile counts sit with a structural score?" = "taste"
+  "How do Taste Profile counts sit with a structural score?" = "taste",
+  "Statistical tools" = "tools"
 )
 
 preset_ids <- function(rows) {
@@ -381,22 +384,66 @@ history_context <- function(df, text = "") {
   dirs <- as.character(filtered$bundle_dir)
   has_file <- !is.na(dirs) & nzchar(dirs)
   if (!any(has_file) && nrow(filtered) > 40L) {
+    metrics <- tryCatch(reference_song_metrics(), error = function(e) tibble::tibble())
+    ids <- as.character(filtered$item_id)
+    if (is.null(metrics) || !nrow(metrics) || !any(ids %in% metrics$song_id)) {
+      return(list(
+        ok = TRUE,
+        message = NULL,
+        no_stored_history = TRUE,
+        question = "What local symmetry histories are actually stored for these pieces?",
+        guidance = paste(
+          "There is no stored state history for this dataset.",
+          "Choose a saved analysis to inspect stored histories.",
+          "An older window trajectory, when present, is a different record and is not computed here."
+        ),
+        rows = tibble::tibble(),
+        plot_ids = character(),
+        table_ids = character(),
+        download_ids = character(),
+        interpret = TRUE
+      ))
+    }
+    hit <- metrics[match(ids, metrics$song_id), , drop = FALSE]
+    failed <- vapply(ids, function(id) {
+      status <- reference_history_status(id)
+      if (identical(status$kind, "failed")) paste0("not processed: ", status$reason) else NA_character_
+    }, character(1))
+    status <- ifelse(!is.na(failed), failed, ifelse(is.na(hit$song_id), "No history stored", "stored"))
+    rows <- tibble::tibble(
+      item_id = ids,
+      display_name = as.character(filtered$display_name),
+      source_id = as.character(filtered$source_id),
+      history_status = status,
+      n_windows = hit$n_windows,
+      coverage = hit$coverage,
+      coverage_note = hit$coverage_note,
+      active_proportion = hit$active_proportion,
+      active_known = hit$active_known,
+      active_unknown = hit$active_unknown,
+      longest_confirmed_run = hit$longest_confirmed_run,
+      membership_changes = hit$membership_changes,
+      membership_note = hit$membership_note
+    )
+    n_stored <- sum(rows$history_status == "stored")
     return(list(
       ok = TRUE,
       message = NULL,
-      no_stored_history = TRUE,
+      no_stored_history = FALSE,
       question = "What local symmetry histories are actually stored for these pieces?",
       guidance = paste(
-        "There is no stored state history for this dataset.",
-        "Reference-corpus songs are not given state and transition files.",
-        "Choose a saved analysis to inspect stored histories.",
-        "An older window trajectory, when present, is a different record and is not computed here."
+        "Reference state and transition histories are stored for the processed MIDI hashes.",
+        "Coverage is the share of windows with a recorded note count that contain at least one note.",
+        "A missing count stays unknown. It is not treated as zero.",
+        "A hash that could not be processed is labeled not processed, with the reason.",
+        "windows.csv remains the older window product. These rows are the state and transition histories.",
+        sprintf("%d pieces in this filter have a stored history. %d do not.", n_stored, nrow(rows) - n_stored)
       ),
-      rows = tibble::tibble(),
-      plot_ids = character(),
-      table_ids = character(),
-      download_ids = character(),
-      interpret = TRUE
+      interpret = TRUE,
+      rows = rows,
+      plot_ids = ids,
+      table_ids = ids,
+      download_ids = ids
     ))
   }
   rows <- dplyr::bind_rows(lapply(seq_len(nrow(filtered)), function(i) {
@@ -518,6 +565,20 @@ transcription_context <- function(df, measurement, text = "") {
   })
   rows <- dplyr::bind_rows(pair_rows)
   ids <- preset_ids(rows)
+  diffs <- rows$difference[is.finite(rows$difference)]
+  paired <- NULL
+  if (length(diffs) >= 2) {
+    paired_t <- stats::t.test(diffs)
+    paired_w <- stats::wilcox.test(diffs, exact = FALSE)
+    paired <- list(
+      n = length(diffs),
+      mean = mean(diffs),
+      t_p = unname(paired_t$p.value),
+      t_low = unname(paired_t$conf.int[[1]]),
+      t_high = unname(paired_t$conf.int[[2]]),
+      wilcox_p = unname(paired_w$p.value)
+    )
+  }
   list(
     ok = TRUE,
     message = NULL,
@@ -526,7 +587,15 @@ transcription_context <- function(df, measurement, text = "") {
       "A pair needs one source recording id and two different method labels, and exactly one item for each method.",
       "A recording with only one method is listed as unavailable. It is not given a zero difference.",
       "If a method has more than one item, the pair is ambiguous and requires a choice. The export keeps every compared item id. It does not pick the first row.",
-      "The difference uses the selected song-level measurement. It does not line up window numbers.",
+      "The difference is the selected measurement, method B minus method A, for that recording. It does not line up window numbers.",
+      if (is.null(paired)) {
+        "This active dataset has no paired transcriptions with two finite scores, so no paired test is reported."
+      } else {
+        sprintf(
+          "Paired summary on %d finite differences: mean %s, paired t interval [%s, %s], Wilcoxon p %s. This is disagreement, not a ground-truth error.",
+          paired$n, fmt_num(paired$mean), fmt_num(paired$t_low), fmt_num(paired$t_high), fmt_num(paired$wilcox_p)
+        )
+      },
       "Eight windows are each version's own span. Disagreement is disagreement, not a ground-truth error.",
       "An assumed tempo is not a recovered tempo, and a file that changes tempo is not placed on one shared clock.",
       if (!is.null(qual$restriction)) qual$restriction else "A beat or bar score is withheld when any piece in this question uses an assumed default grid."
@@ -536,7 +605,8 @@ transcription_context <- function(df, measurement, text = "") {
     rows = rows,
     plot_ids = ids,
     table_ids = ids,
-    download_ids = ids
+    download_ids = ids,
+    paired = paired
   )
 }
 
@@ -567,7 +637,7 @@ relationship_context <- function(df, x, y, text = "") {
   list(
     ok = TRUE,
     message = NULL,
-    question = "How do these two measurements move together in the active set?",
+    question = "Which structural measures vary together?",
     guidance = paste(
       "Pearson r and Spearman rho are supporting summaries of the pieces that have both values.",
       "They are not the headline, and they are not a discovery by themselves.",
@@ -669,6 +739,18 @@ contrast_plot <- function(rows) {
 history_plot <- function(rows) {
   empty <- preset_plot_base(rows)
   if (!is.null(empty)) return(empty)
+  if (nrow(rows) > 40 && "coverage" %in% names(rows)) {
+    drawn <- rows[is.finite(rows$coverage), , drop = FALSE]
+    return(
+      ggplot2::ggplot(drawn, ggplot2::aes(x = coverage)) +
+        ggplot2::geom_histogram(bins = 20) +
+        ggplot2::labs(
+          title = sprintf("Coverage across %d stored histories. Pieces without a history stay in the table.", nrow(drawn)),
+          x = "Coverage", y = "Pieces"
+        ) +
+        ggplot2::theme_minimal(base_size = 12)
+    )
+  }
   label <- if ("display_name" %in% names(rows)) as.character(rows$display_name) else as.character(rows$item_id)
   rows$piece <- label
   drawn <- rows[is.finite(rows$coverage), , drop = FALSE]

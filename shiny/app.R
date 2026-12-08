@@ -435,7 +435,7 @@ server <- function(input, output, session) {
     if (!is.null(upload_state$message) && nzchar(upload_state$message)) {
       return(upload_state$message)
     }
-    "Choose one .mid or .midi file."
+    "Choose one or more .mid or .midi files."
   })
 
   prepared_waiting_message <- reactive({
@@ -830,7 +830,7 @@ server <- function(input, output, session) {
   structural_stats <- reactive({
     req(input$struct_x, input$struct_y)
     corpus_association_ignoring_overlay(
-      collection_api$filtered_rows(),
+      collection_api$analyzer_rows(),
       if (isTRUE(using_upload())) upload_state$song else NULL,
       input$struct_x,
       input$struct_y
@@ -893,7 +893,7 @@ server <- function(input, output, session) {
   output$struct_scatter <- renderPlotly({
     req(input$struct_x, input$struct_y)
     plotted <- tryCatch({
-    pts <- structural_points(collection_api$filtered_rows(), input$struct_x, input$struct_y)
+    pts <- structural_points(collection_api$analyzer_rows(), input$struct_x, input$struct_y)
     if (nrow(pts) < 3) return(empty_plot("Not enough finite pairs for this structural pair"))
     bits <- rep("", nrow(pts))
     add_bit <- function(acc, values) {

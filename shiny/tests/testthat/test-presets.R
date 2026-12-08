@@ -132,7 +132,7 @@ test_that("presets render for the reference corpus and a demo collection", {
     session$setInputs(cmp_preset = "histories")
     session$flushReact()
     hist_html <- paste(as.character(output$preset_histories), collapse = "\n")
-    expect_match(hist_html, "no stored state history", fixed = TRUE)
+    expect_match(hist_html, "Reference state and transition histories", fixed = TRUE)
 
     session$setInputs(cmp_preset = "transcriptions")
     session$flushReact()
@@ -206,7 +206,8 @@ test_that("the song list stays the catalogue while the measurement download foll
     session$flushReact()
     session$flushReact()
     expect_identical(sort(collection_api$inspect_choices()), catalogue)
-    expect_true(isTRUE(collection_api$preset_state()$no_stored_history))
+    expect_false(isTRUE(collection_api$preset_state()$no_stored_history))
+    expect_gt(sum(collection_api$preset_state()$rows$history_status == "stored"), 2000)
   })
 })
 

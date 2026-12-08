@@ -7,18 +7,25 @@ reference_histories <- new.env(parent = emptyenv())
 reference_history_dir <- function() {
   override <- getOption("midi_symmetry.reference_histories", default = NULL)
   if (!is.null(override) && nzchar(as.character(override))) return(as.character(override))
-  candidates <- c(
-    file.path("data", "reference_histories"),
-    file.path("shiny", "data", "reference_histories")
-  )
-  hit <- candidates[file.exists(file.path(candidates, "states.csv.gz"))]
-  if (!length(hit)) return(NA_character_)
-  hit[[1]]
+  here <- normalizePath(getwd(), mustWork = FALSE)
+  for (step in seq_len(4)) {
+    candidates <- c(
+      file.path(here, "data", "reference_histories"),
+      file.path(here, "shiny", "data", "reference_histories")
+    )
+    hit <- candidates[file.exists(file.path(candidates, "states.csv.gz"))]
+    if (length(hit)) return(hit[[1]])
+    parent <- dirname(here)
+    if (identical(parent, here)) break
+    here <- parent
+  }
+  NA_character_
 }
 
 ensure_reference_histories <- function() {
   if (isTRUE(reference_histories$loaded)) return(invisible(reference_histories))
   reference_histories$loaded <- TRUE
+  reference_histories$metrics <- NULL
   reference_histories$ids <- character()
   reference_histories$failures <- tibble::tibble(
     song_id = character(), midi_md5 = character(), title = character(), reason = character()
@@ -85,4 +92,44 @@ reference_history_summary <- function() {
   prov <- reference_histories$provenance
   if (is.null(prov)) return(NULL)
   prov
+}
+
+reference_song_metrics <- function() {
+  ensure_reference_histories()
+  if (!is.null(reference_histories$metrics)) return(reference_histories$metrics)
+  states <- reference_histories$states
+  if (is.null(states) || !nrow(states) || !"song_id" %in% names(states)) {
+    reference_histories$metrics <- tibble::tibble()
+    return(reference_histories$metrics)
+  }
+  states$song_id <- as.character(states$song_id)
+  if ("window_index" %in% names(states)) {
+    states$window_index <- suppressWarnings(as.integer(states$window_index))
+    states <- states[order(states$song_id, states$window_index), , drop = FALSE]
+  }
+  trans <- reference_histories$transitions
+  trans_split <- if (!is.null(trans) && nrow(trans) && "song_id" %in% names(trans)) {
+    split(trans, as.character(trans$song_id))
+  } else {
+    list()
+  }
+  pieces <- split(states, states$song_id)
+  rows <- lapply(names(pieces), function(sid) {
+    metrics <- history_metrics(pieces[[sid]], trans_split[[sid]])
+    tibble::tibble(
+      song_id = sid,
+      history_status = "stored",
+      n_windows = metrics$n_windows,
+      coverage = metrics$coverage,
+      coverage_note = metrics$coverage_note,
+      active_proportion = metrics$active_proportion,
+      active_known = metrics$active_known,
+      active_unknown = metrics$active_unknown,
+      longest_confirmed_run = metrics$longest_confirmed_run,
+      membership_changes = metrics$membership_changes,
+      membership_note = metrics$membership_note
+    )
+  })
+  reference_histories$metrics <- dplyr::bind_rows(rows)
+  reference_histories$metrics
 }
