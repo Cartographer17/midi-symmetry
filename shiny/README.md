@@ -5,7 +5,7 @@ Local researcher app for the symmetry-state measurements and the legacy 15-score
 The app has two data modes:
 
 1. **Built-in reference.** Committed example timelines, validation tables, and the scored corpus. The deployment copy is `data/songs.csv` and `data/validation/feature_correlations.csv` inside this directory. When the repository is checked out, the app prefers the research extract under `analysis/` and that extract matches the deployment copy.
-2. **One MIDI file,** analyzed for the current session with the local Python engine. Session tables are not written back into the committed corpus. This path needs Python on the machine that runs the app. A standard shinyapps.io process does not provide it.
+2. **MIDI files,** analyzed for the current session. The engine code is `engine/midi_symmetry` in this directory. The app runs it with `PYTHONPATH` pointing at `engine/`. Python and `mido` (from `requirements.txt`) have to be available. If they are not, the upload panel says so and the session stays up.
 3. **Prepared collection.** A ZIP of per-item analysis directories plus `collection_manifest.json`. The app checks that each ready item's song, state, transition, and manifest files refer to the same item. Live audio transcription is off.
 
 The app **does not download LMD**. It can be published to shinyapps.io. No live URL is recorded in this repository. After a successful publish the address has the form `https://ACCOUNT.shinyapps.io/APP_NAME/`. Until then that address is a placeholder.
@@ -22,7 +22,7 @@ The app **does not download LMD**. It can be published to shinyapps.io. No live 
 
 ## Run (from the repository root)
 
-Install the Python package in the same environment that launches Shiny (`pip install -e .`), then:
+Python 3 and `mido` need to be available (`pip install -r shiny/requirements.txt`). The app uses the engine copy in `shiny/engine/`, not an editable install. Then:
 
 ```r
 # once per machine
@@ -122,11 +122,10 @@ it into a session temporary directory and runs:
 midi-symmetry state-export INPUT.mid --out-dir DIR
 ```
 
-via `system2()` with separated arguments. The Python process is the
-`midi-symmetry` console script from `pip install -e .` in the same environment
-that runs Shiny. If that script is not on `PATH`, the app uses
-`python3 -m midi_symmetry`. Set `MIDI_SYMMETRY_BIN` to point at a specific
-executable. The original filename is only a display label.
+via `system2()` with separated arguments. The Python process is
+`python3 -m midi_symmetry` with `PYTHONPATH` set to `engine/` in this
+directory. `requirements.txt` lists the packages that process needs.
+`MIDI_SYMMETRY_BIN` overrides the executable. The original filename is only a display label.
 
 The command parses the file once and calls the existing `analyze_notes` and
 `analyze_state_series` (`n_windows = 8`, one `beats_per_bar` from the parse).

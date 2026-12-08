@@ -1,9 +1,4 @@
-# Python packages the MIDI engine needs when this app is published.
-# The engine source is src/midi_symmetry in the repository. A shinyapps.io
-# bundle of shiny/ alone does not include that source. Before publishing,
-# install this file into the Python that the host will run, and make
-# `python3 -m midi_symmetry` succeed from the app process:
-#   pip install -e ".[dev]"
-#   pip install -r shiny/requirements.txt
-# Audio transcription is not installed and is not processed on the hosted app.
+# Installed by shinyapps.io when scripts/deploy_shinyapps.R publishes with Python.
+# The engine code is shiny/engine/midi_symmetry. The app sets PYTHONPATH to shiny/engine.
+# Audio transcription packages are intentionally absent.
 mido>=1.3.0

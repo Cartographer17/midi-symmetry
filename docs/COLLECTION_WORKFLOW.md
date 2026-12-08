@@ -34,7 +34,7 @@ The app imports the ZIP. It checks that each ready item's `song.csv`, `states.cs
 
 Live audio transcription inside the app is off. Installing a transcription package does not turn it on. A hosted worker would have to complete transcription and the symmetry analysis on a real input before that control could be enabled. That has not been done.
 
-On shinyapps.io the one-file MIDI control is hidden. That host does not run the Python engine. Prepared ZIP import stays available.
+On shinyapps.io the app processes uploaded `.mid` and `.midi` files with the engine copy in `shiny/engine`. Publishing installs `shiny/requirements.txt`. If that engine cannot start, the upload panel says so and the session stays up. Prepared ZIP import stays available. Audio is not processed there.
 
 ## What this app can say
 
@@ -146,7 +146,7 @@ The `shiny/` directory is the app. It includes the song table and `data/validati
 bash scripts/check_isolated_shiny.sh
 ```
 
-The directory is about 8 MB, most of it the song table and the existing validation figures. Loading the 2,481-row song table and the plot widgets is modest. A default shinyapps.io instance (1 GB) is enough for this app. Do not upload ONNX checkpoints, audio, or the Python environment with the app. The published app serves the reference corpus and imported collections. It does not run Basic Pitch, and the one-file MIDI upload cannot call the Python engine there.
+The published directory includes the song table, the reference histories, and the engine copy in `shiny/engine`. Do not upload ONNX checkpoints or audio. `scripts/deploy_shinyapps.R` passes a Python interpreter to `rsconnect::deployApp`, and shinyapps.io installs `shiny/requirements.txt` (`mido`). The published app serves the reference corpus, imported collections, and uploaded MIDI. It does not run Basic Pitch.
 
 ## Presenter path
 

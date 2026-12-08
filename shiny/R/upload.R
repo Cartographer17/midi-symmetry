@@ -2,10 +2,10 @@
 # These functions load tables produced by `midi-symmetry state-export`.
 # They do not rescore, re-threshold, or rewrite Step 10 / Step 11 fields.
 #
-# Python assumption: the Shiny process runs `midi-symmetry` (from
-# `pip install -e .`) or `python3 -m midi_symmetry` when that console script
-# is not on PATH. MIDI_SYMMETRY_BIN overrides the executable. This path was
-# verified locally. Cloud deployment is not claimed.
+# Python assumption: the app runs `python3 -m midi_symmetry` with PYTHONPATH
+# set to shiny/engine, which holds a copy of the engine. shinyapps.io installs
+# shiny/requirements.txt because the deploy script passes python= to deployApp.
+# MIDI_SYMMETRY_BIN overrides the executable.
 
 HOSTED_MIDI_ENABLED <- TRUE
 
@@ -80,6 +80,7 @@ researcher_source_ui <- function() {
           multiple = TRUE
         ),
         p(class = "upload-note", "This app processes .mid and .midi files. It does not process audio."),
+        uiOutput("engine_availability_note"),
         p(class = "upload-note", researcher_privacy_note()),
         uiOutput("upload_status"),
         uiOutput("midi_batch_status"),
@@ -171,19 +172,82 @@ friendly_python_error <- function(text) {
   paste(utils::head(kept, 2), collapse = " ")
 }
 
-midi_symmetry_command <- function() {
-  override <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = "")
-  if (nzchar(override)) {
-    return(list(cmd = override, prefix = character()))
+vendored_engine_dir <- function() {
+  here <- normalizePath(getwd(), mustWork = FALSE)
+  for (step in seq_len(4)) {
+    direct <- file.path(here, "engine", "midi_symmetry", "__main__.py")
+    nested <- file.path(here, "shiny", "engine", "midi_symmetry", "__main__.py")
+    if (file.exists(direct)) return(normalizePath(file.path(here, "engine"), mustWork = TRUE))
+    if (file.exists(nested)) return(normalizePath(file.path(here, "shiny", "engine"), mustWork = TRUE))
+    parent <- dirname(here)
+    if (identical(parent, here)) break
+    here <- parent
   }
-  found <- Sys.which("midi-symmetry")
-  if (nzchar(found)) {
-    return(list(cmd = unname(found), prefix = character()))
-  }
+  NULL
+}
+
+engine_python <- function() {
   py <- Sys.which("python3")
   if (!nzchar(py)) py <- Sys.which("python")
   if (!nzchar(py)) return(NULL)
-  list(cmd = unname(py), prefix = c("-m", "midi_symmetry"))
+  unname(py)
+}
+
+midi_symmetry_command <- function() {
+  override <- Sys.getenv("MIDI_SYMMETRY_BIN", unset = "")
+  if (nzchar(override)) {
+    return(list(cmd = override, prefix = character(), pythonpath = NULL))
+  }
+  py <- engine_python()
+  if (is.null(py)) return(NULL)
+  list(cmd = py, prefix = c("-m", "midi_symmetry"), pythonpath = vendored_engine_dir())
+}
+
+engine_status <- new.env(parent = emptyenv())
+
+engine_unavailable_message <- function(reason) {
+  reason <- trimws(paste(as.character(reason %||% ""), collapse = " "))
+  if (!nzchar(reason)) reason <- "the engine did not start."
+  paste0("MIDI processing unavailable on this server: ", reason)
+}
+
+check_engine_once <- function() {
+  if (isTRUE(engine_status$checked)) return(engine_status)
+  engine_status$checked <- TRUE
+  engine_status$ok <- FALSE
+  engine_status$reason <- NULL
+  spec <- tryCatch(midi_symmetry_command(), error = function(e) NULL)
+  if (is.null(spec) || !nzchar(spec$cmd %||% "")) {
+    engine_status$reason <- "Python was not found."
+    return(engine_status)
+  }
+  if (is.null(spec$pythonpath)) {
+    if (!nzchar(Sys.getenv("MIDI_SYMMETRY_BIN", unset = ""))) {
+      engine_status$reason <- "the vendored engine folder is missing."
+      return(engine_status)
+    }
+    engine_status$ok <- TRUE
+    return(engine_status)
+  }
+  probe <- tryCatch(
+    system2(
+      spec$cmd,
+      c("-c", shQuote("import midi_symmetry, mido")),
+      stdout = TRUE,
+      stderr = TRUE,
+      env = paste0("PYTHONPATH=", shQuote(spec$pythonpath))
+    ),
+    error = function(e) structure(conditionMessage(e), status = 1L)
+  )
+  code <- attr(probe, "status")
+  if (is.null(code)) code <- 0L
+  if (!identical(as.integer(code), 0L)) {
+    detail <- trimws(paste(utils::head(as.character(probe), 3), collapse = " "))
+    engine_status$reason <- if (nzchar(detail)) detail else "the engine failed to import."
+    return(engine_status)
+  }
+  engine_status$ok <- TRUE
+  engine_status
 }
 
 # system2() quotes only the executable, then joins args with spaces.
@@ -206,20 +270,17 @@ state_export_args <- function(prefix, midi_path, out_dir, song_id, display_name)
 run_state_export <- function(midi_path, out_dir, song_id, display_name) {
   spec <- midi_symmetry_command()
   if (is.null(spec)) {
-    return(list(
-      ok = FALSE,
-      message = paste(
-        "The midi-symmetry command was not found.",
-        "Install the Python package in the environment that runs this app (pip install -e .).",
-        "This app was verified locally only."
-      )
-    ))
+    return(list(ok = FALSE, message = engine_unavailable_message("Python was not found.")))
+  }
+  if (is.null(spec$pythonpath) && !nzchar(Sys.getenv("MIDI_SYMMETRY_BIN", unset = ""))) {
+    return(list(ok = FALSE, message = engine_unavailable_message("the vendored engine folder is missing.")))
   }
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   args <- state_export_args(spec$prefix, midi_path, out_dir, song_id, display_name)
+  env <- if (!is.null(spec$pythonpath)) paste0("PYTHONPATH=", shQuote(spec$pythonpath)) else NULL
   out <- tryCatch(
     suppressWarnings(
-      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE)
+      system2(spec$cmd, args = args, stdout = TRUE, stderr = TRUE, wait = TRUE, env = env)
     ),
     error = function(e) {
       structure(
@@ -637,6 +698,18 @@ register_researcher_upload <- function(input, output, session) {
 
   using_upload <- reactive({
     identical(input$data_source, "upload") && identical(upload_state$status, "ok")
+  })
+
+  output$engine_availability_note <- renderUI({
+    status <- tryCatch(check_engine_once(), error = function(e) {
+      list(ok = FALSE, reason = conditionMessage(e))
+    })
+    if (isTRUE(status$ok)) return(NULL)
+    p(
+      id = "midi-engine-status",
+      class = "caveat",
+      engine_unavailable_message(status$reason)
+    )
   })
 
   output$midi_batch_status <- renderUI({
