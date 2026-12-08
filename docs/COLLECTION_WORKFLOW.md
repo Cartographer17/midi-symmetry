@@ -42,7 +42,7 @@ The reference corpus supports song-level structural comparisons, Tagtraum genre 
 
 A breaking score is a high prior fit followed by a lower current fit. A peak marks a window worth inspecting. Support and transition membership are what show that an active pattern was actually lost. In the prepared asymmetric.mid example, repetition breaking reaches 0.9205 at window 7 even though repetition lacked support there.
 
-A reference song opens an older stored window trajectory only. The newer state and transition history is the 104-row example bundle, plus any prepared collection that stored those files. Controlled checks of the state rules are not a claim of human perceptual validity. Regression and PCA are not part of the Analyzer kit.
+Reference songs open a state and transition history when that MIDI hash was processed: 19,848 state rows and 19,848 transition rows, eight windows on each of the 2,481 track assignments, from 2,307 distinct MIDI hashes. windows.csv remains the older 29,748-row window product. The 104-row example bundle is the small built-in timeline set. A hash that could not be processed is labeled not processed, with the reason. Controlled checks of the state rules are not a claim of human perceptual validity. Regression and PCA are not part of the Analyzer kit.
 
 Prepared example collections demonstrate occupation, continuation, per-group transform results, and transcription comparisons. They are not the four-source corpus.
 

@@ -41,10 +41,10 @@ overview_tab_ui <- function(analysis) {
     ),
     p(
       class = "ms-prose",
-      "Three data products stay separate. songs.csv is 2,481 MSD track records with song-level structural measurements and available metadata (2,307 distinct MIDI hashes). ",
-      "windows.csv is 29,748 older production-window observations in quarter-note beats. It is not the newer state and transition history. ",
-      "symmetry_states.csv and symmetry_transitions.csv are that newer history: 104 records each, 13 example timelines, three of them from real MIDI. ",
-      "The 2,481-track corpus does not have that newer history. A reference song opens an older stored window trajectory only; no state/transition history. ",
+      "songs.csv is 2,481 MSD track records with song-level structural measurements and available metadata (2,307 distinct MIDI hashes). ",
+      "windows.csv is 29,748 older production-window observations in quarter-note beats. It is not the state and transition history. ",
+      "The reference state histories are a separate product: 19,848 state rows and 19,848 transition rows, eight windows on each of the 2,481 track assignments, from one engine run per MIDI hash. ",
+      "The 104-row example bundle remains the small built-in timeline set. ",
       "The presentation describes an LMD-matched subset of 45,129 files. This app does not process that subset. ",
       "Prepared example collections demonstrate local analysis and transcription comparison. They do not carry MSD, Tagtraum, or Taste Profile metadata."
     ),
